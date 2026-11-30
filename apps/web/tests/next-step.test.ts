@@ -124,3 +124,11 @@ test('the course pipeline estimates what is left from the chapters it finished',
  assert.equal(pilotEta(start,6,1,300_000),'约 1 分钟');
  assert.equal(pilotEta(start,6,0,600_000),'');
 });
+
+test('the course steps start with its topic when known',async()=>{
+ const {courseSteps}=await import('../lib/visual-workbench');
+ const steps=courseSteps({chapters:2,voiced:0,confirmed:0,exported:false,review:'off',topic:'为什么 RAG 答非所问'});
+ assert.deepEqual([steps[0].key,steps[0].state,steps[0].detail],['topic','done','为什么 RAG 答非所问']);
+ assert.equal(courseSteps({chapters:2,voiced:0,confirmed:0,exported:false,topic:null})[0].detail,'未记录');
+ assert.equal(courseSteps({chapters:2,voiced:0,confirmed:0,exported:false})[0].key,'script');
+});

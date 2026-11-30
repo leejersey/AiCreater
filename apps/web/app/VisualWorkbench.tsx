@@ -492,9 +492,11 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
           {!project.scenes.length&&<button className="vw-next-button" disabled={disabled||active} onClick={()=>void act(async()=>{setProject(await request<Project>(base+'/visual/prepare',{expected_revision:project.revision}));toast('已整理口播章节',{variant:'success'});})}>整理口播章节（免费）</button>}
           {!!project.scenes.length&&<CourseSteps steps={courseSteps({chapters:project.scenes.length,
             voiced:statuses.filter(st=>!['needs_voice','needs_timing'].includes(st.key)).length,confirmed:confirmedCount,exported:!!latestExport,
+            topic:project.config?.topic?.title??null,
             review:!contentReview?.required?'off':reviewBlock(contentReview)?(contentReview.result&&contentReview.current?'block':'todo'):'pass'})}
             onPick={key=>{
               const pick=(keys:string[])=>{const i=statuses.findIndex(st=>keys.includes(st.key));if(i>=0)setSelected(project.scenes[i].id);};
+              if(key==='topic'){window.location.assign('/studio?tab=mine');return;}
               if(key==='review')setContentReviewOpen(true);
               else if(key==='voice')pick(['needs_voice','needs_timing']);
               else if(key==='picture'){if(reviewItems.length)setReviewing(true);else pick(['todo','review','running']);}

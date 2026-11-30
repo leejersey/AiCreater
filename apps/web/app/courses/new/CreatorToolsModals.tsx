@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { request } from '../../../lib/editor';
 import {
   DEFAULT_PERSONAS,
@@ -455,8 +455,13 @@ export function ArticleConvertModal({
   disabled,
   onClose,
   onConverted,
+  initialTitle,
+  initialText,
 }: {
   open: boolean;
+  /** An article the chosen topic came with (「从文章开始」): filled in when the modal opens. */
+  initialTitle?: string;
+  initialText?: string;
   teachingStyle: 'popular' | 'technical';
   manuscriptFormat: 'markdown' | 'plain';
   persona?: Record<string, string>;
@@ -473,6 +478,11 @@ export function ArticleConvertModal({
   const [focus, setFocus] = useState('');
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open || !initialText) return;
+    setArticleText(t => t || initialText.slice(0, 25000));
+    if (initialTitle) setTitle(t => t || initialTitle.slice(0, 80));
+  }, [open, initialText, initialTitle]);
 
   async function extractFromUrl() {
     const target = url.trim();

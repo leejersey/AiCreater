@@ -22,7 +22,7 @@ export default function Home(){
         <nav className="home-nav-links">
           {user ? <>
             <Link href="/studio" className="home-nav-link" style={{display:'inline-flex',alignItems:'center',gap:'6px'}}>
-              <Zap size={14} /> 选题台
+              <Zap size={14} /> 选题
             </Link>
             <Link href="/courses" className="home-nav-link" style={{display:'inline-flex',alignItems:'center',gap:'6px'}}>
               <BookOpen size={14} /> 我的视频
@@ -56,11 +56,8 @@ export default function Home(){
         </p>
 
         <div className="hero-cta-group">
-          <Link className="home-primary-btn" href="/courses/new">
-            <Plus size={18} /> 开始创作新视频
-          </Link>
-          <Link className="home-secondary-btn" href="/studio">
-            <Zap size={16} /> 去选题台找选题
+          <Link className="home-primary-btn" href="/studio">
+            <Zap size={18} /> 开始选题
           </Link>
           <Link className="home-secondary-btn" href="/courses">
             <BookOpen size={16} /> 进入我的作品库
@@ -73,8 +70,8 @@ export default function Home(){
               <span className="bento-index">01</span>
               <div className="bento-icon-wrapper"><Sparkles size={16} /></div>
             </div>
-            <h3>选题台与爆款拆解</h3>
-            <p>每日选题卡带证据与评分，上传对标视频拆出钩子与节奏、提炼爆款公式，文案逐条溯源再配音。</p>
+            <h3>从热点开始选题</h3>
+            <p>X、抖音、GitHub、YouTube 的热点一屏看完，收进灵感篮发散成选题卡；也能拆解对标视频、提炼爆款公式。</p>
           </div>
 
           <div className="bento-card">

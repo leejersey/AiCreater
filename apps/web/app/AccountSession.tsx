@@ -66,7 +66,7 @@ export function AccountNav(){
       </Link>
       <span className="account-nav-divider">/</span>
       <Link href="/" className="account-nav-link"><Home size={14} /> 首页</Link>
-      <Link href="/studio" className="account-nav-link"><Zap size={14} /> 选题台</Link>
+      <Link href="/studio" className="account-nav-link"><Zap size={14} /> 选题</Link>
       <Link href="/courses" className="account-nav-link"><BookOpen size={14} /> 我的视频</Link>
     </div>
     <div className="account-nav-right">

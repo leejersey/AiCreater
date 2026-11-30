@@ -241,13 +241,15 @@ export function momentNote(seconds:number,captions:{text:string;start_frame:numb
  return cue?`【${time}，口播「${cue.text.trim()}」处】`:`【${time} 处】`;
 }
 
-export type CourseStepKey='script'|'review'|'voice'|'picture'|'export';
+export type CourseStepKey='topic'|'script'|'review'|'voice'|'picture'|'export';
 export type CourseStep={key:CourseStepKey;label:string;state:'done'|'current'|'todo'|'blocked';detail:string};
 /** Where a course is on the way to an exported video: 文稿 → 内容审核 → 配音 → 画面 → 导出. The first unfinished step is
  *  current (blocked when the review stops it); review is left out where its state is unknown (the course list). */
-export function courseSteps({chapters,voiced,confirmed,exported,review}:{chapters:number;voiced:number;confirmed:number;exported:boolean;
-  review?:'off'|'pass'|'todo'|'block'}):CourseStep[]{
+export function courseSteps({chapters,voiced,confirmed,exported,review,topic}:{chapters:number;voiced:number;confirmed:number;exported:boolean;
+  review?:'off'|'pass'|'todo'|'block';topic?:string|null}):CourseStep[]{
  const steps:{key:CourseStepKey;label:string;done:boolean;detail:string;blocked?:boolean}[]=[
+  // The chosen topic the course started from (选题); courses made before topics were recorded show 「未记录」.
+  ...(topic!==undefined?[{key:'topic' as const,label:'选题',done:true,detail:topic??'未记录'}]:[]),
   {key:'script',label:'文稿',done:chapters>0,detail:chapters?`${chapters} 章`:'待整理章节'},
   ...(review?[{key:'review' as const,label:'内容审核',done:review==='off'||review==='pass',blocked:review==='block',
     detail:review==='off'?'未要求':review==='pass'?'已通过':review==='block'?'有阻断项':'待审核'}]:[]),

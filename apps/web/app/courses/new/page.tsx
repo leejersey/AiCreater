@@ -12,8 +12,8 @@ import {useAccount} from '../../AccountSession';
 import {Modal} from '../../Modal';
 import {ReviewReport} from '../../ReviewPanel';
 import {splitLongSentences,type ReviewResult} from '../../../lib/review';
-import {HANDOFF_KEY,isFormula,type Formula} from '../../../lib/studio';
-import {isResearchBrief,type ResearchBrief} from '../../../lib/research';
+import {ORIGIN_LABELS,type ChosenTopic} from '../../../lib/hot';
+import {FlowBar} from '../../CourseSteps';
 import {outlinePlaceholder, isTeachingStyle, type TeachingStyle} from '../../../lib/teaching-style';
 import {parseThemes,suggestTheme,type ThemeSummary} from '../../../lib/themes';
 import {ThemePicker} from '../../ThemePicker';
@@ -82,27 +82,41 @@ export default function NewCourse(){
     setPersonas(loadPersonas(userId));
     setActivePersonaId(loadActivePersonaId(userId));
   },[userId]);
-  // What 选题台 hands over (a topic card, a research brief, a confirmed formula). Into an empty draft it goes straight in; over a
-  // draft with content the person chooses, so one topic's storyboard never ends up under another topic's evidence.
-  const [incoming,setIncoming]=useState<Handoff|null>(null),[waiting,setWaiting]=useState<Handoff|null>(null);
-  useEffect(()=>{
-    const raw=sessionStorage.getItem(HANDOFF_KEY);if(!raw)return;
-    let fields:Handoff;
-    try{fields=readHandoff(JSON.parse(raw));}catch{sessionStorage.removeItem(HANDOFF_KEY);return;/* a broken handoff is ignored */}
-    // A saved local draft locks the form until it is restored or discarded; the handoff waits for that.
-    if(draft.blocked){setWaiting(fields);return;}
-    sessionStorage.removeItem(HANDOFF_KEY);setWaiting(null);
-    if(!Object.keys(fields).length)return;
+  // Every manuscript belongs to a chosen topic (选题): /courses/new?topic=<id>. Without one, a restored draft's topic is
+  // used; an old draft without one is recorded as a topic from what it has; otherwise the page goes back to choosing.
+  const [chosen,setChosen]=useState<ChosenTopic|null>(null),[incoming,setIncoming]=useState<ChosenTopic|null>(null),[articleText,setArticleText]=useState('');
+  const hasContent=(v:typeof draft.value)=>!!(v.source.trim()||v.title.trim()||v.topic?.trim()||v.notes?.trim()||v.ideation?.batches.length);
+  async function openTopic(id:string){
+    const t=await request<ChosenTopic>('/api/studio/chosen/'+encodeURIComponent(id)+'?article=true');
+    setChosen(t);setArticleText(t.article?.text??'');
     const v=draft.value;
-    if(v.source.trim()||v.title.trim()||v.topic?.trim()||v.notes?.trim()||v.ideation?.batches.length||v.research||v.formula)setIncoming(fields);
-    else takeHandoff(fields,'replace');
+    if(v.topic_id===t.id)return;                       // the draft already belongs to this topic
+    if(hasContent(v))setIncoming(t);else takeTopic(t);
+  }
+  useEffect(()=>{
+    if(draft.blocked)return;
+    const id=new URLSearchParams(window.location.search).get('topic'),v=draft.value;
+    void (async()=>{
+      if(id){await openTopic(id);return;}
+      if(v.topic_id){router.replace('/courses/new?topic='+v.topic_id);await openTopic(v.topic_id);return;}
+      if(hasContent(v)){
+        const t=await request<ChosenTopic>('/api/studio/chosen',{origin:'manual',title:(v.topic||v.title||'未命名选题').trim().slice(0,80),notes:(v.notes??'').slice(0,300)});
+        draft.change({topic_id:t.id});router.replace('/courses/new?topic='+t.id);setChosen(t);
+        toast('这份草稿还没有选题，已按它的标题记成一个选题',{variant:'info'});return;
+      }
+      toast('先定一个选题，再写文稿',{variant:'info'});router.replace('/studio');
+    })().catch(e=>setError(e instanceof Error?e.message:'读取选题失败'));
   },[draft.blocked]);
-  function takeHandoff(fields:Handoff,mode:'replace'|'merge'){
+  /** Start this topic's draft: the topic-specific fields come from it; audience, length, style, format and theme stay. */
+  function takeTopic(t:ChosenTopic){
     setIncoming(null);
-    if(mode==='merge'){draft.change({...(fields.research?{research:fields.research}:{}),...(fields.formula?{formula:fields.formula}:{})});toast('已把证据和公式补充到当前草稿',{variant:'success'});return;}
-    // A new draft: the topic-specific fields are cleared; audience, length, style, format and theme stay.
-    draft.change({topic:'',title:'',notes:'',source:'',outline:'',ideation:emptyIdeation(),research:null,formula:null,...fields});
-    toast(fields.formula&&!fields.topic?'已套用爆款公式，填写选题后发散方向或直接写稿':'已带入选题与证据，可以发散方向或直接写稿',{variant:'success'});
+    draft.change({topic_id:t.id,topic:t.title,title:t.title,notes:t.notes.slice(0,300),source:'',outline:'',ideation:emptyIdeation(),research:t.research??null,formula:t.formula??null});
+    if(t.origin==='article')toast('选题来自一篇文章：点「按文章生成文稿」把它改写成视频脚本',{variant:'info',duration:6000});
+  }
+  /** Keep the draft's content under this topic (an old draft, or the person chose to keep writing it here). */
+  function keepDraft(t:ChosenTopic){
+    setIncoming(null);
+    draft.change({topic_id:t.id,topic:t.title,...(draft.value.research?{}:{research:t.research??null}),...(draft.value.formula?{}:{formula:t.formula??null})});
   }
   const activePersona=personas.find(p=>p.id===activePersonaId)??null;
   const personaPayload=activePersona?{name:activePersona.name,audience_call:activePersona.audience_call,tone:activePersona.tone,catchphrases:activePersona.catchphrases,banned_words:activePersona.banned_words,ending_cta:activePersona.ending_cta,sample:activePersona.sample}:undefined;
@@ -230,8 +244,8 @@ export default function NewCourse(){
           <ArrowLeft size={14}/> 我的视频
         </Link>
         <span style={{color:'var(--line-strong)'}}>/</span>
-        <h1 style={{fontSize:'20px',margin:0}}>新建视频</h1>
-        <span className="studio-badge">创建草稿免费 · AI 生成计费</span>
+        <h1 style={{fontSize:'20px',margin:0}}>写文稿</h1>
+        <FlowBar current={1}/>
       </div>
       <div className="studio-topbar-actions">
         <div className="studio-view-switch" role="group" aria-label="布局视图">
@@ -251,12 +265,20 @@ export default function NewCourse(){
     {error && <p role="alert" className="error" style={{margin:'0 0 16px'}}><AlertCircle size={14}/> {error}</p>}
     <DraftNotice {...draft.notice} disabled={busy||generating}/>
     {draft.blocked && draft.notice.pending != null && <p className="hint" role="status">表单已暂时锁定。请先上方「恢复到表单」或「丢弃本机草稿」，再输入。</p>}
-    {draft.blocked && waiting && <p className="hint review-stale" role="status">选题台带来的{waiting.topic?`「${waiting.topic}」`:waiting.formula?`公式「${waiting.formula.name}」`:'资料'}会在你恢复或丢弃本机草稿后带入（恢复后可以选择换成新草稿或只补充证据）。</p>}
+    {chosen&&<div className="topic-bar" aria-label="当前选题">
+      <span className="review-kind">{ORIGIN_LABELS[chosen.origin]}</span>
+      <b>选题：{chosen.title}</b>
+      {chosen.angle&&<span className="hint">角度：{chosen.angle}</span>}
+      {!!chosen.sources.length&&<details><summary>来源 {chosen.sources.length} 条热点</summary>
+        <ul>{chosen.sources.map(s=><li key={s.id}><a href={s.url||undefined} target="_blank" rel="noreferrer noopener">{s.title}</a></li>)}</ul></details>}
+      {chosen.origin==='article'&&!draft.value.source.trim()&&<button type="button" className="btn-accent" disabled={blocked} onClick={()=>setArticleOpen(true)}>按文章生成文稿</button>}
+      <Link href="/studio" className="link-button topic-bar-change">换一个选题</Link>
+    </div>}
 
     <form id="new-course-form" onSubmit={async e=>{e.preventDefault();if(blocked)return;setBusy(true);setError('');
       try{const style=isTeachingStyle(draft.value.teaching_style)?draft.value.teaching_style:'popular';
       const origin=toOrigin(topic,draft.value.notes??'',ideation,draft.value.formula??undefined);
-      const project=await request<Project>('/api/projects',{title:courseTitle,source_text:draft.value.source,mode:'script',teaching_style:style,manuscript_format:manuscriptFormat,...(themeId?{theme_id:themeId}:{}),...(origin?{origin}:{}),...(draft.value.research?{research:draft.value.research}:{})});draft.clear();router.replace('/courses/'+project.id);}
+      const project=await request<Project>('/api/projects',{...(draft.value.topic_id?{topic_id:draft.value.topic_id}:{}),title:courseTitle,source_text:draft.value.source,mode:'script',teaching_style:style,manuscript_format:manuscriptFormat,...(themeId?{theme_id:themeId}:{}),...(origin?{origin}:{}),...(draft.value.research?{research:draft.value.research}:{})});draft.clear();router.replace('/courses/'+project.id);}
       catch(e){setError(e instanceof Error?e.message:'创建失败，输入已保留。请先检查课程列表，不要重复提交。');setBusy(false);}
     }}>
       <fieldset disabled={blocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
@@ -267,9 +289,6 @@ export default function NewCourse(){
               <Sparkles size={16} style={{color:'var(--accent)'}}/> 1. 构思
             </h3>
 
-            <label>选题 *
-              <input maxLength={80} value={topic} onChange={e=>draft.change({topic:e.target.value})} placeholder="例如：RAG、快速排序、为什么天空是蓝的"/>
-            </label>
             <label>补充想法（可选）
               <textarea maxLength={300} rows={2} value={draft.value.notes??''} onChange={e=>draft.change({notes:e.target.value})} placeholder="讲给谁、想达到什么、想避开什么，例如：讲给做客服系统的同事，别太学术"/>
             </label>
@@ -298,7 +317,7 @@ export default function NewCourse(){
                 <span>已带入资料 · {draft.value.research.facts.length} 条事实{draft.value.research.hooks.length?` / ${draft.value.research.hooks.length} 个开场参考`:''}（文稿按它写，审核按它溯源）</span>
                 <button type="button" className="link-button" disabled={blocked} onClick={()=>{const prev=draft.value.research;draft.change({research:null});toast('已清除带入的资料',{variant:'info',duration:6000,action:{label:'撤销',onClick:()=>draft.change({research:prev})}});}}>清除</button>
               </div>
-              :<a className="more-settings-trigger research-trigger" href="/studio"><span>找选题、拆解爆款、检索热点 → 去选题台</span><ChevronRight size={15}/></a>}
+              :null}
             {draft.value.formula&&<div className="more-settings-trigger research-trigger active">
               <span>已套用爆款公式「{draft.value.formula.name}」· {draft.value.formula.steps.length} 步（大纲与文稿按它的结构写）</span>
               <button type="button" className="link-button" disabled={blocked} onClick={()=>{const prev=draft.value.formula;draft.change({formula:null});toast('已取消套用公式',{variant:'info',duration:6000,action:{label:'撤销',onClick:()=>draft.change({formula:prev})}});}}>清除</button>
@@ -318,15 +337,6 @@ export default function NewCourse(){
               <ChevronRight size={15}/>
             </button>
 
-            {!draft.value.source.trim()&&<button
-              type="button"
-              className="more-settings-trigger"
-              disabled={blocked}
-              onClick={()=>setArticleOpen(true)}
-            >
-              <span>📄 已有文章或笔记？转成视频脚本 · 粘贴文章、链接或导入 .md/.txt</span>
-              <ChevronRight size={15}/>
-            </button>}
 
             <Ideation state={ideation} title={courseTitle} disabled={blocked} generating={generating}
               context={{topic,notes:draft.value.notes??'',audience:draft.value.audience??'',duration_hint:draft.value.duration_hint??'',teaching_style:style,research:draft.value.research,persona:activePersona,formula:draft.value.formula}}
@@ -480,17 +490,17 @@ export default function NewCourse(){
         </div>}
     </Modal>
 
-    <Modal open={!!incoming} onClose={()=>setIncoming(null)} title="从选题台带入" maxWidth="560px"
-      footer={<>
-        <button type="button" className="btn-modal-cancel" onClick={()=>setIncoming(null)}>取消</button>
-        {incoming&&(incoming.research||incoming.formula)&&<button type="button" className="btn-modal-cancel" onClick={()=>takeHandoff(incoming,'merge')}>保留当前草稿，只补充{incoming.research&&incoming.formula?'证据和公式':incoming.research?'证据':'公式'}</button>}
-        <button type="button" className="btn-modal-confirm primary" onClick={()=>incoming&&takeHandoff(incoming,'replace')}>换成新草稿</button>
+    <Modal open={!!incoming} onClose={()=>{}} title="这份草稿属于另一个选题" maxWidth="560px"
+      footer={incoming&&<>
+        <button type="button" className="btn-modal-cancel" onClick={()=>incoming&&keepDraft(incoming)}>{draft.value.topic_id?'把当前草稿改用这个选题':'把当前草稿用在这个选题上'}</button>
+        <button type="button" className="btn-modal-confirm primary" onClick={()=>incoming&&takeTopic(incoming)}>开始「{incoming.title.slice(0,16)}」的新草稿</button>
       </>}>
-      <p style={{marginTop:0}}>新建页里已经有一份草稿{draft.value.topic?.trim()?`（选题「${draft.value.topic.trim()}」）`:''}。</p>
+      <p style={{marginTop:0}}>本机还有一份没提交的草稿{draft.value.topic?.trim()?`（选题「${draft.value.topic.trim()}」）`:''}。</p>
       <ul className="hint" style={{margin:0,paddingLeft:'18px'}}>
-        <li>换成新草稿：清空当前的选题、补充想法、构思和文稿，从带入的{incoming?.topic?`「${incoming.topic}」`:'内容'}开始；受众、时长、风格和画面主题保留。</li>
-        {incoming&&(incoming.research||incoming.formula)&&<li>只补充：当前选题和文稿不变，{incoming.research?`换上带入的证据（${incoming.research.facts.length} 条事实）`:''}{incoming.research&&incoming.formula?'，并':''}{incoming.formula?`套用公式「${incoming.formula.name}」`:''}。</li>}
+        <li>开始新草稿：清空构思和文稿，从「{incoming?.title}」开始；受众、时长、风格和画面主题保留。</li>
+        <li>沿用当前草稿：文稿不变，归到这个选题下{incoming?.research?'；没有证据时用这个选题的证据':''}。</li>
       </ul>
+      {draft.value.topic_id&&<p className="hint">想继续原来的选题，可以在「选题 → 我的选题」里找到它。</p>}
     </Modal>
 
     <PersonaModal
@@ -534,6 +544,8 @@ export default function NewCourse(){
 
     <ArticleConvertModal
       open={articleOpen}
+      initialTitle={chosen?.article?.title}
+      initialText={articleText}
       teachingStyle={style}
       manuscriptFormat={manuscriptFormat}
       persona={personaPayload}
@@ -556,11 +568,3 @@ function settingsSummary(v:{audience?:string;duration_hint?:string},theme?:strin
   return parts.length?`：${parts.join(' · ')}`:'';
 }
 
-type Handoff={topic?:string;title?:string;notes?:string;duration_hint?:string;teaching_style?:TeachingStyle;research?:ResearchBrief;formula?:Formula};
-/** The handoff with every field checked (what reaches the draft is what the page itself would accept). */
-function readHandoff(value:unknown):Handoff{
-  const v=(value&&typeof value==='object'?value:{}) as Record<string,unknown>;
-  const text=(k:'topic'|'title'|'notes'|'duration_hint',max:number)=>typeof v[k]==='string'&&(v[k] as string).trim()?{[k]:(v[k] as string).slice(0,max)}:{};
-  return {...text('topic',80),...text('title',80),...text('notes',300),...text('duration_hint',40),
-    ...(isTeachingStyle(v.teaching_style)?{teaching_style:v.teaching_style}:{}),...(isResearchBrief(v.research)?{research:v.research}:{}),...(isFormula(v.formula)?{formula:v.formula}:{})};
-}

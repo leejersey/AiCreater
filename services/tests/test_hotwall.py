@@ -78,5 +78,20 @@ class HotItemCheckTests(unittest.TestCase):
             with self.assertRaises(StoreError): check_item(bad)
 
 
+
+class CardResearchTests(unittest.TestCase):
+    def test_a_card_becomes_a_brief_the_api_accepts_with_its_sources_once(self):
+        from services.studio.chosen import card_to_research
+        from services.workflow.research import check_brief
+        from services.tests.test_topics import card
+        evidence = [{'id': 'E1', 'text': '长样本' * 80, 'source': {'title': '文章 A', 'platform_label': '网页', 'url': 'https://a'}},
+                    {'id': 'E2', 'text': '样本二', 'source': {'title': '文章 A', 'platform_label': '网页', 'url': 'https://a'}}]
+        brief = card_to_research(card(1, ('E1', 'E2', 'E9')), evidence)
+        self.assertEqual(check_brief(brief)['facts'], brief['facts'])
+        self.assertEqual((len(brief['facts']), len(brief['facts'][0]) <= 160), (2, True))   # the unknown E9 is skipped
+        self.assertEqual(brief['sources'], [{'title': '文章 A', 'platform_label': '网页', 'url': 'https://a'}])
+        self.assertIn('核心判断：判断', brief['pacing'])
+
+
 if __name__ == '__main__':
     unittest.main()

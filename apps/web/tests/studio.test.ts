@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cardToDraft,cardToResearch,parseKeywords,rankedCards,totalScore,type TopicCard} from '../lib/studio';
-import {isResearchBrief} from '../lib/research';
+import {parseKeywords,rankedCards,totalScore,type TopicCard} from '../lib/studio';
 
 const card=(title:string,score:number,starred=false):TopicCard=>({title,judgement:'判断',audience:'开发者',platforms:['bilibili'],window:'本周内',hook:'开场一句',pain_point:'痛点',angle:'角度',
  evidence:['E1','E2','E9'],gaps:'无',risks:'无',starred,scores:{heat:{score,reason:'r'},fit:{score,reason:'r'},visual:{score,reason:'r'},timeliness:{score,reason:'r'}}});
-const evidence=[{id:'E1',text:'长样本'.repeat(80),source:{title:'文章 A',platform_label:'网页',url:'https://a'}},{id:'E2',text:'样本二',source:{title:'文章 A',platform_label:'网页',url:'https://a'}}];
 
 test('keywords split on either comma, 、 or new lines, without duplicates',()=>{
  assert.deepEqual(parseKeywords('RAG, Agent，向量库、RAG\n 微调 '),['RAG','Agent','向量库','微调']);
@@ -18,16 +16,6 @@ test('starred cards first, then by total score, keeping their original index',()
  assert.equal(totalScore(card('x',4)),16);
 });
 
-test('a card becomes a research brief the new-video page and the API accept, with its sources once',()=>{
- const brief=cardToResearch(card('标题',4),evidence);
- assert.ok(isResearchBrief(brief));
- assert.equal(brief.facts.length,2);                       // the unknown E9 is skipped
- assert.ok(Array.from(brief.facts[0]).length<=160);       // research.check_brief's limit
- assert.deepEqual(brief.sources,[{title:'文章 A',platform_label:'网页',url:'https://a'}]);
- assert.match(brief.pacing,/核心判断：判断/);
- const draft=cardToDraft(card('标题',4),evidence);
- assert.equal(draft.topic,'标题');assert.match(draft.notes,/面向开发者/);
-});
 
 import {breakdownError,formulaSeconds,pending,segmentBars,unseen,type Formula} from '../lib/studio';
 const formula:Formula={name:'误区反转三段式',fits:'有常见误解的概念',hook_pattern:'你以为【A】，其实是【B】',rhythm:'每 10 秒一个小反转',ending:'引导收藏',variations:'无',
@@ -80,4 +68,15 @@ test('the sample course is a valid storyboard',async()=>{
  const {SAMPLE_SOURCE}=await import('../lib/sample');
  const {parseMarkdownSections}=await import('../lib/manuscript-tools');
  assert.equal(parseMarkdownSections(SAMPLE_SOURCE)?.length,3);
+});
+
+test('the 选题 view round-trips through the address',async()=>{
+ const {readView,writeView,DEFAULT_VIEW,ago}=await import('../lib/hot');
+ assert.deepEqual(readView(''),DEFAULT_VIEW);
+ const v={tab:'mine' as const,category:'code',window:'day' as const,q:'MCP'};
+ assert.deepEqual(readView(writeView(v)),v);
+ assert.equal(writeView(DEFAULT_VIEW),'');
+ assert.equal(readView('?tab=evil&category=<x>&window=year').tab,'hot');
+ assert.equal(ago(new Date(0).toISOString(),3*3600_000),'3 小时前');
+ assert.equal(ago(''),'');
 });

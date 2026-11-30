@@ -1,12 +1,11 @@
 'use client';
 // 拆解库: reference videos broken down (upload, link or pasted copy) and formulas drawn from them. A confirmed formula goes
-// to the new-video page through the studio handoff.
+// to the next topic chosen on the 选题 page (onUseFormula).
 import {useEffect,useRef,useState} from 'react';
-import {useRouter} from 'next/navigation';
 import {request} from '../../lib/editor';
 import {useConfirm} from '../ConfirmContext';
 import {useToast} from '../ToastContext';
-import {BREAKDOWN_STATE,HANDOFF_PATH,breakdownError,formulaSeconds,pending,segmentBars,storeHandoff,unseen,uploadVideo,type Breakdown,type Formula,type SavedFormula} from '../../lib/studio';
+import {BREAKDOWN_STATE,breakdownError,formulaSeconds,pending,segmentBars,unseen,uploadVideo,type Breakdown,type Formula,type SavedFormula} from '../../lib/studio';
 import {Spinner,Sparkles,RefreshCw,AlertCircle,Trash2} from '../Icons';
 import {costHint} from '../../lib/tasks';
 
@@ -16,8 +15,8 @@ const MAX_PICK=5,UNDO_MS=6000;
 /** A formula being looked at: `edited` once changed since it was loaded or confirmed (it then needs confirming again). */
 type Draft=SavedFormula&{edited?:boolean};
 
-export function Breakdowns(){
-  const confirm=useConfirm(),toast=useToast(),router=useRouter();
+export function Breakdowns({onUseFormula}:{onUseFormula:(formula:Formula)=>void}){
+  const confirm=useConfirm(),toast=useToast();
   const [data,setData]=useState<Listing|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState<number|null>(null);
   const [url,setUrl]=useState(''),[title,setTitle]=useState(''),[text,setText]=useState('');
   const [open,setOpen]=useState<string|null>(null),[detail,setDetail]=useState<Breakdown|null>(null),[picked,setPicked]=useState<string[]>([]);
@@ -116,7 +115,7 @@ export function Breakdowns(){
       {draft.formula.variations!=='无'&&<p className="idea-line"><span>差异</span>{draft.formula.variations}</p>}
       <div className="idea-card-foot">
         <button type="button" disabled={!!busy||draft.confirmed} onClick={()=>void run('confirm',async()=>{setDraft(await request<SavedFormula>('/api/studio/formulas/'+draft.id+'/confirm',{formula:draft.formula}));await load();toast('公式已确认',{variant:'success'});})}>{draft.confirmed?'已确认':'确认公式'}</button>
-        <button type="button" className="idea-use" disabled={!draft.confirmed} title={draft.confirmed?'':'先确认公式'} onClick={()=>{storeHandoff({formula:draft.formula});router.push(HANDOFF_PATH);}}>带到文案</button>
+        <button type="button" className="idea-use" disabled={!draft.confirmed} title={draft.confirmed?'':'先确认公式'} onClick={()=>onUseFormula(draft.formula)}>用这个公式定选题</button>
       </div>
     </div>}
 

@@ -21,7 +21,7 @@ export function ReviewReport({result,overrides={},dismissed={},evidence=[],stale
       <span>断言 {c.claims} 条：{c.sourced} 条有来源 · {c.secondhand} 条二手来源 · {c.unsourced} 条找不到来源（证据 {c.evidence} 条）</span>
     </div>
     {stale&&<p className="hint review-stale">口播在审核之后改过了，这份报告已过期，请重新审核。</p>}
-    {c.evidence===0&&c.claims>0&&<p className="hint">这份文稿没有证据包，带数字或「研究显示」的断言都无法溯源。{onOverride?'可以修改口播，或核实后逐条点「我已核实」。':'可以在选题台挑一张选题卡「用这个选题做视频」，带着证据写稿后再审核。'}</p>}
+    {c.evidence===0&&c.claims>0&&<p className="hint">这份文稿没有证据包，带数字或「研究显示」的断言都无法溯源。{onOverride?'可以修改口播，或核实后逐条点「我已核实」。':'在「选题」里从热点发散、定下选题，文稿会带着证据，审核就能溯源。'}</p>}
     {result.items.length===0&&<p className="hint">没有发现问题。</p>}
     {(onFix||onDismiss)&&result.items.some(i=>i.severity!=='block')&&<p className="hint review-guide">提醒和建议不挡配音：可以「{onFix?'采纳':'去修改'}」，也可以「忽略」（随时恢复）。还剩 {left} 条{setAside?`，已忽略 ${setAside} 条`:''}。</p>}
     <ul className="review-items">

@@ -155,7 +155,7 @@ class TopicFeeds:
     def _public(row):
         return {'id': str(row['id']), 'day': row['day'].isoformat(), 'trigger': row['trigger'], 'keywords': row['keywords'],
                 'cards': row['cards'], 'findings': row['findings'], 'evidence': row['evidence'], 'skill': row['skill'],
-                'created_at': row['created_at'].isoformat()}
+                'sources': row.get('sources') or [], 'created_at': row['created_at'].isoformat()}
 
     def feed(self, owner_id, day=None):
         """The latest feed of `day` (default: the latest feed at all), and the days that have one."""

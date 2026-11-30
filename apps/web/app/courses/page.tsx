@@ -72,8 +72,8 @@ export default function Courses(){
         <span className="studio-badge">共 {projects.length} 个作品</span>
       </div>
       <div>
-        <Link className="primary-link btn-accent" href="/courses/new">
-          <Plus size={16} /> 新建视频
+        <Link className="primary-link btn-accent" href="/studio">
+          <Plus size={16} /> 新选题
         </Link>
       </div>
     </div>
@@ -127,13 +127,12 @@ export default function Courses(){
     {error&&<p role="alert"><AlertCircle size={16} /> {error} 可点击刷新重试，已有列表保留。</p>}
     {!loading&&!error&&!projects.length&&<section className="empty"><h2><BookOpen size={24} /> 还没有视频</h2>
       <ol className="empty-steps">
-        <li><b>找选题</b>：在选题台填领域关键词，生成带证据的选题卡；或上传对标视频拆出结构。</li>
+        <li><b>找选题</b>：在「选题」看各平台的热点，收进灵感篮发散成选题卡，定下一个；也可以直接写下自己的选题。</li>
         <li><b>写文稿</b>：新建视频里生成或填写讲稿（可以先发散方向、排大纲），配音前做一次内容审核。</li>
         <li><b>出视频</b>：工作台里配音，Agent 逐章生成画面，确认后导出整课 MP4。</li>
       </ol>
       <div className="empty-actions">
-        <Link href="/studio">去选题台</Link>
-        <Link href="/courses/new"><Plus size={16} />新建视频</Link>
+        <Link href="/studio"><Plus size={16} />开始选题</Link>
         <button type="button" disabled={creatingSample} onClick={()=>void createSample()}>{creatingSample?'正在创建…':'用示例文稿创建一门课（免费）'}</button>
       </div>
       <p className="hint">示例课只创建草稿和章节，不调用模型；配音和生成画面时才计费。</p></section>}

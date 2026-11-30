@@ -227,7 +227,8 @@ def fetch(source, category, window, *, client, env=None, keywords=(), query=''):
     for item in sorted(items, key=lambda i: -i['heat']):
         if not item['title'] or item['id'] in seen: continue
         seen.add(item['id']); unique.append(item)
-    return {'status': 'ok', 'via': via, 'items': unique[:PER_SOURCE], 'message': '' if via == 'api' else '检索结果，不是实时热榜'}
+    message = '全站热门，不按类型筛选' if source == 'bilibili' else '' if via == 'api' else '检索结果，不是实时热榜'
+    return {'status': 'ok', 'via': via, 'items': unique[:PER_SOURCE], 'message': message}
 
 
 class HotWall:
