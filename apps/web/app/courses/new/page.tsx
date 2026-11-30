@@ -110,7 +110,9 @@ export default function NewCourse(){
   /** Start this topic's draft: the topic-specific fields come from it; audience, length, style, format and theme stay. */
   function takeTopic(t:ChosenTopic){
     setIncoming(null);
-    draft.change({topic_id:t.id,topic:t.title,title:t.title,notes:t.notes.slice(0,300),source:'',outline:'',ideation:emptyIdeation(),research:t.research??null,formula:t.formula??null});
+    // A topic from a card brings its direction already chosen: next is the outline, not another round of directions.
+    const ideation=t.plan?{...emptyIdeation(),extras:[t.plan],chosen:t.plan}:emptyIdeation();
+    draft.change({topic_id:t.id,topic:t.title,title:t.title,notes:t.notes.slice(0,300),source:'',outline:'',ideation,research:t.research??null,formula:t.formula??null});
     if(t.origin==='article')toast('选题来自一篇文章：点「按文章生成文稿」把它改写成视频脚本',{variant:'info',duration:6000});
   }
   /** Keep the draft's content under this topic (an old draft, or the person chose to keep writing it here). */

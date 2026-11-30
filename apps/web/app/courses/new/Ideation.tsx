@@ -113,7 +113,7 @@ export function Ideation({state,context,title,disabled,generating,onChange,onTit
   </>;
 
   return <div className="ideation">
-    {!state.batches.length&&<button type="button" className="idea-explore" disabled={locked||!context.topic.trim()} onClick={()=>void explore()}>
+    {!state.batches.length&&!state.chosen&&<button type="button" className="idea-explore" disabled={locked||!context.topic.trim()} onClick={()=>void explore()}>
       {busy==='angles'?<><Spinner size={14} className="icon-spin"/> AI 正在发散方向…</>:<><Sparkles size={14}/> 发散几个方向</>}
     </button>}
     {error&&<p role="alert" className="error" style={{margin:0}}>{error}</p>}
@@ -124,8 +124,10 @@ export function Ideation({state,context,title,disabled,generating,onChange,onTit
           <div style={{minWidth:0,flex:1}}><b className="idea-title">{state.chosen.title}</b><span className="idea-tags">{angleTags(state.chosen)}</span></div>
           <button type="button" className="link-button" disabled={locked} onClick={()=>{onChange(choose(state,null));setShowOthers(true);}}>换个方向</button>
         </div>
+        {!outline&&!state.batches.length&&<p className="hint" style={{margin:0}}>这个方向来自选题卡：开场、受众和章节都带上了，直接生成大纲就行；想换个讲法点「换个方向」。</p>}
+        <p className="idea-line"><span>章节</span>{state.chosen.chapters.join(' / ')}</p>
         {!outline&&(busy==='outline'?<p className="hint"><Spinner size={12} className="icon-spin"/> AI 正在写大纲…</p>
-          :<button type="button" disabled={locked} onClick={()=>void pick(state.chosen!)}>生成大纲</button>)}
+          :<button type="button" className="idea-explore" disabled={locked} onClick={()=>void pick(state.chosen!)}><Sparkles size={14}/> 生成大纲</button>)}
         {outline&&<>
           {outline.sections.map((s,i)=><div key={i} className="idea-section">
             <div className="idea-section-head">

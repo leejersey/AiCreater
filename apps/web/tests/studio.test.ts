@@ -80,3 +80,11 @@ test('the 选题 view round-trips through the address',async()=>{
  assert.equal(ago(new Date(0).toISOString(),3*3600_000),'3 小时前');
  assert.equal(ago(''),'');
 });
+
+test('the combined view interleaves platform rankings, and batches read plainly',async()=>{
+ const {interleave,feedLabel}=await import('../lib/hot');
+ const it=(id:string)=>({id,source:'x',title:id,url:'',summary:'',author:'',metrics:'',heat:0,published_at:'',via:'api'} as never);
+ assert.deepEqual(interleave([[it('x1'),it('x2'),it('x3')],[it('g1')],[it('y1'),it('y2')]]).map((i:{id:string})=>i.id),['x1','g1','y1','x2','y2','x3']);
+ assert.deepEqual(interleave([[it('a')],[it('a')]]).length,1);
+ assert.match(feedLabel({id:'f',day:'2026-11-30',trigger:'basket',keywords:[],cards:6,starred:2,first:null,created_at:'2026-11-30T06:20:00Z'}),/灵感篮发散 · 6 张 · ★2/);
+});

@@ -5,8 +5,9 @@ import {useEffect,useState} from 'react';
 import {Modal} from '../Modal';
 import {request} from '../../lib/editor';
 import type {Basket} from '../../lib/hot';
+import type {Formula} from '../../lib/studio';
 
-export function ManualTopicModal({open,onClose,onChoose}:{open:boolean;onClose:()=>void;onChoose:(body:Record<string,unknown>)=>Promise<void>}){
+export function ManualTopicModal({open,formula,onClose,onChoose}:{open:boolean;formula?:Formula|null;onClose:()=>void;onChoose:(body:Record<string,unknown>)=>Promise<void>}){
   const [title,setTitle]=useState(''),[notes,setNotes]=useState(''),[basket,setBasket]=useState<Basket|null>(null),[picked,setPicked]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{if(!open)return;setError('');request<Basket>('/api/studio/basket').then(b=>{setBasket(b);setPicked(b.items.map(i=>i.id));}).catch(()=>setBasket({items:[],max:8}));},[open]);
   async function submit(){
@@ -23,6 +24,7 @@ export function ManualTopicModal({open,onClose,onChoose}:{open:boolean;onClose:(
     {!!basket?.items.length&&<fieldset className="topic-entry-basket"><legend>把灵感篮里的热点作为依据（文稿只用这些事实，审核按它溯源）</legend>
       {basket.items.map(i=><label key={i.id} className="review-toggle"><input type="checkbox" checked={picked.includes(i.id)}
         onChange={()=>setPicked(p=>p.includes(i.id)?p.filter(x=>x!==i.id):[...p,i.id])}/>{i.title}</label>)}</fieldset>}
+    {formula&&<p className="hint">会一起带上爆款公式「{formula.name}」（{formula.steps.length} 步）。</p>}
     <p className="hint">定下后进入文稿：可以先发散方向、排大纲，再生成文稿。</p>
   </Modal>;
 }

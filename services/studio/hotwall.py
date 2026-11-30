@@ -292,12 +292,12 @@ class HotWall:
                 'keywords': list(keywords), 'refreshes_left': self.refreshes_left(owner_id), 'cache_minutes': CACHE_SECONDS // 60}
 
 
-def readme_excerpt(text, limit=800):
-    """The opening of a README as plain text: badges, images, HTML and code fences removed."""
+def readme_excerpt(text, limit=360):
+    """The opening of a README as plain text: badges, images, HTML, code fences and tables removed."""
     text = re.sub(r'```.*?```', ' ', text, flags=re.S)
     text = re.sub(r'!\[[^\]]*\]\([^)]*\)|<[^>]+>|\[!\[.*?\]\(.*?\)\]\(.*?\)', ' ', text)
     text = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', text)
-    lines = [re.sub(r'^[#>*\-\s]+', '', l).strip() for l in text.splitlines()]
+    lines = [re.sub(r'^[#>*\-\s]+', '', l).strip() for l in text.splitlines() if l.count('|') < 2]
     return _text(' '.join(l for l in lines if l), limit)
 
 

@@ -5,10 +5,11 @@ import {Modal} from '../Modal';
 import {useToast} from '../ToastContext';
 import {NO_FILTER,PLATFORM_LABELS,SCORE_LABELS,filterCards,rankedCards,totalScore,type CardFilter,type ScoreKey,type TopicCard,type TopicFeed} from '../../lib/studio';
 import type {HotItem} from '../../lib/hot';
+import type {Formula} from '../../lib/studio';
 
 const TRIGGER = {basket:'从灵感篮发散',single:'从一条热点发散',daily:'每日自动',manual:'手动刷新'} as const;
 
-export function IdeaCards({feed,sources,busy,onStar,onChoose}:{feed:TopicFeed;sources?:HotItem[];busy:boolean;
+export function IdeaCards({feed,sources,busy,formula,onStar,onChoose}:{feed:TopicFeed;sources?:HotItem[];busy:boolean;formula?:Formula|null;
   onStar:(index:number,starred:boolean)=>void;onChoose:(index:number)=>void}){
   const toast=useToast();
   const [open,setOpen]=useState<number|null>(null),[filter,setFilter]=useState<CardFilter>(NO_FILTER),[compare,setCompare]=useState<number[]>([]),[comparing,setComparing]=useState(false);
@@ -18,10 +19,7 @@ export function IdeaCards({feed,sources,busy,onStar,onChoose}:{feed:TopicFeed;so
   const shown=filterCards(rankedCards(feed.cards),filter);
   const from=(card:TopicCard)=>card.evidence.map(id=>evidence[id]?.source?.title).filter(Boolean).slice(0,3) as string[];
   return <section className="idea-cards" aria-label="选题卡">
-    <div className="idea-cards-head">
-      <h2>选题卡</h2>
-      <span className="hint">{TRIGGER[feed.trigger as keyof typeof TRIGGER]??''} · {feed.day} · {feed.cards.length} 张{sources?.length?` · 来自 ${sources.length} 条热点`:''}</span>
-    </div>
+    <p className="hint idea-cards-head">{TRIGGER[feed.trigger as keyof typeof TRIGGER]??''} · {feed.day} · {feed.cards.length} 张{sources?.length?` · 来自 ${sources.length} 条热点`:''}</p>
     <div className="topics-filter" aria-label="筛选选题">
       <select aria-label="平台" value={filter.platform} onChange={e=>setFilter({...filter,platform:e.target.value})}>
         <option value="">全部平台</option>{[...new Set(feed.cards.flatMap(c=>c.platforms))].map(p=><option key={p} value={p}>{PLATFORM_LABELS[p]??p}</option>)}</select>
@@ -57,7 +55,7 @@ export function IdeaCards({feed,sources,busy,onStar,onChoose}:{feed:TopicFeed;so
         <div className="idea-card-foot">
           <button type="button" className="link-button idea-toggle" onClick={()=>setOpen(o=>o===index?null:index)}>{open===index?'收起 ▴':'证据与评分理由 ▸'}</button>
           <label className="topic-compare-pick"><input type="checkbox" checked={compare.includes(index)} onChange={()=>toggleCompare(index)}/>对比</label>
-          <button type="button" className="idea-use" disabled={busy} onClick={()=>onChoose(index)}>定下这个选题 →</button>
+          <button type="button" className="idea-use" disabled={busy} title={formula?`会一起带上公式「${formula.name}」`:undefined} onClick={()=>onChoose(index)}>定下这个选题 →{formula?' + 公式':''}</button>
         </div>
       </article>)}
     </div>

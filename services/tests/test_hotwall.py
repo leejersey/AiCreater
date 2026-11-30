@@ -114,3 +114,5 @@ class PlanAndPreviewTests(unittest.TestCase):
     def test_readme_openings_are_plain_text(self):
         text = '# Agent\n[![ci](https://x/b.svg)](https://x)\n<p align="center"><img src="a.png"></p>\n一个 **Agent** 框架，见 [文档](https://d).\n```bash\npip install x\n```\n- 支持 MCP'
         self.assertEqual(hotwall.readme_excerpt(text), 'Agent 一个 **Agent** 框架，见 文档. 支持 MCP')
+        self.assertEqual(hotwall.readme_excerpt('简介\n| a | b |\n|---|---|\n| 1 | 2 |\n结尾'), '简介 结尾')         # tables are left out
+        self.assertLessEqual(len(hotwall.readme_excerpt('字' * 2000)), 360)

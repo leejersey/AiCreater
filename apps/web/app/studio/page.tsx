@@ -10,31 +10,30 @@ import {HotWall} from './HotWall';
 import {Breakdowns} from './Breakdowns';
 import {MyTopics} from './MyTopics';
 import {ArticleTopicModal,ManualTopicModal} from './TopicEntry';
-import {DEFAULT_VIEW,FORMULA_KEY,readView,writeView,type ChosenTopic,type HotView} from '../../lib/hot';
-import {isFormula,type Formula} from '../../lib/studio';
+import {DEFAULT_VIEW,readView,writeView,type ChosenTopic,type HotView} from '../../lib/hot';
+import type {Formula} from '../../lib/studio';
 
 const TABS:{id:HotView['tab'];label:string}[]=[{id:'hot',label:'热点'},{id:'breakdowns',label:'对标拆解'},{id:'mine',label:'我的选题'}];
 
-function readFormula():Formula|null{
-  try{const v=JSON.parse(sessionStorage.getItem(FORMULA_KEY)??'null');return isFormula(v)?v:null;}catch{return null;}
-}
 
 export default function Studio(){
   const router=useRouter(),toast=useToast();
   const [view,setView]=useState<HotView>(DEFAULT_VIEW),[ready,setReady]=useState(false);
   const [entry,setEntry]=useState<''|'manual'|'article'>(''),[formula,setFormula]=useState<Formula|null>(null);
   // The view lives in the address, so a reload or going back keeps the tab, type, window and keyword.
-  useEffect(()=>{const read=()=>setView(readView(window.location.search));read();setReady(true);setFormula(readFormula());
+  // A formula picked in 对标拆解 is kept on the server until the next chosen topic takes it.
+  useEffect(()=>{request<{formula:Formula|null}>('/api/studio/formula/carry').then(r=>setFormula(r.formula)).catch(()=>{});},[]);
+  useEffect(()=>{const read=()=>setView(readView(window.location.search));read();setReady(true);
     window.addEventListener('popstate',read);return()=>window.removeEventListener('popstate',read);},[]);
   function change(next:HotView){setView(next);window.history.pushState(null,'',window.location.pathname+writeView(next));}
   async function choose(body:Record<string,unknown>){
-    const carried=body.origin!=='article'?readFormula():null;
+    const carried=body.origin!=='article'?formula:null;
     const topic=await request<ChosenTopic>('/api/studio/chosen',{...body,...(carried?{formula:carried}:{})});
-    sessionStorage.removeItem(FORMULA_KEY);
+    if(carried)await request('/api/studio/formula/carry',{formula:null}).catch(()=>{});
     router.push('/courses/new?topic='+topic.id);
   }
-  function useFormula(f:Formula){
-    sessionStorage.setItem(FORMULA_KEY,JSON.stringify(f));setFormula(f);change({...view,tab:'hot'});
+  async function useFormula(f:Formula){
+    setFormula((await request<{formula:Formula|null}>('/api/studio/formula/carry',{formula:f})).formula);change({...view,tab:'hot'});
     toast(`已选公式「${f.name}」：定下选题时会一起带上`,{variant:'success'});
   }
   return <main className="studio-page">
@@ -46,14 +45,14 @@ export default function Studio(){
       </div>
     </div>
     {formula&&<p className="hint formula-carried">已选爆款公式「{formula.name}」（{formula.steps.length} 步），定下选题时会一起带上。
-      <button type="button" className="link-button" onClick={()=>{sessionStorage.removeItem(FORMULA_KEY);setFormula(null);}}>不带了</button></p>}
+      <button type="button" className="link-button" onClick={()=>void request('/api/studio/formula/carry',{formula:null}).then(()=>setFormula(null))}>不带了</button></p>}
     <div className="studio-tabs" role="tablist">
       {TABS.map(t=><button key={t.id} role="tab" aria-selected={view.tab===t.id} className={`studio-tab${view.tab===t.id?' active':''}`} onClick={()=>change({...view,tab:t.id})}>{t.label}</button>)}
     </div>
-    {ready&&view.tab==='hot'&&<HotWall view={view} onView={change} onChoose={choose}/>}
-    {ready&&view.tab==='breakdowns'&&<Breakdowns onUseFormula={useFormula}/>}
+    {ready&&view.tab==='hot'&&<HotWall view={view} onView={change} onChoose={choose} formula={formula}/>}
+    {ready&&view.tab==='breakdowns'&&<Breakdowns onUseFormula={f=>void useFormula(f)}/>}
     {ready&&view.tab==='mine'&&<MyTopics/>}
-    <ManualTopicModal open={entry==='manual'} onClose={()=>setEntry('')} onChoose={choose}/>
+    <ManualTopicModal open={entry==='manual'} formula={formula} onClose={()=>setEntry('')} onChoose={choose}/>
     <ArticleTopicModal open={entry==='article'} onClose={()=>setEntry('')} onChoose={choose}/>
   </main>;
 }
