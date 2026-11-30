@@ -840,3 +840,78 @@ class ActivityApiTests(unittest.TestCase):
             self.assertEqual(self.client.get('/api/usage/estimate?kinds=studio_topics').json()['cny'],0.003)
             self.assertIsNotNone(self.client.get('/api/usage').json()['month']['total_cny'])
         self.assertEqual(self.client.get('/api/usage/estimate?kinds=').status_code,422)
+
+
+@unittest.skipUnless(os.environ.get('TEST_DATABASE_URL'),'Requires disposable PostgreSQL')
+class TopicFirstApiTests(unittest.TestCase):
+    """热点墙 → 灵感篮 → 发散 → 定下选题 → 建课 (VisualApiTests' account)."""
+    setUp=VisualApiTests.setUp
+
+    def item(self,n):
+        from services.studio.hotwall import _item
+        return _item('github',f'org/repo{n}',f'https://github.com/org/repo{n}',summary=f'第 {n} 个项目',metrics='★ 1000',heat=1000-n)
+
+    def test_hot_columns_are_cached_refreshes_are_capped_and_used_items_are_marked(self):
+        from services.studio import hotwall
+        with self.store.connection() as conn:conn.execute('DELETE FROM trend_cache');conn.execute('DELETE FROM trend_refreshes')
+        got={'status':'ok','via':'api','items':[self.item(1),self.item(2)],'message':''}
+        with patch.object(hotwall,'fetch',return_value=got) as fetched:
+            first=self.client.get('/api/studio/hot?source=github&category=ai&window=week').json()
+            again=self.client.get('/api/studio/hot?source=github&category=ai&window=week').json()
+            self.assertEqual(fetched.call_count,1)                      # the second read is the cache
+            self.client.get('/api/studio/hot?source=github&category=ai&window=week&force=true')
+            self.assertEqual(fetched.call_count,2)
+        self.assertEqual(([i['title'] for i in first['items']],first['label'],again['status']),(['org/repo1','org/repo2'],'GitHub','ok'))
+        self.assertEqual(self.client.get('/api/studio/hot?source=weibo').status_code,422)
+        meta=self.client.get('/api/studio/hot/meta').json()
+        self.assertEqual([s['id'] for s in meta['sources'] if s['main']],['x','douyin','github','youtube'])
+        self.assertEqual((meta['categories'][0]['id'],meta['refreshes_left']),('ai',10))
+        for _ in range(10):self.assertEqual(self.client.post('/api/studio/hot/refresh',json={}).status_code,200)
+        self.assertEqual(self.client.post('/api/studio/hot/refresh',json={}).json()['code'],'rate_limit')
+        # A hot item behind a chosen topic shows as used.
+        self.client.post('/api/studio/basket',json={'item':first['items'][0]})
+        self.client.post('/api/studio/chosen',json={'origin':'manual','title':'自己想的选题','item_ids':[first['items'][0]['id']]})
+        marked=self.client.get('/api/studio/hot?source=github&category=ai&window=week').json()['items']
+        self.assertEqual([i['used'] for i in marked],[True,False])
+
+    def test_basket_ideas_chosen_topic_and_the_course_it_starts(self):
+        from services.studio import chosen as ch
+        from services.tests.test_topics import reply as cards
+        self.client.post('/api/studio/basket/*/remove',json={})
+        for n in range(8):self.assertEqual(self.client.post('/api/studio/basket',json={'item':self.item(n)}).status_code,200)
+        self.assertEqual(self.client.post('/api/studio/basket',json={'item':self.item(9)}).json()['code'],'validation')   # 8 at most
+        self.assertEqual(self.client.post('/api/studio/basket',json={'item':{**self.item(9),'url':'http://x'}}).status_code,422)
+        basket=self.client.post('/api/studio/basket/'+self.item(7)['id']+'/remove',json={}).json()
+        self.assertEqual(len(basket['items']),7)
+        # Diverging from two basket items: their snapshots are the evidence, the cards come back as a basket feed.
+        ids=[self.item(0)['id'],self.item(1)['id']]
+        made=cards(4)
+        with patch('services.api.app.resolve_llm',return_value=None),patch.object(ch,'generate',return_value=made) as run:
+            feed=self.client.post('/api/studio/ideas',json={'item_ids':ids,'label':'AI'})
+        self.assertEqual(feed.status_code,201,feed.text);feed=feed.json()
+        self.assertEqual(run.call_args.kwargs['count'],(4,6));self.assertTrue(run.call_args.kwargs['picked'])
+        self.assertEqual([e['source']['url'] for e in run.call_args.args[3]],['https://github.com/org/repo0','https://github.com/org/repo1'])
+        self.assertEqual((feed['trigger'],len(feed['sources']),feed['ideas_left']),('basket',2,19))
+        single=dict(made,cards=made['cards'][:3])
+        with patch('services.api.app.resolve_llm',return_value=None),patch.object(ch,'generate',return_value=single) as run:
+            one=self.client.post('/api/studio/ideas',json={'item':self.item(3)}).json()
+        self.assertEqual((run.call_args.kwargs['count'],one['trigger']),((3,3),'single'))
+        # Choosing a card: its research brief, notes and the hot items behind it.
+        topic=self.client.post('/api/studio/chosen',json={'origin':'card','feed_id':feed['id'],'index':0})
+        self.assertEqual(topic.status_code,201,topic.text);topic=topic.json()
+        self.assertEqual((topic['origin'],topic['title'],len(topic['research']['facts'])>0),('card',made['cards'][0]['title'],True))
+        self.assertTrue(all(s['url'].startswith('https://github.com/org/repo') for s in topic['sources']))
+        self.assertEqual(self.client.post('/api/studio/chosen',json={'origin':'card','feed_id':feed['id'],'index':9}).status_code,404)
+        article=self.client.post('/api/studio/chosen',json={'origin':'article','title':'','text':'第一行就是标题\n'+'正文'*30}).json()
+        self.assertEqual((article['title'],article['article']['length']>20),('第一行就是标题',True))
+        self.assertIn('正文',self.client.get('/api/studio/chosen/'+article['id']+'?article=true').json()['article']['text'])
+        self.assertEqual(self.client.post('/api/studio/chosen',json={'origin':'manual','title':''}).status_code,422)
+        # The course starts from the chosen topic and points back at it.
+        project=self.client.post('/api/projects',json={'title':topic['title'],'source_text':'先讲问题。再讲办法。','topic_id':topic['id']})
+        self.assertEqual(project.status_code,201,project.text)
+        self.assertEqual(project.json()['config']['topic'],{'id':topic['id'],'title':topic['title'],'origin':'card'})
+        listed=self.client.get('/api/studio/chosen').json()['topics']
+        mine=next(t for t in listed if t['id']==topic['id'])
+        self.assertEqual((mine['project_id'],mine['project_title']),(project.json()['id'],topic['title']))
+        self.assertEqual(self.client.post('/api/projects',json={'title':'x','source_text':'一句。','topic_id':str(uuid.uuid4())}).status_code,404)
+        self.client.post('/api/studio/basket/*/remove',json={})

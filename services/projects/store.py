@@ -194,7 +194,7 @@ class Store:
         return file
 
     def create_project(self, title, source_text, owner_id=None, teaching_style=None, manuscript_format='plain', theme_id=None, origin=None,
-                       evidence=None, review_required=False):
+                       evidence=None, review_required=False, topic_id=None):
         document = None
         if manuscript_format == 'markdown':
             from services.workflow.manuscript_document import parse_document, narration_text
@@ -228,8 +228,15 @@ class Store:
         if document is not None:
             config['manuscript'] = document
         with self.connection() as conn:
+            if topic_id is not None:
+                # The chosen topic the video starts from (选题台): the creator's own, then linked to this course.
+                topic = conn.execute('SELECT id, title, origin, owner_id FROM chosen_topics WHERE id=%s FOR UPDATE', [identifier(topic_id)]).fetchone()
+                if not topic or str(topic['owner_id']) != str(owner_id): raise StoreError('not_found', '选题不存在')
+                config['topic'] = {'id': str(topic['id']), 'title': topic['title'], 'origin': topic['origin']}
             conn.execute('INSERT INTO projects (id,title,source_text,config,owner_id) VALUES (%s,%s,%s,%s,%s)',
                          [project_id, title.strip(), source_text, Jsonb(config), identifier(owner_id) if owner_id else None])
+            if topic_id is not None:
+                conn.execute('UPDATE chosen_topics SET project_id=%s WHERE id=%s', [project_id, config['topic']['id']])
             return self._read(conn, project_id)
 
     def get_project(self, project_id):

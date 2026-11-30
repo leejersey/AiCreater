@@ -1,0 +1,82 @@
+"""热点墙: each source parsed from a recorded-shape response, fallbacks when a key is missing, failures kept to one column."""
+import unittest
+from unittest.mock import MagicMock, patch
+
+from services.studio import hotwall
+
+
+def reply(payload, status=200):
+    return MagicMock(status_code=status, json=lambda: payload, content=b'{}')
+
+
+class HotWallSourceTests(unittest.TestCase):
+    def test_github_new_repositories_by_stars_with_the_types_keywords(self):
+        repos = {'items': [{'full_name': 'a/agent', 'html_url': 'https://github.com/a/agent', 'description': '一个 Agent 框架', 'stargazers_count': 2100,
+                            'language': 'Python', 'owner': {'login': 'a'}, 'created_at': '2026-11-25T00:00:00Z'},
+                           {'full_name': 'b/rag', 'html_url': 'https://github.com/b/rag', 'description': None, 'stargazers_count': 90000, 'owner': {}}]}
+        with patch.object(hotwall, 'pinned_get', return_value=reply(repos)) as get:
+            col = hotwall.fetch('github', 'ai', 'week', client=MagicMock(), env={})
+        self.assertIn('llm+OR+ai-agent', get.call_args.args[1].replace('%20', '+'))
+        self.assertNotIn('Authorization', get.call_args.kwargs['headers'])
+        self.assertEqual((col['status'], col['via'], col['message']), ('ok', 'api', ''))
+        self.assertEqual([i['title'] for i in col['items']], ['b/rag', 'a/agent'])   # by stars
+        self.assertEqual(col['items'][1]['metrics'], '★ 2100 · Python'); self.assertEqual(col['items'][0]['metrics'], '★ 9.0万')
+        with patch.object(hotwall, 'pinned_get', return_value=reply({}, 403)):
+            limited = hotwall.fetch('github', 'ai', 'week', client=MagicMock(), env={'GITHUB_TOKEN': 't'})
+        self.assertEqual(limited['status'], 'error'); self.assertIn('GITHUB_TOKEN', limited['message'])
+
+    def test_x_and_youtube_fall_back_to_search_results_and_say_so(self):
+        found = {'results': [{'title': '帖子', 'url': 'https://x.com/someone/status/1', 'content': 'LLM 新进展', 'score': 0.8},
+                             {'title': '主页', 'url': 'https://x.com/someone', 'content': '', 'score': 0.9},
+                             {'title': '视频', 'url': 'https://www.youtube.com/watch?v=abc', 'content': '讲解', 'score': 0.5}]}
+        with patch.object(hotwall, 'pinned_post', return_value=reply(found)) as post:
+            x = hotwall.fetch('x', 'ai', 'day', client=MagicMock(), env={'TAVILY_API_KEY': 'k'})
+            yt = hotwall.fetch('youtube', 'ai', 'day', client=MagicMock(), env={'TAVILY_API_KEY': 'k'})
+        self.assertEqual(post.call_args_list[0].kwargs['json']['include_domains'], ['x.com', 'twitter.com'])
+        self.assertEqual(post.call_args_list[0].kwargs['json']['time_range'], 'day')
+        self.assertEqual(([i['title'] for i in x['items']], x['items'][0]['author'], x['via']), (['帖子'], '@someone', 'search'))
+        self.assertEqual(x['message'], '检索结果，不是实时热榜')
+        self.assertEqual([i['url'] for i in yt['items']], ['https://www.youtube.com/watch?v=abc'])
+        self.assertEqual(hotwall.fetch('x', 'ai', 'day', client=MagicMock(), env={})['status'], 'needs_config')
+
+    def test_youtube_uses_the_data_api_when_configured(self):
+        search = {'items': [{'id': {'videoId': 'v1'}, 'snippet': {'title': 'Agent 实战', 'channelTitle': '频道', 'publishedAt': '2026-11-28T00:00:00Z'}}]}
+        stats = {'items': [{'id': 'v1', 'statistics': {'viewCount': '320000'}}]}
+        with patch.object(hotwall, 'pinned_get', side_effect=[reply(search), reply(stats)]) as get:
+            col = hotwall.fetch('youtube', 'ai', 'week', client=MagicMock(), env={'YOUTUBE_API_KEY': 'yk'})
+        self.assertIn('order=viewCount', get.call_args_list[0].args[1])
+        self.assertEqual((col['via'], col['items'][0]['metrics'], col['items'][0]['author']), ('api', '播放 32.0万', '频道'))
+
+    def test_douyin_needs_tikhub_and_hacker_news_reads_algolia(self):
+        self.assertEqual(hotwall.fetch('douyin', 'ai', 'week', client=MagicMock(), env={})['message'], hotwall.NEEDS['douyin'])
+        hits = {'hits': [{'objectID': '1', 'title': 'Show HN: agent', 'url': 'https://example.com', 'points': 300, 'num_comments': 40, 'author': 'pg'}]}
+        with patch.object(hotwall, 'pinned_get', return_value=reply(hits)):
+            hn = hotwall.fetch('hackernews', 'ai', 'week', client=MagicMock(), env={})
+        self.assertEqual(len(hn['items']), 1)   # the same story from both searches appears once
+        self.assertEqual(hn['items'][0]['metrics'], '300 points · 40 comments')
+
+    def test_a_failing_source_is_one_columns_error_and_types_pick_their_terms(self):
+        import httpx
+        with patch.object(hotwall, 'pinned_get', side_effect=httpx.ConnectError('down')):
+            col = hotwall.fetch('bilibili', 'ai', 'week', client=MagicMock(), env={})
+        self.assertEqual((col['status'], col['items']), ('error', []))
+        self.assertEqual(hotwall.terms_for('mine', ['RAG', '向量库'])[0], ['RAG', '向量库'])
+        self.assertEqual(hotwall.terms_for('ai', query='Claude，MCP')[1], ['Claude', 'MCP'])
+        from services.projects.store import StoreError
+        for bad in (lambda: hotwall.terms_for('mine', []), lambda: hotwall.terms_for('nope'),
+                    lambda: hotwall.fetch('weibo', 'ai', 'week', client=MagicMock(), env={})):
+            with self.assertRaises(StoreError): bad()
+
+
+class HotItemCheckTests(unittest.TestCase):
+    def test_items_sent_back_by_the_page_are_checked(self):
+        from services.studio.chosen import check_item
+        from services.projects.store import StoreError
+        good = hotwall._item('github', 'a/agent', 'https://github.com/a/agent', summary='s', heat=5)
+        self.assertEqual(check_item(good)['title'], 'a/agent')
+        for bad in ({**good, 'url': 'javascript:alert(1)'}, {**good, 'source': 'weibo'}, {**good, 'id': 'x'}, {**good, 'title': ''}):
+            with self.assertRaises(StoreError): check_item(bad)
+
+
+if __name__ == '__main__':
+    unittest.main()

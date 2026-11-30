@@ -162,6 +162,7 @@ class CreateProject(Body):
     research: dict | None = None  # the research brief: its facts become the course's evidence pack
     evidence: list[dict] | None = Field(default=None, max_length=40)  # further evidence {text, source?}
     review: bool = False  # require a passed content review even without evidence
+    topic_id: str | None = Field(default=None, max_length=40)  # the chosen topic (选题台) the video starts from
 
 
 class StudioProfile(Body):
@@ -200,6 +201,32 @@ class ReviewRun(Body):
 class ReviewOverride(Body):
     item_id: str = Field(min_length=6, max_length=40)
     note: str = Field(min_length=1, max_length=300)
+
+
+class HotRefresh(Body):
+    pass
+
+
+class BasketAdd(Body):
+    item: dict
+
+
+class IdeasCreate(Body):
+    item_ids: list[str] | None = Field(default=None, max_length=8)
+    item: dict | None = None
+    label: str = Field(default='', max_length=40)
+    persona: dict | None = None
+
+
+class ChooseTopic(Body):
+    origin: Literal['card', 'manual', 'article']
+    feed_id: str | None = Field(default=None, max_length=40)
+    index: int | None = Field(default=None, ge=0, le=20)
+    title: str = Field(default='', max_length=160)
+    notes: str = Field(default='', max_length=300)
+    item_ids: list[str] | None = Field(default=None, max_length=8)
+    text: str = Field(default='', max_length=25000)
+    formula: dict | None = None
 
 
 class ReviewDismiss(Body):
@@ -275,6 +302,10 @@ def create_app(store=None, *, authentication=True):
         app.state.reviews = CourseReview(configured)
         app.state.topics = TopicFeeds(configured)
         app.state.breakdowns = Breakdowns(configured)
+        from services.studio.chosen import Studio
+        from services.studio.hotwall import HotWall
+        app.state.hotwall = HotWall(configured)
+        app.state.studio = Studio(configured)
         from services.workflow import usage_log
         usage_log.install(configured)
         try: yield
@@ -599,6 +630,67 @@ def create_app(store=None, *, authentication=True):
         if not chosen: raise StoreError('validation', 'kinds must name 1–5 call kinds')
         return estimate(request.app.state.store, getattr(request.state, 'user', {}).get('id'), chosen)
 
+    # 热点墙 · 灵感篮 · 发散 · 已定选题 ------------------------------------------------------------------------------
+    def owner(request):
+        return getattr(request.state, 'user', {}).get('id')
+
+    @app.get('/api/studio/hot/meta')
+    def studio_hot_meta(request: Request):
+        return JSONResponse(request.app.state.hotwall.meta(owner(request), request.app.state.topics.profile(owner(request))['keywords']),
+                            headers={'Cache-Control': 'no-store'})
+
+    @app.get('/api/studio/hot')
+    def studio_hot(request: Request, source: str, category: str = 'ai', window: str = 'week', q: str = '', force: bool = False):
+        if len(q) > 60: raise StoreError('validation', 'q: at most 60 characters')
+        keywords = request.app.state.topics.profile(owner(request))['keywords'] if category == 'mine' else ()
+        return JSONResponse(request.app.state.hotwall.column(owner(request), source, category, window, query=q.strip(), keywords=keywords, force=force),
+                            headers={'Cache-Control': 'no-store'})
+
+    @app.post('/api/studio/hot/refresh')
+    def studio_hot_refresh(body: HotRefresh, request: Request):
+        return request.app.state.hotwall.refresh(owner(request))
+
+    @app.get('/api/studio/basket')
+    def studio_basket(request: Request):
+        return request.app.state.studio.basket(owner(request))
+
+    @app.post('/api/studio/basket')
+    def studio_basket_add(body: BasketAdd, request: Request):
+        return request.app.state.studio.add(owner(request), body.item)
+
+    @app.post('/api/studio/basket/{item_id}/remove')
+    def studio_basket_remove(item_id: str, request: Request):
+        if not re.fullmatch(r'[0-9a-f]{16}|\*', item_id): raise StoreError('not_found', 'not in the basket')
+        return request.app.state.studio.remove(owner(request), item_id)
+
+    @app.post('/api/studio/ideas', status_code=201)
+    def studio_ideas(body: IdeasCreate, request: Request):
+        llm, user_id = review_model(request)
+        try:
+            with httpx.Client(timeout=120, trust_env=False) as client:
+                return request.app.state.studio.ideas(user_id, llm, client, item_ids=body.item_ids, item=body.item, label=body.label, persona=body.persona)
+        except ProviderError as exc:
+            return JSONResponse({'code': exc.code, 'message': str(exc)}, status_code=_provider_error_status(exc.code))
+
+    @app.post('/api/studio/chosen', status_code=201)
+    def studio_choose(body: ChooseTopic, request: Request):
+        from services.projects.store import identifier
+        studio = request.app.state.studio
+        if body.origin == 'card':
+            if body.feed_id is None or body.index is None: raise StoreError('validation', 'feed_id and index are required')
+            return studio.choose_card(owner(request), identifier(body.feed_id), body.index, body.formula)
+        if body.origin == 'manual': return studio.choose_manual(owner(request), body.title, body.notes, body.item_ids, body.formula)
+        return studio.choose_article(owner(request), body.title, body.text)
+
+    @app.get('/api/studio/chosen')
+    def studio_chosen(request: Request):
+        return request.app.state.studio.chosen(owner(request))
+
+    @app.get('/api/studio/chosen/{topic_id}')
+    def studio_chosen_one(topic_id: str, request: Request, article: bool = False):
+        from services.projects.store import identifier
+        return request.app.state.studio.get(owner(request), identifier(topic_id), with_article=article)
+
     @app.get('/api/studio/profile')
     def studio_profile(request: Request):
         return request.app.state.topics.profile(getattr(request.state, 'user', {}).get('id'))
@@ -730,7 +822,7 @@ def create_app(store=None, *, authentication=True):
         evidence = evidence_pack(body.research, body.evidence)
         project = request.app.state.store.create_project(body.title, body.source_text,
             getattr(request.state, 'user', {}).get('id'), teaching_style=body.teaching_style, theme_id=body.theme_id, origin=body.origin,
-            evidence=evidence, review_required=body.review,
+            evidence=evidence, review_required=body.review, topic_id=body.topic_id,
             **({'manuscript_format': 'markdown'} if body.manuscript_format == 'markdown' else {}))
         # Chapters right away (free, local): the workbench opens ready to voice.
         return request.app.state.visual.prepare(project['id'], project['revision'])

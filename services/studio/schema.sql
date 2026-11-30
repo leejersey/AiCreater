@@ -61,3 +61,49 @@ CREATE TABLE IF NOT EXISTS llm_usage (
 );
 CREATE INDEX IF NOT EXISTS llm_usage_owner_idx ON llm_usage(owner_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS llm_usage_kind_idx ON llm_usage(owner_id, kind, created_at DESC);
+-- 热点墙：各来源 × 类型 × 时间范围的缓存（所有账号共用，2 小时），以及手动刷新的次数。
+CREATE TABLE IF NOT EXISTS trend_cache (
+    key text PRIMARY KEY,
+    source text NOT NULL,
+    category text NOT NULL,
+    time_window text NOT NULL,
+    status text NOT NULL CHECK (status IN ('ok', 'needs_config', 'error')),
+    via text,
+    items jsonb NOT NULL DEFAULT '[]'::jsonb,
+    message text NOT NULL DEFAULT '',
+    fetched_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS trend_refreshes (
+    id bigserial PRIMARY KEY,
+    owner_id uuid REFERENCES users(id) ON DELETE CASCADE,
+    at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS trend_refreshes_owner_idx ON trend_refreshes(owner_id, at DESC);
+-- 灵感篮：从热点墙收进来的条目（每个账号最多 8 条，保存条目快照）。
+CREATE TABLE IF NOT EXISTS inspiration_items (
+    owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    item_id text NOT NULL,
+    item jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (owner_id, item_id)
+);
+-- 发散出的选题卡记录用到的热点；trigger 增加 basket（灵感篮）与 single（单条热点）。
+ALTER TABLE topic_feeds ADD COLUMN IF NOT EXISTS sources jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE topic_feeds DROP CONSTRAINT IF EXISTS topic_feeds_trigger_check;
+ALTER TABLE topic_feeds ADD CONSTRAINT topic_feeds_trigger_check CHECK (trigger IN ('manual', 'daily', 'basket', 'single'));
+-- 已定选题：每个视频的起点（来自选题卡、手填或文章），记录来源热点、证据与做成的课程。
+CREATE TABLE IF NOT EXISTS chosen_topics (
+    id uuid PRIMARY KEY,
+    owner_id uuid REFERENCES users(id) ON DELETE CASCADE,
+    origin text NOT NULL CHECK (origin IN ('card', 'manual', 'article')),
+    title text NOT NULL,
+    angle text NOT NULL DEFAULT '',
+    notes text NOT NULL DEFAULT '',
+    sources jsonb NOT NULL DEFAULT '[]'::jsonb,
+    research jsonb,
+    formula jsonb,
+    article jsonb,
+    project_id uuid REFERENCES projects(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chosen_topics_owner_idx ON chosen_topics(owner_id, created_at DESC);

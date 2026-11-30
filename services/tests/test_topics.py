@@ -21,9 +21,11 @@ class TopicCardTests(unittest.TestCase):
         bad = [reply(4), reply(9), reply(cards=[card(1, ('E9',))] + [card(i) for i in range(2, 6)]),
                reply(cards=[card(1, platforms=['tiktok'])] + [card(i) for i in range(2, 6)]),
                reply(cards=[card(1, scores={'heat': {'score': 6, 'reason': 'x'}})] + [card(i) for i in range(2, 6)]),
-               reply(cards=[card(1)] * 5), reply(findings=['只有一条']), reply(cards=[card(1, title='x' * 41)] + [card(i) for i in range(2, 6)])]
+               reply(cards=[card(1)] * 5), reply(findings=[]), reply(cards=[card(1, title='x' * 41)] + [card(i) for i in range(2, 6)])]
         for value in bad:
             with self.assertRaises(ValueError): check_cards(value, {'E1', 'E2'})
+        self.assertEqual(len(check_cards(reply(3), {'E1'}, (3, 3))['cards']), 3)   # a single hot item: three cards
+        with self.assertRaises(ValueError): check_cards(reply(5), {'E1'}, (3, 3))
 
     def test_samples_become_a_deduplicated_evidence_pack_with_sources(self):
         from services.studio.topics import samples_to_evidence
