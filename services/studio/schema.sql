@@ -107,3 +107,21 @@ CREATE TABLE IF NOT EXISTS chosen_topics (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS chosen_topics_owner_idx ON chosen_topics(owner_id, created_at DESC);
+-- 2026-11-30：选题卡带出的方向、归档、灵感篮备注、跨标签页保留的公式、后台发散任务。
+ALTER TABLE chosen_topics ADD COLUMN IF NOT EXISTS plan jsonb;
+ALTER TABLE chosen_topics ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+ALTER TABLE inspiration_items ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
+ALTER TABLE creator_profiles ADD COLUMN IF NOT EXISTS carried_formula jsonb;
+CREATE TABLE IF NOT EXISTS idea_jobs (
+    id uuid PRIMARY KEY,
+    owner_id uuid REFERENCES users(id) ON DELETE CASCADE,
+    state text NOT NULL CHECK (state IN ('queued', 'running', 'succeeded', 'failed')),
+    request jsonb NOT NULL,
+    feed_id uuid,
+    error text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    started_at timestamptz,
+    finished_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS idea_jobs_queue_idx ON idea_jobs(created_at) WHERE state IN ('queued', 'running');
+CREATE INDEX IF NOT EXISTS idea_jobs_owner_idx ON idea_jobs(owner_id, created_at DESC);

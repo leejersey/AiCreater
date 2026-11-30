@@ -883,23 +883,56 @@ class TopicFirstApiTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/studio/basket',json={'item':{**self.item(9),'url':'http://x'}}).status_code,422)
         basket=self.client.post('/api/studio/basket/'+self.item(7)['id']+'/remove',json={}).json()
         self.assertEqual(len(basket['items']),7)
-        # Diverging from two basket items: their snapshots are the evidence, the cards come back as a basket feed.
+        # Diverging from two basket items in the background: queued here, made by the runner; notes and the idea are directions.
+        from services.studio.chosen import IdeaJobs
+        jobs=IdeaJobs(self.store)
+        with self.store.connection() as conn:conn.execute("UPDATE idea_jobs SET state='failed' WHERE state IN ('queued','running')")
         ids=[self.item(0)['id'],self.item(1)['id']]
+        self.assertEqual(self.client.post('/api/studio/basket/'+ids[0]+'/note',json={'note':'这个项目星数涨得快'}).json()['items'][0]['note'],'这个项目星数涨得快')
         made=cards(4)
-        with patch('services.api.app.resolve_llm',return_value=None),patch.object(ch,'generate',return_value=made) as run:
-            feed=self.client.post('/api/studio/ideas',json={'item_ids':ids,'label':'AI'})
-        self.assertEqual(feed.status_code,201,feed.text);feed=feed.json()
+        job=self.client.post('/api/studio/ideas',json={'item_ids':ids,'label':'AI','hint':'讲给新手，做对比'})
+        self.assertEqual((job.status_code,job.json()['state']),(202,'queued'),job.text);job=job.json()
+        self.assertEqual(self.client.post('/api/studio/ideas',json={'item_ids':ids}).json()['code'],'conflict')   # one at a time
+        with patch.object(ch,'generate',return_value=made) as run:
+            self.assertEqual(jobs.process_next(lambda owner:None),job['id'])
         self.assertEqual(run.call_args.kwargs['count'],(4,6));self.assertTrue(run.call_args.kwargs['picked'])
         self.assertEqual([e['source']['url'] for e in run.call_args.args[3]],['https://github.com/org/repo0','https://github.com/org/repo1'])
-        self.assertEqual((feed['trigger'],len(feed['sources']),feed['ideas_left']),('basket',2,19))
+        extra=run.call_args.kwargs['extra']
+        self.assertIn('讲给新手，做对比',extra[0]);self.assertIn('E1：这个项目星数涨得快',extra[1])
+        self.assertNotIn('星数涨得快',json.dumps(run.call_args.args[3],ensure_ascii=False))     # notes are not evidence
+        done=self.client.get('/api/studio/ideas/'+job['id']).json()
+        self.assertEqual(done['state'],'succeeded')
+        feed=self.client.get('/api/studio/feeds/'+done['feed_id']).json()
+        self.assertEqual((feed['trigger'],len(feed['sources'])),('basket',2))
+        self.assertNotIn('note',feed['sources'][0])
+        self.assertEqual(self.client.get('/api/studio/ideas/latest').json()['job']['id'],job['id'])
+        self.assertIn('发散选题',[t['label'] for t in self.client.get('/api/tasks').json()['tasks']])
         single=dict(made,cards=made['cards'][:3])
-        with patch('services.api.app.resolve_llm',return_value=None),patch.object(ch,'generate',return_value=single) as run:
-            one=self.client.post('/api/studio/ideas',json={'item':self.item(3)}).json()
-        self.assertEqual((run.call_args.kwargs['count'],one['trigger']),((3,3),'single'))
+        one=self.client.post('/api/studio/ideas',json={'item':self.item(3)}).json()
+        with patch.object(ch,'generate',return_value=single) as run:jobs.process_next(lambda owner:None)
+        self.assertEqual(run.call_args.kwargs['count'],(3,3))
+        one=self.client.get('/api/studio/feeds/'+self.client.get('/api/studio/ideas/'+one['id']).json()['feed_id']).json()
+        self.assertEqual(one['trigger'],'single')
+        # A failing run reads plainly; a run that died is failed after a while.
+        failing=self.client.post('/api/studio/ideas',json={'item':self.item(4)}).json()
+        from services.workflow.providers import ProviderError
+        with patch.object(ch,'generate',side_effect=ProviderError('studio_ideas','invalid_response','x')):jobs.process_next(lambda owner:None)
+        self.assertIn('选题卡不合格',self.client.get('/api/studio/ideas/'+failing['id']).json()['error'])
+        stuck=self.client.post('/api/studio/ideas',json={'item':self.item(5)}).json()
+        with self.store.connection() as conn:conn.execute("UPDATE idea_jobs SET state='running',started_at=now()-interval '1 hour' WHERE id=%s",[stuck['id']])
+        jobs.process_next(lambda owner:None)
+        self.assertIn('超时',self.client.get('/api/studio/ideas/'+stuck['id']).json()['error'])
+        # Batches and starred cards across them; starring answers with the same batch.
+        listed=self.client.get('/api/studio/feeds').json()['feeds']
+        self.assertEqual(listed[0]['id'],one['id']);self.assertIn(feed['id'],[f['id'] for f in listed])
+        starred=self.client.post('/api/studio/topics/'+feed['id']+'/star',json={'index':1,'starred':True}).json()
+        self.assertEqual((starred['id'],starred['cards'][1]['starred']),(feed['id'],True))
+        self.assertEqual([(c['feed_id'],c['index']) for c in self.client.get('/api/studio/starred').json()['cards']][:1],[(feed['id'],1)])
         # Choosing a card: its research brief, notes and the hot items behind it.
         topic=self.client.post('/api/studio/chosen',json={'origin':'card','feed_id':feed['id'],'index':0})
         self.assertEqual(topic.status_code,201,topic.text);topic=topic.json()
         self.assertEqual((topic['origin'],topic['title'],len(topic['research']['facts'])>0),('card',made['cards'][0]['title'],True))
+        self.assertEqual((topic['plan']['title'],topic['plan']['structure'],len(topic['plan']['chapters'])),(made['cards'][0]['title'],'problem',4))  # no hints: defaults
         self.assertTrue(all(s['url'].startswith('https://github.com/org/repo') for s in topic['sources']))
         self.assertEqual(self.client.post('/api/studio/chosen',json={'origin':'card','feed_id':feed['id'],'index':9}).status_code,404)
         article=self.client.post('/api/studio/chosen',json={'origin':'article','title':'','text':'第一行就是标题\n'+'正文'*30}).json()
@@ -914,4 +947,16 @@ class TopicFirstApiTests(unittest.TestCase):
         mine=next(t for t in listed if t['id']==topic['id'])
         self.assertEqual((mine['project_id'],mine['project_title']),(project.json()['id'],topic['title']))
         self.assertEqual(self.client.post('/api/projects',json={'title':'x','source_text':'一句。','topic_id':str(uuid.uuid4())}).status_code,404)
+        # Searching, archiving (and back) and deleting chosen topics; a formula carried across pages.
+        self.assertEqual([t['id'] for t in self.client.get('/api/studio/chosen?q=第一行').json()['topics']],[article['id']])
+        self.assertTrue(self.client.post('/api/studio/chosen/'+article['id']+'/archive',json={'archived':True}).json()['archived'])
+        self.assertNotIn(article['id'],[t['id'] for t in self.client.get('/api/studio/chosen').json()['topics']])
+        self.assertIn(article['id'],[t['id'] for t in self.client.get('/api/studio/chosen?archived=true').json()['topics']])
+        self.assertEqual(self.client.post('/api/studio/chosen/'+article['id']+'/delete',json={}).json(),{'deleted':article['id']})
+        self.assertEqual(self.client.get('/api/studio/chosen/'+article['id']).status_code,404)
+        from services.tests.test_breakdowns import formula
+        self.assertEqual(self.client.post('/api/studio/formula/carry',json={'formula':formula()}).json()['formula']['name'],'误区反转三段式')
+        self.assertEqual(self.client.get('/api/studio/formula/carry').json()['formula']['name'],'误区反转三段式')
+        self.assertEqual(self.client.post('/api/studio/formula/carry',json={'formula':{'name':'x'}}).status_code,422)
+        self.assertIsNone(self.client.post('/api/studio/formula/carry',json={'formula':None}).json()['formula'])
         self.client.post('/api/studio/basket/*/remove',json={})

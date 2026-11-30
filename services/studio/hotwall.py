@@ -263,7 +263,7 @@ class HotWall:
         """Hot items already behind a chosen topic of this account (shown as 「已用过」)."""
         if not owner_id: return set()
         with self.store.connection() as conn:
-            rows = conn.execute("SELECT jsonb_array_elements(sources)->>'id' AS id FROM chosen_topics WHERE owner_id=%s", [owner_id]).fetchall()
+            rows = conn.execute("SELECT jsonb_array_elements(sources)->>'id' AS id FROM chosen_topics WHERE owner_id=%s AND NOT archived", [owner_id]).fetchall()
         return {r['id'] for r in rows if r['id']}
 
     def refreshes_left(self, owner_id):
@@ -290,3 +290,39 @@ class HotWall:
                 'categories': [{'id': k, 'label': v['label']} for k, v in CATEGORIES.items()] + [{'id': 'mine', 'label': '我的领域'}],
                 'windows': [{'id': 'day', 'label': '今天'}, {'id': 'week', 'label': '本周'}],
                 'keywords': list(keywords), 'refreshes_left': self.refreshes_left(owner_id), 'cache_minutes': CACHE_SECONDS // 60}
+
+
+def readme_excerpt(text, limit=800):
+    """The opening of a README as plain text: badges, images, HTML and code fences removed."""
+    text = re.sub(r'```.*?```', ' ', text, flags=re.S)
+    text = re.sub(r'!\[[^\]]*\]\([^)]*\)|<[^>]+>|\[!\[.*?\]\(.*?\)\]\(.*?\)', ' ', text)
+    text = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', text)
+    lines = [re.sub(r'^[#>*\-\s]+', '', l).strip() for l in text.splitlines()]
+    return _text(' '.join(l for l in lines if l), limit)
+
+
+def preview(store, url, *, client_factory=None, env=None):
+    """More about one hot item: for a GitHub repository, the opening of its README (public API, cached 2 h)."""
+    env = os.environ if env is None else env
+    m = re.fullmatch(r'https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/?', url or '')
+    if not m: return {'readme': ''}
+    key = f'preview|{m.group(1)}/{m.group(2)}'.lower()
+    with store.connection() as conn:
+        row = conn.execute('SELECT * FROM trend_cache WHERE key=%s', [key]).fetchone()
+    if row and (datetime.now(timezone.utc) - row['fetched_at']).total_seconds() < CACHE_SECONDS:
+        return {'readme': (row['items'] or [{}])[0].get('text', '')}
+    headers = {'User-Agent': _UA, 'Accept': 'application/vnd.github.raw'}
+    token = (env.get('GITHUB_TOKEN') or '').strip()
+    if token: headers['Authorization'] = 'Bearer ' + token
+    factory = client_factory or (lambda: httpx.Client(timeout=15, trust_env=False))
+    try:
+        with factory() as client:
+            resp = pinned_get(client, f'https://api.github.com/repos/{m.group(1)}/{m.group(2)}/readme', headers=headers, stage='research', env=env)
+        text = readme_excerpt(resp.text[:200_000]) if resp.status_code == 200 else ''
+    except (httpx.HTTPError, ValueError):
+        return {'readme': ''}
+    with store.connection() as conn:
+        conn.execute('''INSERT INTO trend_cache(key, source, category, time_window, status, via, items, message, fetched_at)
+            VALUES (%s,'github','preview','-','ok','api',%s,'',now()) ON CONFLICT (key) DO UPDATE SET items=EXCLUDED.items, fetched_at=now()''',
+                     [key, Jsonb([{'text': text}])])
+    return {'readme': text}

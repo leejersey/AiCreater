@@ -95,3 +95,22 @@ class CardResearchTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PlanAndPreviewTests(unittest.TestCase):
+    def test_a_card_gives_the_manuscript_a_chosen_direction(self):
+        from services.studio.chosen import card_to_plan
+        from services.studio.topics import check_cards
+        from services.tests.test_topics import card, reply
+        from services.tests.test_breakdowns import formula
+        hinted = check_cards(reply(cards=[card(i, structure='myth', chapters=['误区', '真相', '怎么做']) for i in range(1, 6)]), {'E1'})['cards'][0]
+        self.assertEqual((hinted['structure'], hinted['chapters']), ('myth', ['误区', '真相', '怎么做']))
+        loose = check_cards(reply(cards=[card(i, structure='rap', chapters=['只有一个']) for i in range(1, 6)]), {'E1'})['cards'][0]
+        self.assertNotIn('structure', loose); self.assertNotIn('chapters', loose)          # bad hints are dropped, not fatal
+        self.assertEqual(card_to_plan(hinted)['chapters'], ['误区', '真相', '怎么做'])
+        self.assertEqual(card_to_plan(card(1), formula())['chapters'][0], '钩子：抛出误区')
+        self.assertEqual(card_to_plan(card(1))['structure'], 'problem')
+
+    def test_readme_openings_are_plain_text(self):
+        text = '# Agent\n[![ci](https://x/b.svg)](https://x)\n<p align="center"><img src="a.png"></p>\n一个 **Agent** 框架，见 [文档](https://d).\n```bash\npip install x\n```\n- 支持 MCP'
+        self.assertEqual(hotwall.readme_excerpt(text), 'Agent 一个 **Agent** 框架，见 文档. 支持 MCP')

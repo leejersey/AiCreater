@@ -216,6 +216,19 @@ class IdeasCreate(Body):
     item: dict | None = None
     label: str = Field(default='', max_length=40)
     persona: dict | None = None
+    hint: str = Field(default='', max_length=120)
+
+
+class BasketNote(Body):
+    note: str = Field(default='', max_length=60)
+
+
+class TopicArchive(Body):
+    archived: bool
+
+
+class FormulaCarry(Body):
+    formula: dict | None = None
 
 
 class ChooseTopic(Body):
@@ -663,14 +676,64 @@ def create_app(store=None, *, authentication=True):
         if not re.fullmatch(r'[0-9a-f]{16}|\*', item_id): raise StoreError('not_found', 'not in the basket')
         return request.app.state.studio.remove(owner(request), item_id)
 
-    @app.post('/api/studio/ideas', status_code=201)
+    @app.post('/api/studio/ideas', status_code=202)
     def studio_ideas(body: IdeasCreate, request: Request):
-        llm, user_id = review_model(request)
-        try:
-            with httpx.Client(timeout=120, trust_env=False) as client:
-                return request.app.state.studio.ideas(user_id, llm, client, item_ids=body.item_ids, item=body.item, label=body.label, persona=body.persona)
-        except ProviderError as exc:
-            return JSONResponse({'code': exc.code, 'message': str(exc)}, status_code=_provider_error_status(exc.code))
+        """Queue a divergence (paid; the runner makes the cards) and return the job to follow."""
+        from services.studio.chosen import IdeaJobs
+        return IdeaJobs(request.app.state.store).enqueue(owner(request), item_ids=body.item_ids, item=body.item, label=body.label,
+                                                        persona=body.persona, hint=body.hint)
+
+    @app.get('/api/studio/ideas/latest')
+    def studio_ideas_latest(request: Request):
+        from services.studio.chosen import IdeaJobs
+        return JSONResponse({'job': IdeaJobs(request.app.state.store).latest(owner(request))}, headers={'Cache-Control': 'no-store'})
+
+    @app.get('/api/studio/ideas/{idea_id}')
+    def studio_ideas_job(idea_id: str, request: Request):  # not job_id: that name is checked as a course job by access()
+        from services.projects.store import identifier
+        from services.studio.chosen import IdeaJobs
+        return JSONResponse(IdeaJobs(request.app.state.store).get(owner(request), identifier(idea_id)), headers={'Cache-Control': 'no-store'})
+
+    @app.post('/api/studio/basket/{item_id}/note')
+    def studio_basket_note(item_id: str, body: BasketNote, request: Request):
+        if not re.fullmatch(r'[0-9a-f]{16}', item_id): raise StoreError('not_found', 'not in the basket')
+        return request.app.state.studio.note(owner(request), item_id, body.note)
+
+    @app.get('/api/studio/feeds')
+    def studio_feeds(request: Request):
+        return request.app.state.studio.feeds(owner(request))
+
+    @app.get('/api/studio/feeds/{feed_id}')
+    def studio_feed(feed_id: str, request: Request):
+        from services.projects.store import identifier
+        return request.app.state.studio.feed(owner(request), identifier(feed_id))
+
+    @app.get('/api/studio/starred')
+    def studio_starred(request: Request):
+        return request.app.state.studio.starred(owner(request))
+
+    @app.post('/api/studio/chosen/{topic_id}/archive')
+    def studio_chosen_archive(topic_id: str, body: TopicArchive, request: Request):
+        from services.projects.store import identifier
+        return request.app.state.studio.archive(owner(request), identifier(topic_id), body.archived)
+
+    @app.post('/api/studio/chosen/{topic_id}/delete')
+    def studio_chosen_delete(topic_id: str, request: Request):
+        from services.projects.store import identifier
+        return request.app.state.studio.delete(owner(request), identifier(topic_id))
+
+    @app.get('/api/studio/formula/carry')
+    def studio_formula_carried(request: Request):
+        return request.app.state.studio.carried(owner(request))
+
+    @app.post('/api/studio/formula/carry')
+    def studio_formula_carry(body: FormulaCarry, request: Request):
+        return request.app.state.studio.carry(owner(request), body.formula)
+
+    @app.get('/api/studio/hot/preview')
+    def studio_hot_preview(request: Request, url: str):
+        from services.studio.hotwall import preview
+        return preview(request.app.state.store, url[:300])
 
     @app.post('/api/studio/chosen', status_code=201)
     def studio_choose(body: ChooseTopic, request: Request):
@@ -683,8 +746,8 @@ def create_app(store=None, *, authentication=True):
         return studio.choose_article(owner(request), body.title, body.text)
 
     @app.get('/api/studio/chosen')
-    def studio_chosen(request: Request):
-        return request.app.state.studio.chosen(owner(request))
+    def studio_chosen(request: Request, q: str = '', archived: bool = False):
+        return request.app.state.studio.chosen(owner(request), q=q, archived=archived)
 
     @app.get('/api/studio/chosen/{topic_id}')
     def studio_chosen_one(topic_id: str, request: Request, article: bool = False):

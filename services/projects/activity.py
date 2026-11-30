@@ -33,6 +33,9 @@ def tasks(store, owner_id):
         breakdowns = conn.execute(f'''SELECT id, state, source, created_at, started_at, finished_at FROM breakdowns
             WHERE {owner_b} AND (state IN ('queued','running') OR finished_at > now() - %s::interval)
             ORDER BY created_at DESC LIMIT 20''', args + [f'{RECENT_MINUTES} minutes']).fetchall()
+        ideas = conn.execute(f'''SELECT id, state, request, created_at, started_at, finished_at FROM idea_jobs
+            WHERE {owner_b} AND (state IN ('queued','running') OR finished_at > now() - %s::interval)
+            ORDER BY created_at DESC LIMIT 10''', args + [f'{RECENT_MINUTES} minutes']).fetchall()
     out = [{'id': str(j['id']), 'kind': j['kind'], 'state': j['state'],
             'label': JOB_LABELS.get(j['kind'], j['kind']) + (f' · 第 {j["chapter"]} 章' if j['scene_id'] and j['chapter'] else ''),
             'title': j['title'], 'href': f'/courses/{j["project_id"]}', 'created_at': _iso(j['created_at']),
@@ -40,6 +43,9 @@ def tasks(store, owner_id):
     out += [{'id': str(b['id']), 'kind': 'breakdown', 'state': b['state'], 'label': '拆解对标', 'title': b['source'].get('title') or '未命名',
              'href': '/studio?tab=breakdowns', 'created_at': _iso(b['created_at']), 'started_at': _iso(b['started_at']),
              'ended_at': _iso(b['finished_at'])} for b in breakdowns]
+    out += [{'id': str(j['id']), 'kind': 'ideas', 'state': j['state'], 'label': '发散选题',
+             'title': f"{(j['request'] or {}).get('label') or '热点'} · {(j['request'] or {}).get('count') or 1} 条热点", 'href': '/studio',
+             'created_at': _iso(j['created_at']), 'started_at': _iso(j['started_at']), 'ended_at': _iso(j['finished_at'])} for j in ideas]
     out.sort(key=lambda t: t['created_at'] or '', reverse=True)
     return {'tasks': out, 'active': sum(t['state'] in ('queued', 'running') for t in out)}
 

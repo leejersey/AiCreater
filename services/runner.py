@@ -72,6 +72,9 @@ def serve(lane):
                 from services.studio.breakdowns import Breakdowns
                 breakdowns = Breakdowns(store)
                 if (done := breakdowns.process_next(lambda owner: resolve_llm(store, owner))): print(f'runner {lane}: breakdown {done}', flush=True)
+                # 选题: one queued divergence per pass (the person confirmed it).
+                from services.studio.chosen import IdeaJobs
+                if (ideas := IdeaJobs(store).process_next(lambda owner: resolve_llm(store, owner))): print(f'runner {lane}: ideas {ideas}', flush=True)
                 if time.monotonic() - cleaned > 3600:
                     cleaned = time.monotonic()
                     if (removed := breakdowns.cleanup()): print(f'runner {lane}: removed {removed} expired upload(s)', flush=True)
