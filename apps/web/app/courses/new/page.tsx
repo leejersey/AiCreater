@@ -11,7 +11,7 @@ import {useToast} from '../../ToastContext';
 import {useAccount} from '../../AccountSession';
 import {Modal} from '../../Modal';
 import {ReviewReport} from '../../ReviewPanel';
-import type {ReviewResult} from '../../../lib/review';
+import {splitLongSentences,type ReviewResult} from '../../../lib/review';
 import {HANDOFF_KEY,isFormula,type Formula} from '../../../lib/studio';
 import {isResearchBrief,type ResearchBrief} from '../../../lib/research';
 import {outlinePlaceholder, isTeachingStyle, type TeachingStyle} from '../../../lib/teaching-style';
@@ -22,7 +22,7 @@ import {StoryboardEditor} from './StoryboardEditor';
 import {ArticleConvertModal,CritiqueModal,PersonaModal} from './CreatorToolsModals';
 import {emptyIdeation,toOrigin,toPlan} from '../../../lib/ideation';
 import {replaceFirstOpening,type ManuscriptHook} from '../../../lib/research';
-import {auditManuscript,loadActivePersonaId,loadPersonas,parseMarkdownSections,saveActivePersonaId,savePersonas,type PersonaProfile} from '../../../lib/manuscript-tools';
+import {auditManuscript,changeUnit,loadActivePersonaId,loadPersonas,parseMarkdownSections,saveActivePersonaId,savePersonas,type PersonaProfile} from '../../../lib/manuscript-tools';
 
 const initial = {title:'',source:'',topic:'',notes:'',audience:'',duration_hint:'',outline:'',teaching_style:'popular' as TeachingStyle,manuscript_format:'markdown' as 'markdown'|'plain'};
 
@@ -74,6 +74,7 @@ export default function NewCourse(){
   const [activePersonaId,setActivePersonaId]=useState('');
   const [personaOpen,setPersonaOpen]=useState(false);
   const [critiqueOpen,setCritiqueOpen]=useState(false);
+  const [reviewDismissed,setReviewDismissed]=useState<Record<string,true>>({});
   const [contentReview,setContentReview]=useState<ReviewResult|null>(null),[contentReviewing,setContentReviewing]=useState(false),[contentReviewOpen,setContentReviewOpen]=useState(false);
   const [reviewedSource,setReviewedSource]=useState(''),[focusSection,setFocusSection]=useState<{id:string;at:number}|null>(null);
   const [articleOpen,setArticleOpen]=useState(false);
@@ -504,7 +505,16 @@ export default function NewCourse(){
     <Modal open={contentReviewOpen&&!!contentReview} onClose={()=>setContentReviewOpen(false)} title="内容审核（预审）" maxWidth="760px"
       footer={<button type="button" className="btn-modal-confirm primary" onClick={()=>setContentReviewOpen(false)}>关闭</button>}>
       <p className="hint" style={{marginTop:0}}>{draft.value.research?'按带入的资料（证据包）溯源口播里的断言。创建课程后会保存证据包，配音前需要通过审核。':'当前没有带入资料，带数字或「研究显示」的断言都无法溯源。'}</p>
-      {contentReview&&<ReviewReport result={contentReview} evidence={contentReview.evidence??[]}
+      {contentReview&&<ReviewReport result={contentReview} evidence={contentReview.evidence??[]} dismissed={reviewDismissed}
+        onDismiss={(item,dismissed)=>setReviewDismissed(d=>{const next={...d};if(dismissed)next[item.id]=true;else delete next[item.id];return next;})}
+        onFix={item=>{
+          const jump=()=>{if(manuscriptFormat==='markdown'&&parsedSections?.length){setEditorMode('cards');setFocusSection({id:item.section_id,at:Date.now()});}setContentReviewOpen(false);};
+          if(item.kind!=='long_sentence'){jump();return;}
+          const prev=draft.value.source,next=changeUnit(prev,manuscriptFormat,item.section_id,splitLongSentences);
+          if(next===null||next===prev){toast('这一段没有可以断开的逗号，请直接改写',{variant:'info'});jump();return;}
+          draft.change({source:next});jump();
+          toast(`已把${item.section}的长句断开`,{variant:'success',duration:6000,action:{label:'撤销',onClick:()=>draft.change({source:prev})}});
+        }}
         onJump={manuscriptFormat==='markdown'&&parsedSections?.length?(id=>{setEditorMode('cards');setFocusSection({id,at:Date.now()});setContentReviewOpen(false);}):undefined}/>}
     </Modal>
 

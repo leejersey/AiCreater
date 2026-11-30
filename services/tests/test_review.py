@@ -119,3 +119,13 @@ class AiJudgeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DismissedLevelTests(unittest.TestCase):
+    def test_dismissed_reminders_no_longer_warn_but_confirmed_blocks_still_do(self):
+        from services.workflow.review import level
+        warn, info, block = {'id': 'w', 'severity': 'warn'}, {'id': 'i', 'severity': 'info'}, {'id': 'b', 'severity': 'block'}
+        self.assertEqual(level([warn, info], {}), 'warn')
+        self.assertEqual(level([warn, info], {}, {'w': {}}), 'pass')
+        self.assertEqual(level([block], {'b': {}}, {'b': {}}), 'warn')
+        self.assertEqual(level([block], {}), 'block')

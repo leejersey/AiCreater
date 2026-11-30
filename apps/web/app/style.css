@@ -4033,3 +4033,7 @@ a.more-settings-trigger { text-decoration: none; }
 .topics-compare-table th, .topics-compare-table td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; }
 .topics-compare-table tbody th { color: var(--text-secondary); white-space: nowrap; font-weight: 500; }
 .topics-compare-table thead th { font-size: 13px; }
+.review-actions-row { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+.review-actions-row .review-fix { width: auto; padding: 4px 12px; font-size: 12.5px; }
+.review-actions-row .link-button { width: auto; font-size: 12.5px; }
+.review-guide { margin: 4px 0; }

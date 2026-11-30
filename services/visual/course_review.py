@@ -40,10 +40,10 @@ def current_hash(project):
 def state(project):
     """The review as the page shows it: is it required, the last result, whether that result is for the current text."""
     review = (project.get('config') or {}).get('review') or {}
-    result, overrides = review.get('result'), review.get('overrides') or {}
+    result, overrides, dismissed = review.get('result'), review.get('overrides') or {}, review.get('dismissed') or {}
     current = bool(result) and result['hash'] == current_hash(project)
-    return {'required': bool(review.get('required')), 'result': result, 'overrides': overrides, 'current': current,
-            'level': rv.level(result['items'], overrides) if result else None,
+    return {'required': bool(review.get('required')), 'result': result, 'overrides': overrides, 'dismissed': dismissed, 'current': current,
+            'level': rv.level(result['items'], overrides, dismissed) if result else None,
             'evidence': len((project.get('config') or {}).get('evidence') or [])}
 
 
@@ -80,7 +80,8 @@ class CourseReview:
             review = dict((project.get('config') or {}).get('review') or {})
             # Confirmations carry over to the same item in a new result; confirmations of items that are gone are dropped.
             ids = {i['id'] for i in result['items']}
-            review.update(result=result, overrides={k: v for k, v in (review.get('overrides') or {}).items() if k in ids})
+            review.update(result=result, overrides={k: v for k, v in (review.get('overrides') or {}).items() if k in ids},
+                          dismissed={k: v for k, v in (review.get('dismissed') or {}).items() if k in ids})
             self._save(conn, project['id'], review)
             return state(self.store._read(conn, project['id']))
 
@@ -95,6 +96,21 @@ class CourseReview:
             if not item or item['severity'] != 'block': raise StoreError('not_found', '没有这条阻断项')
             review = dict(project['config']['review'])
             review['overrides'] = {**s['overrides'], item_id: {'note': note.strip(), 'by': user_id, 'at': datetime.now(timezone.utc).isoformat()}}
+            self._save(conn, project['id'], review)
+            return state(self.store._read(conn, project['id']))
+
+    def dismiss(self, project_id, item_id, dismissed, user_id=None):
+        """Set a reminder or suggestion aside (or bring it back). Blocking items are confirmed with a note instead."""
+        if type(dismissed) is not bool: raise StoreError('validation', 'dismissed must be true or false')
+        with self.store.connection() as conn:
+            project = self.store._read(conn, project_id, lock=True)
+            s = state(project)
+            if not s['result']: raise StoreError('not_ready', '请先运行内容审核')
+            item = next((i for i in s['result']['items'] if i['id'] == item_id), None)
+            if not item or item['severity'] == 'block': raise StoreError('not_found', '没有这条提醒或建议')
+            review = dict(project['config']['review'])
+            kept = {k: v for k, v in s['dismissed'].items() if k != item_id}
+            review['dismissed'] = {**kept, item_id: {'by': user_id, 'at': datetime.now(timezone.utc).isoformat()}} if dismissed else kept
             self._save(conn, project['id'], review)
             return state(self.store._read(conn, project['id']))
 

@@ -321,7 +321,7 @@ class VisualApiTests(unittest.TestCase):
         agent=self.client.post(base+'/visual/agent',json={'scene_id':scene['id'],'expected_revision':project['revision'],'confirmed':True,'max_turns':5})
         self.assertEqual(agent.json()['code'],'review_required')
         # The review: the 30–50% figure is secondhand (a warning), the invented 「九成」 has no source (blocking).
-        self.assertEqual(self.client.get(base+'/review').json(),{'required':True,'result':None,'overrides':{},'current':False,'level':None,'evidence':2})
+        self.assertEqual(self.client.get(base+'/review').json(),{'required':True,'result':None,'overrides':{},'dismissed':{},'current':False,'level':None,'evidence':2})
         state=self.client.post(base+'/review',json={}).json()
         self.assertEqual((state['required'],state['current'],state['level']),(True,True,'block'))
         self.assertEqual(state['result']['counts']['secondhand'],1);self.assertEqual(state['result']['counts']['unsourced'],1)
@@ -333,6 +333,14 @@ class VisualApiTests(unittest.TestCase):
         self.assertEqual(self.client.post(base+'/review/override',json={'item_id':block['id'],'note':''}).status_code,422)
         state=self.client.post(base+'/review/override',json={'item_id':block['id'],'note':'已在行业报告第 3 页核实'}).json()
         self.assertEqual((state['level'],state['overrides'][block['id']]['note']),('warn','已在行业报告第 3 页核实'))
+        # Reminders and suggestions can be set aside (and brought back); blocking items cannot, they need a note.
+        self.assertEqual(self.client.post(base+'/review/dismiss',json={'item_id':block['id'],'dismissed':True}).status_code,404)
+        self.assertEqual(self.client.post(base+'/review/dismiss',json={'item_id':warn['id'],'dismissed':'yes'}).status_code,422)
+        state=self.client.post(base+'/review/dismiss',json={'item_id':warn['id'],'dismissed':True}).json()
+        self.assertIn(warn['id'],state['dismissed'])
+        again=self.client.post(base+'/review',json={}).json()          # a new run keeps what was set aside or confirmed
+        self.assertEqual((warn['id'] in again['dismissed'],block['id'] in again['overrides']),(True,True))
+        self.assertNotIn(warn['id'],self.client.post(base+'/review/dismiss',json={'item_id':warn['id'],'dismissed':False}).json()['dismissed'])
         self.assertEqual(voice().status_code,202)
         self.assertEqual(self.client.get(base).json()['revision'],project['revision'])  # review state is not a content change
         # Editing the narration makes the review stale; turning review off lifts the gate.

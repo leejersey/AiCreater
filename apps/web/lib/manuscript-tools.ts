@@ -294,3 +294,24 @@ export function toggleCitation(materials: string, id: string): string {
 
 /** The evidence ids a section's materials cite. */
 export const citedIds = (materials: string): string[] => [...materials.matchAll(/\[(E\d+)\]/g)].map(m => m[1]);
+
+/** The manuscript with one review unit's narration changed by `fix`: a Markdown section by id, or the n-th plain-text
+ *  paragraph for `p{n}` (paragraphs as services/workflow/review.units counts them). null when the unit is not found. */
+export function changeUnit(source: string, format: 'markdown' | 'plain', unitId: string, fix: (narration: string) => string): string | null {
+  if (format === 'markdown') {
+    const sections = parseMarkdownSections(source);
+    if (!sections || !sections.some(s => s.id === unitId)) return null;
+    return serializeMarkdownSections(sections.map(s => (s.id === unitId ? { ...s, narration: fix(s.narration) } : s)));
+  }
+  const n = /^p(\d+)$/.exec(unitId)?.[1];
+  if (!n) return null;
+  let seen = 0, found = false;
+  const parts = source.split(/(\n\s*\n)/).map((part, i) => {
+    if (i % 2 || !part.trim()) return part;
+    seen++;
+    if (seen !== Number(n)) return part;
+    found = true;
+    return fix(part);
+  });
+  return found ? parts.join('') : null;
+}

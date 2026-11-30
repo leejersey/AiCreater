@@ -16,7 +16,7 @@ import {ThemeSettings} from './ThemeSettings';
 import {PublishKitModal} from './courses/new/CreatorToolsModals';
 import {ReviewReport} from './ReviewPanel';
 import {CourseSteps} from './CourseSteps';
-import {reviewBlock,reviewSummary,type ReviewState} from '../lib/review';
+import {reviewBlock,reviewSummary,splitLongSentences,type ReviewItem as ContentReviewItem,type ReviewState} from '../lib/review';
 import {parseThemes,themeName,type ThemeSummary} from '../lib/themes';
 import {ArrowLeft,RefreshCw,Check,Film,Mic,X} from './Icons';
 
@@ -160,22 +160,36 @@ export function VisualTaskProgress({job,now,updatedAt,disabled,onCancel,onRefres
  </div>;
 }
 /** Narration of one chapter: edit, split at the caret, merge with the next one, delete. Every change drops the voice. */
-export function ChapterEditor({row,isLast,isOnly,voiced,disabled,blockedReason,onSave,onSplit,onMergeNext,onDelete}:{row:SceneRow;isLast:boolean;isOnly:boolean;voiced:boolean;disabled:boolean;blockedReason?:string;
- onSave:(text:string)=>void;onSplit:(at:number)=>void;onMergeNext:()=>void;onDelete:()=>void}){
+/** focus: a content-review suggestion taken from the report — the editor opens, selects the passage and, for long
+ *  sentences, breaks them at commas (unsaved until 「保存口播」). */
+export function ChapterEditor({row,isLast,isOnly,voiced,disabled,blockedReason,focus,onSave,onSplit,onMergeNext,onDelete}:{row:SceneRow;isLast:boolean;isOnly:boolean;voiced:boolean;disabled:boolean;blockedReason?:string;
+ focus?:{text:string;split:boolean;at:number}|null;onSave:(text:string)=>void;onSplit:(at:number)=>void;onMergeNext:()=>void;onDelete:()=>void}){
  const saved=row.scene.narration.text;
- const [text,setText]=useState(saved),[caret,setCaret]=useState(0);
+ const [text,setText]=useState(saved),[caret,setCaret]=useState(0),[note,setNote]=useState('');
  const area=useRef<HTMLTextAreaElement>(null);
  const seconds=estimatedSeconds(text),changed=text!==saved,length=Array.from(text).length;
+ const [open,setOpen]=useState(seconds>AGENT_MAX_SECONDS-10);
+ useEffect(()=>{
+  if(!focus)return;
+  setOpen(true);
+  const next=focus.split?splitLongSentences(text):text;
+  if(focus.split){setText(next);setNote(next!==text?'已在逗号处把长句断开（还没保存）：读一遍，满意就点「保存口播」，不满意点「撤销修改」。':'这几句没有可以断开的逗号，请直接在下面改写。');}
+  else setNote('已选中审核提到的内容，改好后点「保存口播」。');
+  requestAnimationFrame(()=>{const el=area.current;if(!el)return;el.scrollIntoView({behavior:'smooth',block:'center'});
+   const probe=focus.text.replace(/…$/,'').slice(0,12),i=probe?next.indexOf(probe):-1;
+   el.focus();if(i>=0)el.setSelectionRange(i,i+(focus.split?probe.length:focus.text.length));});
+ },[focus?.at]);
  const at=codePointOffset(saved,caret);
  const savedChars=Array.from(saved);
  const headText=savedChars.slice(0,at).join(''),tailText=savedChars.slice(at).join('');
  const canSplit=!changed&&at>0&&at<savedChars.length&&!!headText.trim()&&!!tailText.trim();
  const off=disabled||!!blockedReason;
- return <details className="vw-chapter-editor vw-card" open={seconds>AGENT_MAX_SECONDS-10||undefined}><summary>口播稿 · {length} 字 · 预计约 {seconds} 秒{seconds>AGENT_MAX_SECONDS-10?' · 偏长，建议拆分':''}</summary>
+ return <details className="vw-chapter-editor vw-card" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>口播稿 · {length} 字 · 预计约 {seconds} 秒{seconds>AGENT_MAX_SECONDS-10?' · 偏长，建议拆分':''}</summary>
   <textarea ref={area} aria-label="本章口播" value={text} maxLength={800} rows={6} disabled={off}
    onChange={e=>setText(e.target.value)} onSelect={e=>setCaret(e.currentTarget.selectionStart)}/>
   {seconds>AGENT_MAX_SECONDS-10&&<p className="vw-warning">预计约 {seconds} 秒。Agent 只能生成 {AGENT_MAX_SECONDS} 秒以内的章节，建议在合适的句号处拆分。</p>}
   {canSplit&&<p className="vw-split-preview">拆分预览：上半章约 {estimatedSeconds(headText)} 秒 / 下半章约 {estimatedSeconds(tailText)} 秒</p>}
+  {note&&<p className="hint review-guide">{note}</p>}
   {changed&&<p className="hint">口播有未保存修改；请先「保存口播」或「撤销修改」，再进行拆分、合并或删除。</p>}
   {voiced&&<p className="hint">修改、拆分或合并后，本章需要重新配音（付费），已有的视频和确认会失效。</p>}
   <div className="vw-toolbar">
@@ -282,6 +296,10 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
   const [themes,setThemes]=useState<ThemeSummary[]>([]);
   const [settingsOpen,setSettingsOpen]=useState(false),[reviewing,setReviewing]=useState(false),[publishKitOpen,setPublishKitOpen]=useState(false);
   const [contentReview,setContentReview]=useState<ReviewState|null>(null),[contentReviewOpen,setContentReviewOpen]=useState(false),[reviewWithAi,setReviewWithAi]=useState(false);
+  // Applies to the chapter's revision it was taken on: once saved (a new revision) it is not applied again.
+  const [editorFocus,setEditorFocus]=useState<{sceneId:string;revision:number;text:string;split:boolean;at:number}|null>(null);
+  const takeSuggestion=(item:ContentReviewItem,revision:number)=>{setContentReviewOpen(false);setSelected(item.section_id);
+    setEditorFocus({sceneId:item.section_id,revision,text:item.text,split:item.kind==='long_sentence',at:Date.now()});};
   const [undo,setUndo]=useState<{sceneId:string;at:number;label:string;until:number}|null>(null);
   useEffect(()=>{if(!undo)return;const timer=setTimeout(()=>setUndo(null),Math.max(0,undo.until-Date.now()));return()=>clearTimeout(timer);},[undo]);
   const [llmSettings,setLlm]=useState<AgentModel|undefined>();
@@ -454,7 +472,9 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
           <label className="review-toggle"><input type="checkbox" checked={reviewWithAi} disabled={busy} onChange={e=>setReviewWithAi(e.target.checked)}/>同时让 AI 判断规则对不上的断言（计费）</label>
         </div>
       </div>
-      {contentReview?.result?<ReviewReport result={contentReview.result} overrides={contentReview.overrides} evidence={project.config?.evidence??[]} stale={!contentReview.current} disabled={busy}
+      {contentReview?.result?<ReviewReport result={contentReview.result} overrides={contentReview.overrides} dismissed={contentReview.dismissed??{}} evidence={project.config?.evidence??[]} stale={!contentReview.current} disabled={busy}
+        onFix={item=>{const scene=project.scenes.find(s=>s.id===item.section_id);if(scene)takeSuggestion(item,scene.revision);}}
+        onDismiss={(item,dismissed)=>void act(async()=>{setContentReview(await request<ReviewState>(base+'/review/dismiss',{item_id:item.id,dismissed}));})}
         onOverride={(item,note)=>void act(async()=>{setContentReview(await request<ReviewState>(base+'/review/override',{item_id:item.id,note}));})}/>
         :<p className="hint">还没有审核结果。</p>}
     </Modal>}
@@ -519,6 +539,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
         {activeJob&&activeJob.id!==agentJob?.id&&<div><h2>当前项目有任务正在执行</h2><VisualTaskProgress job={activeJob} now={now} updatedAt={updatedAt} disabled={busy} onRefresh={()=>void act(refresh)} onCancel={()=>cancelVisual(activeJob)}/>{activeJob.scene_id&&<button onClick={()=>setSelected(activeJob.scene_id!)}>查看执行中的章节</button>}</div>}
         {row&&<section aria-label="当前章节" className="vw-chapter-stage"><h2 title={`版本 r${row.revision}`}>第 {index+1} 章 <span className="vw-chapter-badge" data-status={statuses[index]?.key}>{statuses[index]?.label}</span></h2><ChapterEditor key={row.id+':'+row.revision} row={row} isLast={project.scenes.at(-1)?.id===row.id} isOnly={project.scenes.length===1}
             voiced={!!row.scene.narration.audio_asset_id||sceneJobs.length>0} disabled={disabled} blockedReason={active?'项目内有任务进行中，结束后再修改章节。':undefined}
+            focus={editorFocus?.sceneId===row.id&&editorFocus.revision===row.revision?editorFocus:null}
             onSave={text=>chapterEdit('',{narration:text},'PATCH','保存本章口播',voicedNote(row),()=>toast('已保存本章口播',{variant:'success'}))}
             onSplit={at=>chapterEdit('/split',{at},'POST','从光标处拆分本章','拆成两章后，两章都需要重新配音（付费）。'+voicedNote(row),()=>toast('已拆分为两章',{variant:'success'}))}
             onMergeNext={()=>chapterEdit('/merge-next',{},'POST','与下一章合并','两章合成一章后需要重新配音（付费），两章已有的视频和确认都会失效。',()=>toast('已与下一章合并',{variant:'success'}))}

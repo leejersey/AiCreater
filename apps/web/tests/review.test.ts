@@ -38,3 +38,20 @@ test('a review_required conflict keeps the server message instead of the generic
  try{await assert.rejects(request('/api/scenes/s/voice',{}),(e:Error)=>e.message==='内容审核还有 2 条阻断项'&&e.cause==='review_required');}
  finally{globalThis.fetch=original;}
 });
+
+test('long sentences split at the comma nearest their middle until they fit',async()=>{
+ const {splitLongSentences}=await import('../lib/review');
+ const long='你想想，同一份文档、同一个模型、同一个问题，只是把切块方式换一下，检索结果就能换一批。';
+ const out=splitLongSentences(long);
+ assert.ok(out.split(/[。！？]/).every(s=>s.length<=38),out);
+ assert.equal(out.replace(/[，。]/g,''),long.replace(/[，。]/g,''));          // only punctuation changes
+ assert.equal(splitLongSentences('短句。另一句！'),'短句。另一句！');
+ const noComma='这是一句没有任何逗号但是非常非常非常非常非常非常非常非常非常非常长的句子而且还在继续说下去';
+ assert.equal(splitLongSentences(noComma),noComma);
+});
+
+test('dismissed items go last',async()=>{
+ const {orderedItems}=await import('../lib/review');
+ const items=[item('w','warn'),item('i','info'),item('b','block')];
+ assert.deepEqual(orderedItems(items,{},{w:{}}).map(i=>i.id),['b','i','w']);
+});

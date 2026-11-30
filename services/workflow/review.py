@@ -248,10 +248,12 @@ def review_units(sections, evidence=(), *, materials=True, llm=None, client=None
             'skills': stamps, 'at': datetime.now(timezone.utc).isoformat()}
 
 
-def level(items, overrides):
-    """block if any blocking item is not confirmed by the person; warn if anything else needs a look; else pass."""
+def level(items, overrides, dismissed=None):
+    """block if any blocking item is not confirmed by the person; warn if anything else needs a look (reminders the
+    person dismissed do not); else pass."""
+    dismissed = dismissed or {}
     if any(i['severity'] == 'block' and i['id'] not in overrides for i in items): return 'block'
-    return 'warn' if any(i['severity'] in ('block', 'warn') for i in items) else 'pass'
+    return 'warn' if any(i['severity'] == 'block' or (i['severity'] == 'warn' and i['id'] not in dismissed) for i in items) else 'pass'
 
 
 def _judge(claims, evidence, llm, client, user_id):

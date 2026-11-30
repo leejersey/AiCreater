@@ -202,6 +202,11 @@ class ReviewOverride(Body):
     note: str = Field(min_length=1, max_length=300)
 
 
+class ReviewDismiss(Body):
+    item_id: str = Field(min_length=6, max_length=40)
+    dismissed: bool
+
+
 class ReviewRequired(Body):
     required: bool
 
@@ -568,6 +573,10 @@ def create_app(store=None, *, authentication=True):
     @app.post('/api/projects/{project_id}/review/override')
     def project_review_override(project_id: str, body: ReviewOverride, request: Request):
         return request.app.state.reviews.override(project_id, body.item_id, body.note, getattr(request.state, 'user', {}).get('id'))
+
+    @app.post('/api/projects/{project_id}/review/dismiss')
+    def project_review_dismiss(project_id: str, body: ReviewDismiss, request: Request):
+        return request.app.state.reviews.dismiss(project_id, body.item_id, body.dismissed, getattr(request.state, 'user', {}).get('id'))
 
     @app.post('/api/projects/{project_id}/review/required')
     def project_review_required(project_id: str, body: ReviewRequired, request: Request):
