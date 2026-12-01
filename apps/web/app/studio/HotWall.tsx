@@ -65,11 +65,12 @@ export function HotWall({view,onView,onChoose,formula}:{view:HotView;onView:(v:H
   const configured=(meta?.sources??[]).filter(s=>s.configured);
   const missing=(meta?.sources??[]).filter(s=>s.main&&!s.configured);
   const shownSources=configured.filter(s=>s.main||(more&&MORE.includes(s.id))).map(s=>s.id);
-  function load(sources:HotSource[],force=false){
+  /** force: a counted refresh; load: the person asked for a paid search column. */
+  function load(sources:HotSource[],how:''|'force'|'load'=''){
     const turn=++generation.current;
     setColumns(c=>({...c,...Object.fromEntries(sources.map(s=>[s,{column:c[s]?.column??null,loading:true,error:''}]))}));
     for(const source of sources){
-      const params=new URLSearchParams({source,category:view.category,window:view.window,...(view.q?{q:view.q}:{}),...(force?{force:'true'}:{})});
+      const params=new URLSearchParams({source,category:view.category,window:view.window,...(view.q?{q:view.q}:{}),...(how?{[how]:'true'}:{})});
       // A longer deadline than other reads: a column may be fetched from its source (several seconds).
       request<HotColumn>('/api/studio/hot?'+params,undefined,'GET',AbortSignal.timeout(45000))
         .then(column=>{if(turn===generation.current)setColumns(c=>({...c,[source]:{column,loading:false,error:''}}));})
@@ -99,9 +100,10 @@ export function HotWall({view,onView,onChoose,formula}:{view:HotView;onView:(v:H
     });
   }
   const refresh=()=>run('refresh',async()=>{
-    if(!await confirm({title:'刷新热点',message:`重新抓取当前类型的各来源热点（X 和 YouTube 走检索，会消耗 Tavily 额度）。热点每 ${meta?.cache_minutes??120} 分钟会自动更新；今天还能手动刷新 ${meta?.refreshes_left??0} 次。`,confirmText:'刷新'}))return;
+    const paid=(meta?.sources??[]).filter(s=>s.via==='search'&&shownSources.includes(s.id)).map(s=>s.label);
+    if(!await confirm({title:'刷新热点',message:`重新抓取当前类型的各来源热点${paid.length?`（${paid.join('、')} 走检索，会各消耗一次 Tavily 额度）`:''}。热点每 ${meta?.cache_minutes??120} 分钟会自动更新；今天还能手动刷新 ${meta?.refreshes_left??0} 次。`,confirmText:'刷新'}))return;
     const left=await request<{refreshes_left:number}>('/api/studio/hot/refresh',{});
-    setMeta(m=>m&&{...m,refreshes_left:left.refreshes_left});load(shownSources,true);
+    setMeta(m=>m&&{...m,refreshes_left:left.refreshes_left});load(shownSources,'force');
   });
   const star=(index:number,isStarred:boolean)=>run('star',async()=>{if(!feed)return;setFeed(await request<TopicFeed>('/api/studio/topics/'+feed.id+'/star',{index,starred:isStarred}));void request<{feeds:FeedSummary[]}>('/api/studio/feeds').then(r=>setFeeds(r.feeds));});
   const parsed=parseKeywords(keywords);
@@ -117,7 +119,9 @@ export function HotWall({view,onView,onChoose,formula}:{view:HotView;onView:(v:H
 
   // One hot item: clicking it (not its link or buttons) puts it in the basket or takes it out.
   const itemView=(item:HotItem,showSource=false)=><li key={item.id} className={`${item.used?'used':''}${inBasket(item.id)?' picked':''}`}
-    onClick={e=>{if((e.target as HTMLElement).closest('a,button,input'))return;void toggleBasket(item);}} title={inBasket(item.id)?'点一下移出灵感篮':'点一下收进灵感篮'}>
+    onClick={e=>{if((e.target as HTMLElement).closest('a,button,input'))return;void toggleBasket(item);}} title={inBasket(item.id)?'点一下移出灵感篮':'点一下收进灵感篮'}
+    tabIndex={0} role="checkbox" aria-checked={inBasket(item.id)} aria-label={`${item.title}（${inBasket(item.id)?'已在灵感篮':'空格键收进灵感篮'}）`}
+    onKeyDown={e=>{if(e.target!==e.currentTarget||(e.key!==' '&&e.key!=='Enter'))return;e.preventDefault();void toggleBasket(item);}}>
     <div className="hot-item-top">
       {showSource&&<span className={`hot-source-tag hot-${item.source}`}>{meta?.sources.find(s=>s.id===item.source)?.label}</span>}
       <a href={item.url||undefined} target="_blank" rel="noreferrer noopener" className="hot-title" title={item.title}>{item.title}</a>
@@ -144,7 +148,9 @@ export function HotWall({view,onView,onChoose,formula}:{view:HotView;onView:(v:H
     return state?.loading&&!column?<div className="hot-skeleton" aria-hidden="true">{[0,1,2,3].map(i=><i key={i}/>)}</div>
       :state?.error?<p className="hot-empty">{state.error} <button type="button" className="link-button" onClick={()=>load([source])}>重试</button></p>
       :column?.status==='needs_config'?<p className="hot-empty">{column.message}</p>
-      :column?.status==='error'?<p className="hot-empty">{column.message} <button type="button" className="link-button" onClick={()=>load([source],true)}>重试</button></p>
+      :column?.status==='not_loaded'?<div className="hot-empty hot-paid"><p>这一列来自检索，每次加载会消耗一次检索额度（Tavily）。</p>
+        <button type="button" onClick={()=>load([source],'load')}>加载检索结果</button></div>
+      :column?.status==='error'?<p className="hot-empty">{column.message} <button type="button" className="link-button" onClick={()=>load([source],'force')}>重试</button></p>
       :!visible(column?.items??[]).length?<p className="hot-empty">{hideUsed&&column?.items.length?'都用过了。':'这个类型暂时没有热点，换个类型或关键词试试。'}</p>
       :<ol className="hot-items">{visible(column!.items).map(item=>itemView(item))}</ol>;
   };
@@ -193,6 +199,7 @@ export function HotWall({view,onView,onChoose,formula}:{view:HotView;onView:(v:H
             <header><b>{info?.label}</b>
               {column?.via==='search'&&<span className="hot-badge" title={column.message}>检索结果 · 按相关度</span>}
               {column?.status==='ok'&&column.via==='api'&&column.message&&<span className="hot-badge">{column.message}</span>}
+              {column?.stale&&<button type="button" className="hot-badge hot-stale" title="缓存已超过 2 小时；更新会消耗一次检索额度" onClick={()=>load([source],'load')}>旧缓存 · 更新</button>}
               {column?.fetched_at&&<small>{ago(column.fetched_at)}更新</small>}</header>
             {columnBody(source)}
           </section>;})}

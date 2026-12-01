@@ -72,7 +72,7 @@ test('a passed agent video can be accepted once, and the panel says when it is',
  assert.match(open,/确认此版本/);
  const [accepted]=parseVisualJobs({jobs:[{...passed,result:{...passed.result,accepted:true}}]},'p');
  const done=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job:accepted,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){},onAccept(){}}));
- assert.match(done,/已确认此版本 · 可用于整课导出/);
+ assert.match(done,/已确认此版本 · 可用于完整视频导出/);
  assert.doesNotMatch(done,/<button[^>]*>.*确认此版本<\/button>/);
  assert.ok(!visual.canAcceptAgent({...job,current:false}));
 });
@@ -84,9 +84,9 @@ test('another configured model parses, and the panel names the version export wi
  const [newer]=parseVisualJobs({jobs:[{...passed,id:'new',state:'failed',created_at:'2026-11-01T11:00:00Z',result:{requests_dispatched:3}}]},'p');
  assert.equal(visual.exportedVersion([newer,older])?.id,'old');
  const html=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job:newer,exported:older,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){}}));
- assert.match(html,/整课导出将使用：更早确认的版本/);
+ assert.match(html,/完整视频导出将使用：更早确认的版本/);
  const none=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job:newer,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){}}));
- assert.match(none,/整课导出将使用：暂无已确认的版本/);
+ assert.match(none,/完整视频导出将使用：暂无已确认的版本/);
 });
 
 const row=(id:string,state:string,ready:boolean)=>({id,state,revision:1,scene:{narration:{text:'x',...(ready?{audio_asset_id:'a'}:{})},duration_frames:ready?60:undefined,captions:ready?[{text:'x',start_frame:0,end_frame:60}]:undefined}}) as any;
@@ -112,7 +112,7 @@ test('the parser checks ownership, kinds and media names, and the job list only 
   assert.throws(()=>parseVisualJobs({jobs:[bad]},'p'),/视觉任务响应无效/);
  assert.throws(()=>parseVisualJobs({jobs:[passed,passed]},'p'));
  const [exported]=parseVisualJobs({jobs:[{id:'e',project_id:'p',scene_id:null,kind:'export',state:'succeeded',input_summary:{chapter_count:8},result:{video:'video.mp4',srt:'video.srt',provider_response:'SECRET'}}]},'p');
- assert.equal(videoTaskStatus(exported),'整课视频已导出');
+ assert.equal(videoTaskStatus(exported),'完整视频已导出');
  assert.doesNotMatch(JSON.stringify(exported),/SECRET/);
  assert.equal(visual.visualFileUrl('p','j','stills/frame-10.png'),'/api/projects/p/visual/j/files/stills/frame-10.png');
  for(const name of ['../video.mp4','stills/../../x','//evil','source.tsx','stills/frame-1.png?x','design.json'])assert.throws(()=>visual.visualFileUrl('p','j',name));

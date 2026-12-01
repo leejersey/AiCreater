@@ -4,13 +4,14 @@ import {useEffect,useState} from 'react';
 import {request} from '../../lib/editor';
 import {tokenText,type Usage,type UsagePeriod} from '../../lib/tasks';
 
-function Period({title,p,priced}:{title:string;p:UsagePeriod;priced:boolean}){
+function Period({title,p,priced}:{title:string;p:UsagePeriod&{searches?:number};priced:boolean}){
   const yuan=(v:number|null)=>v==null?'':`约 ¥${v.toFixed(2)}`;
   return <div className="usage-period">
     <h3>{title}{p.total_cny!=null&&<span className="usage-total">合计约 ¥{p.total_cny.toFixed(2)}</span>}</h3>
     <dl>
       <dt>配音</dt><dd>{p.voice.characters} 字 · ¥{p.voice.cny.toFixed(2)}</dd>
       <dt>文案与选题（服务端模型）</dt><dd>{p.content.server.calls} 次 · {tokenText(p.content.server)}{priced?` · ${yuan(p.content.server.cny)}`:''}</dd>
+      <dt>检索（Tavily）</dt><dd>{p.searches??0} 次（热点墙的 X / YouTube 列等；按 Tavily 额度计费）</dd>
       <dt>Agent 画面（服务端模型）</dt><dd>{tokenText(p.agent.server)}{priced?` · ${yuan(p.agent.server.cny)}`:''}</dd>
       {(p.content.own_model.calls>0||p.agent.own_model.output>0)&&<><dt>你的模型</dt><dd>文案 {p.content.own_model.calls} 次 · {tokenText(p.content.own_model)}；Agent {tokenText(p.agent.own_model)}（由你的服务商计费）</dd></>}
     </dl>

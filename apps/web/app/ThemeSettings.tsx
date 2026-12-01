@@ -31,7 +31,7 @@ export function ThemeSettings({project,themes,disabled,act,onSave}:{project:Proj
    <div className="vw-toolbar">
     <button type="button" disabled={disabled||!changed} onClick={()=>void act(async()=>{
      const ok=await confirmDialog({title:`使用「${themeName(themes,choice)}」主题${accent?`和强调色 ${accent}`:''}`,message:'更换主题不计费，也不会重新生成画面。',
-      detail:'已确认的章节仍然有效；之后的整课导出按新主题渲染，之前导出的整课视频变为历史记录。各章已有的预览仍是原主题，可以逐章免费按新主题重渲染。',
+      detail:'已确认的章节仍然有效；之后的完整视频导出按新主题渲染，之前导出的完整视频变为历史记录。各章已有的预览仍是原主题，可以逐章免费按新主题重渲染。',
       confirmText:'确认更换',variant:'info'});
      if(!ok)return;
      await onSave(choice,accent);setOpen(false);

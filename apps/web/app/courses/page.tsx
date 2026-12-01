@@ -78,7 +78,7 @@ export default function Courses(){
       </div>
     </div>
 
-    <DraftShelf busy={loading} onOpen={scope=>router.push(scope.kind==='course'?'/courses/new':'/courses/'+scope.projectId+(scope.sceneId?'?scene='+scope.sceneId:''))}/>
+    <DraftShelf busy={loading} onOpen={scope=>router.push(scope.kind==='course'?'/courses/new'+(scope.sceneId?'?topic='+scope.sceneId:''):'/courses/'+scope.projectId+(scope.sceneId?'?scene='+scope.sceneId:''))}/>
 
     <div className="list-toolbar" style={{marginTop:'20px'}}>
       <div className="course-filter-bar">
@@ -129,7 +129,7 @@ export default function Courses(){
       <ol className="empty-steps">
         <li><b>找选题</b>：在「选题」看各平台的热点，收进灵感篮发散成选题卡，定下一个；也可以直接写下自己的选题。</li>
         <li><b>写文稿</b>：新建视频里生成或填写讲稿（可以先发散方向、排大纲），配音前做一次内容审核。</li>
-        <li><b>出视频</b>：工作台里配音，Agent 逐章生成画面，确认后导出整课 MP4。</li>
+        <li><b>出视频</b>：工作台里配音，Agent 逐章生成画面，确认后导出完整视频 MP4。</li>
       </ol>
       <div className="empty-actions">
         <Link href="/studio"><Plus size={16} />开始选题</Link>

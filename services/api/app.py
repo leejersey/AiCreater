@@ -653,10 +653,10 @@ def create_app(store=None, *, authentication=True):
                             headers={'Cache-Control': 'no-store'})
 
     @app.get('/api/studio/hot')
-    def studio_hot(request: Request, source: str, category: str = 'ai', window: str = 'week', q: str = '', force: bool = False):
+    def studio_hot(request: Request, source: str, category: str = 'ai', window: str = 'week', q: str = '', force: bool = False, load: bool = False):
         if len(q) > 60: raise StoreError('validation', 'q: at most 60 characters')
         keywords = request.app.state.topics.profile(owner(request))['keywords'] if category == 'mine' else ()
-        return JSONResponse(request.app.state.hotwall.column(owner(request), source, category, window, query=q.strip(), keywords=keywords, force=force),
+        return JSONResponse(request.app.state.hotwall.column(owner(request), source, category, window, query=q.strip(), keywords=keywords, force=force, load=load),
                             headers={'Cache-Control': 'no-store'})
 
     @app.post('/api/studio/hot/refresh')

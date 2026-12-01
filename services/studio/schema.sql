@@ -125,3 +125,12 @@ CREATE TABLE IF NOT EXISTS idea_jobs (
 );
 CREATE INDEX IF NOT EXISTS idea_jobs_queue_idx ON idea_jobs(created_at) WHERE state IN ('queued', 'running');
 CREATE INDEX IF NOT EXISTS idea_jobs_owner_idx ON idea_jobs(owner_id, created_at DESC);
+-- 2026-11-30：付费检索的调用次数（热点墙的 X / YouTube 检索等），用于个人中心的用量。
+CREATE TABLE IF NOT EXISTS search_calls (
+    id bigserial PRIMARY KEY,
+    owner_id uuid REFERENCES users(id) ON DELETE CASCADE,
+    provider text NOT NULL,
+    purpose text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS search_calls_owner_idx ON search_calls(owner_id, created_at DESC);

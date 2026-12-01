@@ -98,7 +98,7 @@ export default function Home(){
               <div className="bento-icon-wrapper"><Film size={16} /></div>
             </div>
             <h3>连续审片与一键成片</h3>
-            <p>全键盘连续审片、按画面时刻提意见，整课本机 1080P 导出并附带多平台发布套件。</p>
+            <p>全键盘连续审片、按画面时刻提意见，完整视频本机 1080P 导出并附带多平台发布套件。</p>
           </div>
         </div>
       </section>

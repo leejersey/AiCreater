@@ -81,12 +81,12 @@ export function Ideation({state,context,title,disabled,generating,onChange,onTit
       <div className="idea-card-foot">
         <div className="idea-card-foot-left">
           <button type="button" className="link-button idea-toggle" onClick={()=>setOpen(o=>{const n=new Set(o);n.has(key)?n.delete(key):n.add(key);return n;})}>{open.has(key)?'收起 ▴':'展开 ▸'}</button>
-          <button type="button" className={`idea-merge-chip${checked?' active':''}`} disabled={locked} aria-pressed={checked} title="选择两个方向可合并" onClick={()=>toggle(a)}>
+          <button type="button" className={`idea-merge-chip${checked?' active':''}`} disabled={locked} aria-pressed={checked} title="选择两种讲法可合并" onClick={()=>toggle(a)}>
             {checked?'已选合并':'加入合并'}
           </button>
         </div>
         {chosen?<span className="studio-badge"><Check size={12}/> 已选</span>
-          :<button type="button" className="idea-use" disabled={locked} onClick={()=>void pick(a)}>用这个方向</button>}
+          :<button type="button" className="idea-use" disabled={locked} onClick={()=>void pick(a)}>用这个讲法</button>}
       </div>
     </div>;
   };
@@ -96,25 +96,25 @@ export function Ideation({state,context,title,disabled,generating,onChange,onTit
   const fit=outline&&context.formula?formulaFit(outline,context.formula):null;
   const cards=<>
     <div className="idea-toolbar">
-      <b>{latest.length} 个方向</b>
+      <b>{latest.length} 种讲法</b>
       <button type="button" className="link-button" disabled={locked||!context.topic.trim()} onClick={()=>void explore()}>
         {busy==='angles'?<Spinner size={12} className="icon-spin"/>:<RefreshCw size={12}/>} 换一批</button>
     </div>
     {latest.map((a,i)=>card(a,`l${i}`))}
-    {state.extras.length>0&&<><p className="idea-group">你的方向 / 合并的方向</p>{state.extras.map((a,i)=>card(a,`e${i}`))}</>}
-    {older.length>0&&<details className="idea-older"><summary>之前的方向（{older.length} 批）</summary>
+    {state.extras.length>0&&<><p className="idea-group">你的讲法 / 合并的讲法</p>{state.extras.map((a,i)=>card(a,`e${i}`))}</>}
+    {older.length>0&&<details className="idea-older"><summary>之前的讲法（{older.length} 批）</summary>
       {older.map((batch,b)=>batch.map((a,i)=>card(a,`o${b}-${i}`)))}</details>}
     {picked.length===2&&<div className="idea-merge">已勾选 2 个
-      <button type="button" disabled={locked} onClick={()=>void merge()}>{busy==='merge'?<Spinner size={12} className="icon-spin"/>:<Sparkles size={12}/>} 合并成一个方向</button></div>}
+      <button type="button" disabled={locked} onClick={()=>void merge()}>{busy==='merge'?<Spinner size={12} className="icon-spin"/>:<Sparkles size={12}/>} 合并成一种讲法</button></div>}
     <div className="idea-custom">
-      <input maxLength={200} value={custom} disabled={locked} onChange={e=>setCustom(e.target.value)} placeholder="我自己说一个方向，例如：用客服工单的例子讲 RAG"/>
+      <input maxLength={200} value={custom} disabled={locked} onChange={e=>setCustom(e.target.value)} placeholder="我自己说一种讲法，例如：用客服工单的例子讲 RAG"/>
       <button type="button" disabled={locked||!custom.trim()} onClick={()=>void own()}>{busy==='custom'?<Spinner size={12} className="icon-spin"/>:<Plus size={12}/>} 整理成卡片</button>
     </div>
   </>;
 
   return <div className="ideation">
     {!state.batches.length&&!state.chosen&&<button type="button" className="idea-explore" disabled={locked||!context.topic.trim()} onClick={()=>void explore()}>
-      {busy==='angles'?<><Spinner size={14} className="icon-spin"/> AI 正在发散方向…</>:<><Sparkles size={14}/> 发散几个方向</>}
+      {busy==='angles'?<><Spinner size={14} className="icon-spin"/> AI 正在想讲法…</>:<><Sparkles size={14}/> 想几种讲法</>}
     </button>}
     {error&&<p role="alert" className="error" style={{margin:0}}>{error}</p>}
 
@@ -122,9 +122,9 @@ export function Ideation({state,context,title,disabled,generating,onChange,onTit
       <div className="idea-card chosen idea-expanded">
         <div className="idea-card-head">
           <div style={{minWidth:0,flex:1}}><b className="idea-title">{state.chosen.title}</b><span className="idea-tags">{angleTags(state.chosen)}</span></div>
-          <button type="button" className="link-button" disabled={locked} onClick={()=>{onChange(choose(state,null));setShowOthers(true);}}>换个方向</button>
+          <button type="button" className="link-button" disabled={locked} onClick={()=>{onChange(choose(state,null));setShowOthers(true);}}>换个讲法</button>
         </div>
-        {!outline&&!state.batches.length&&<p className="hint" style={{margin:0}}>这个方向来自选题卡：开场、受众和章节都带上了，直接生成大纲就行；想换个讲法点「换个方向」。</p>}
+        {!outline&&!state.batches.length&&<p className="hint" style={{margin:0}}>这个讲法来自选题卡：开场、受众和章节都带上了，直接生成大纲就行；想换一种讲法点「换个讲法」。</p>}
         <p className="idea-line"><span>章节</span>{state.chosen.chapters.join(' / ')}</p>
         {!outline&&(busy==='outline'?<p className="hint"><Spinner size={12} className="icon-spin"/> AI 正在写大纲…</p>
           :<button type="button" className="idea-explore" disabled={locked} onClick={()=>void pick(state.chosen!)}><Sparkles size={14}/> 生成大纲</button>)}
@@ -163,7 +163,7 @@ export function Ideation({state,context,title,disabled,generating,onChange,onTit
           </button>
         </>}
       </div>
-      {state.batches.length>0&&<button type="button" className="link-button" onClick={()=>setShowOthers(v=>!v)}>{showOthers?'收起其他方向':`其他方向（${state.batches.flat().length+state.extras.length-1}）▸`}</button>}
+      {state.batches.length>0&&<button type="button" className="link-button" onClick={()=>setShowOthers(v=>!v)}>{showOthers?'收起其他讲法':`其他讲法（${state.batches.flat().length+state.extras.length-1}）▸`}</button>}
       {showOthers&&cards}
     </>:state.batches.length>0&&cards}
     <p className="hint" style={{margin:0}}>发散、大纲与追问都是一次短的 AI 调用（计费；用你自己的模型时由你的服务商收费）。</p>

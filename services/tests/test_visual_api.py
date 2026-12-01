@@ -863,6 +863,17 @@ class TopicFirstApiTests(unittest.TestCase):
             self.assertEqual(fetched.call_count,2)
         self.assertEqual(([i['title'] for i in first['items']],first['label'],again['status']),(['org/repo1','org/repo2'],'GitHub','ok'))
         self.assertEqual(self.client.get('/api/studio/hot?source=weibo').status_code,422)
+        # A paid search column is not fetched on its own: not loaded until asked, then counted as a search call.
+        searched={'status':'ok','via':'search','items':[self.item(5)],'message':'检索结果，不是实时热榜'}
+        with patch.object(hotwall,'fetch',return_value=searched) as fetched,patch.dict(os.environ,{'TAVILY_API_KEY':'k','YOUTUBE_API_KEY':''}):
+            idle=self.client.get('/api/studio/hot?source=x&category=ai&window=week').json()
+            self.assertEqual((idle['status'],fetched.call_count),('not_loaded',0))
+            self.assertEqual(self.client.get('/api/studio/hot?source=x&category=ai&window=week&load=true').json()['status'],'ok')
+            self.assertEqual(fetched.call_count,1)
+            with self.store.connection() as conn:conn.execute("UPDATE trend_cache SET fetched_at=now()-interval '3 hours' WHERE source='x'")
+            stale=self.client.get('/api/studio/hot?source=x&category=ai&window=week').json()
+            self.assertEqual((stale['stale'],len(stale['items']),fetched.call_count),(True,1,1))   # the old cache, marked stale, no new search
+        self.assertEqual(self.client.get('/api/usage').json()['today']['searches'],1)
         meta=self.client.get('/api/studio/hot/meta').json()
         self.assertEqual([s['id'] for s in meta['sources'] if s['main']],['x','douyin','github','youtube'])
         self.assertEqual((meta['categories'][0]['id'],meta['refreshes_left']),('ai',10))

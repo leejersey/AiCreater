@@ -4,7 +4,7 @@ import type {Formula} from './studio';
 
 export type HotSource = 'x'|'douyin'|'github'|'youtube'|'bilibili'|'hackernews';
 export type HotItem = {id:string;source:HotSource;title:string;url:string;summary:string;author:string;metrics:string;heat:number;published_at:string;via:'api'|'search';used?:boolean;note?:string};
-export type HotColumn = {source:HotSource;label:string;status:'ok'|'needs_config'|'error';via:'api'|'search'|null;message:string;items:HotItem[];fetched_at:string};
+export type HotColumn = {source:HotSource;label:string;status:'ok'|'needs_config'|'error'|'not_loaded';via:'api'|'search'|null;message:string;items:HotItem[];fetched_at:string|null;stale?:boolean};
 export type HotMeta = {sources:{id:HotSource;label:string;main:boolean;configured:boolean;via:'api'|'search'}[];categories:{id:string;label:string}[];
   windows:{id:'day'|'week';label:string}[];keywords:string[];refreshes_left:number;cache_minutes:number};
 export type Basket = {items:HotItem[];max:number};

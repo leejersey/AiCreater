@@ -24,7 +24,7 @@ export function elapsed(from:string|null,now=Date.now()):string {
 type Tokens = {input:number;cached_input:number;output:number};
 export type UsagePeriod = {voice:{characters:number;cny:number};agent:{server:Tokens&{cny:number|null};own_model:Tokens};
   content:{server:Tokens&{calls:number;cny:number|null};own_model:Tokens&{calls:number}};total_cny:number|null};
-export type Usage = {prices:{deepseek_configured:boolean};today:UsagePeriod;month:UsagePeriod};
+export type Usage = {prices:{deepseek_configured:boolean};today:UsagePeriod&{searches:number};month:UsagePeriod&{searches:number}};
 export type UsageEstimate = {samples:number;tokens:number|null;cny:number|null};
 
 const wan=(n:number)=>n>=10000?`${(n/10000).toFixed(1)} 万`:String(n);

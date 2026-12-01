@@ -221,6 +221,11 @@ NEEDS = {'x': '配置 TAVILY_API_KEY 后可见（X 官方接口付费，这里�
          'youtube': '配置 YOUTUBE_API_KEY（免费配额）或 TAVILY_API_KEY 后可见'}
 
 
+def searched(source, env):
+    """Whether this source is answered by a paid search here (X always; YouTube without YOUTUBE_API_KEY)."""
+    return source == 'x' or (source == 'youtube' and not (env.get('YOUTUBE_API_KEY') or '').strip())
+
+
 def fetch(source, category, window, *, client, env=None, keywords=(), query=''):
     """One column: {status: ok | needs_config | error, via, items, message}. Never raises for a source's own failure."""
     env = os.environ if env is None else env
@@ -251,21 +256,37 @@ class HotWall:
         scope = query.strip().lower() if query else ('|'.join(keywords) if category == 'mine' else '')
         return f'{source}|{category}|{window}|{scope}'
 
-    def column(self, owner_id, source, category, window, *, query='', keywords=(), client_factory=None, force=False, env=None):
-        """A cached column, fetched when missing or older than CACHE_SECONDS (or when forced by a refresh)."""
+    def column(self, owner_id, source, category, window, *, query='', keywords=(), client_factory=None, force=False, load=False, env=None):
+        """A cached column, fetched when missing or older than CACHE_SECONDS (or when forced by a refresh).
+
+        A source answered by a paid search (X, and YouTube without its own key) is never fetched on its own: without a
+        usable cache it comes back `not_loaded` (or the stale cache, marked stale) until the person asks (`load`)."""
+        env = os.environ if env is None else env
         key = self._key(source, category, window, keywords, query)
         with self.store.connection() as conn:
             row = conn.execute('SELECT * FROM trend_cache WHERE key=%s', [key]).fetchone()
         fresh = row and (datetime.now(timezone.utc) - row['fetched_at']).total_seconds() < CACHE_SECONDS
-        if not row or force or (not fresh) or row['status'] == 'error':
+        needs_fetch = not row or force or (not fresh) or row['status'] == 'error'
+        if needs_fetch and searched(source, env) and not (force or load):
+            if row and row['status'] == 'ok':
+                return {**self._public(owner_id, source, row), 'stale': True}
+            return {'source': source, 'label': SOURCES[source]['label'], 'status': 'not_loaded', 'via': 'search', 'items': [], 'fetched_at': None,
+                    'message': '检索结果要消耗检索额度，点「加载」再取'}
+        if needs_fetch:
             factory = client_factory or (lambda: httpx.Client(timeout=20, trust_env=False))
             with factory() as client:
                 got = fetch(source, category, window, client=client, env=env, keywords=keywords, query=query)
+            if got['via'] == 'search':
+                with self.store.connection() as conn:
+                    conn.execute("INSERT INTO search_calls(owner_id, provider, purpose) VALUES (%s,'tavily',%s)", [owner_id, f'hot:{source}'])
             with self.store.connection() as conn:
                 row = conn.execute('''INSERT INTO trend_cache(key, source, category, time_window, status, via, items, message, fetched_at)
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now()) ON CONFLICT (key) DO UPDATE SET status=EXCLUDED.status, via=EXCLUDED.via,
                     items=EXCLUDED.items, message=EXCLUDED.message, fetched_at=now() RETURNING *''',
                     [key, source, category, window, got['status'], got['via'], Jsonb(got['items']), got['message']]).fetchone()
+        return self._public(owner_id, source, row)
+
+    def _public(self, owner_id, source, row):
         used = self.used_ids(owner_id)
         return {'source': source, 'label': SOURCES[source]['label'], 'status': row['status'], 'via': row['via'], 'message': row['message'],
                 'items': [{**i, 'used': i['id'] in used} for i in row['items']], 'fetched_at': row['fetched_at'].isoformat()}

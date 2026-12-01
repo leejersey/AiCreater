@@ -9,7 +9,7 @@ export type Project = {id: string; title: string; revision: number; source_text:
   config?: {evidence?: {id:string;text:string;source?:{title?:string;platform_label?:string;url?:string}}[]; review?: {required?: boolean}; topic?: {id:string;title:string;origin:string}}};
 export type ProjectSummary = Pick<Project,'id'|'title'> & {revision?:number;updated_at?:string|null;scene_count?:number;needs_voice?:number;needs_timing?:number;confirmed_count?:number;active_jobs?:boolean;
   active_job_kind?:string|null;active_job_state?:string|null;theme_id?:string;thumbnail?:{job_id:string;file:string}|null;exported?:boolean};
-const JOB_KIND_LABELS: Record<string, string> = {voice:'配音',timing:'本地对齐',agent:'Agent 生成',export:'整课导出'};
+const JOB_KIND_LABELS: Record<string, string> = {voice:'配音',timing:'本地对齐',agent:'Agent 生成',export:'完整视频导出'};
 const JOB_STATE_LABELS: Record<string, string> = {queued:'排队中',running:'执行中'};
 export function activeJobLabel(summary: Pick<ProjectSummary,'active_jobs'|'active_job_kind'|'active_job_state'>): string | null {
   if(!summary.active_jobs)return null;

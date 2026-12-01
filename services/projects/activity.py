@@ -71,6 +71,7 @@ def usage(store, owner_id, *, today=None, env=None):
                 WHERE {owner} AND j.kind='voice' AND j.state='succeeded' AND j.ended_at >= %s''', args + [start]).fetchall()
             agents = conn.execute(f'''SELECT j.input, j.result FROM jobs j JOIN projects p ON p.id=j.project_id
                 WHERE {owner} AND j.kind='agent' AND j.result ? 'usage' AND j.ended_at >= %s''', args + [start]).fetchall()
+            searches = conn.execute(f'''SELECT count(*) AS n FROM search_calls WHERE {owner_u} AND created_at >= %s''', args + [start]).fetchone()['n']
             content = conn.execute(f'''SELECT source, sum(input) AS input, sum(cached_input) AS cached, sum(output) AS output, count(*) AS calls
                 FROM llm_usage WHERE {owner_u} AND created_at >= %s GROUP BY source''', args + [start]).fetchall()
             characters = sum(len(((v['input'] or {}).get('scene') or {}).get('narration', {}).get('text', '')) for v in voices)
@@ -88,7 +89,7 @@ def usage(store, owner_id, *, today=None, env=None):
                 return None if value is None else _amount(value)
             voice_cny = _amount(Decimal(characters) * Decimal(TTS_RATES['per_10000']) / Decimal(10000))
             agent_cny, text_cny = cny(agent['server']), cny(texts['server'])
-            out[period] = {'voice': {'characters': characters, 'cny': voice_cny},
+            out[period] = {'searches': searches, 'voice': {'characters': characters, 'cny': voice_cny},
                            'agent': {'server': {**agent['server'], 'cny': agent_cny}, 'own_model': agent['account']},
                            'content': {'server': {**texts['server'], 'cny': text_cny}, 'own_model': texts['account']},
                            'total_cny': None if prices is None else _amount(Decimal(str(voice_cny)) + Decimal(str(agent_cny)) + Decimal(str(text_cny)))}

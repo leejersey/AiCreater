@@ -16,6 +16,7 @@ import {ThemeSettings} from './ThemeSettings';
 import {PublishKitModal} from './courses/new/CreatorToolsModals';
 import {ReviewReport} from './ReviewPanel';
 import {CourseSteps} from './CourseSteps';
+import {TopicInfoModal} from './TopicInfo';
 import {reviewBlock,reviewSummary,splitLongSentences,type ReviewItem as ContentReviewItem,type ReviewState} from '../lib/review';
 import {parseThemes,themeName,type ThemeSummary} from '../lib/themes';
 import {ArrowLeft,RefreshCw,Check,Film,Mic,X} from './Icons';
@@ -24,7 +25,7 @@ export function VisualJobStatus({job}:{job:VisualJob}) {
   return <>{job.stage&&<p>执行阶段：{job.stage}</p>}{job.state==='failed'&&<p role="alert">{job.error||'任务未完成，请检查当前项目与任务状态。'} 未自动重试。</p>}</>;
 }
 const states:Record<string,string>={queued:'排队中',running:'执行中',succeeded:'已完成',failed:'失败，未自动重试',cancelled:'已取消'};
-const kinds:Record<VisualJob['kind'],string>={agent:'Agent 生成',export:'整课导出',restyle:'按新主题重渲染'};
+const kinds:Record<VisualJob['kind'],string>={agent:'Agent 生成',export:'完整视频导出',restyle:'按新主题重渲染'};
 export function VisualHistoryEntry({job,children}:{job:VisualJob;children?:React.ReactNode}){
  const [open,setOpen]=useState(false);
  return <details className="vw-history-entry" onToggle={e=>setOpen(e.currentTarget.open)}><summary>{kinds[job.kind]} · {videoTaskStatus(job)}{job.current===false?' · 历史版本':''}</summary>{open&&children}</details>;
@@ -213,7 +214,7 @@ export function ThemeNotice({projectId,job,restyle,themes,courseTheme,courseAcce
  const [was,now_]=[look(renderedTheme(job,fallback),job.theme_accent),look(courseTheme,courseAccent)];
  const running=!!restyle&&['queued','running'].includes(restyle.state);
  return <div className="vw-theme-note" aria-label="主题提示">
-  {lookChanged&&<p>这个版本按「{was}」主题渲染，课程现在是「{now_}」。确认不受影响，整课导出会按「{now_}」渲染。</p>}
+  {lookChanged&&<p>这个版本按「{was}」主题渲染，课程现在是「{now_}」。确认不受影响，完整视频导出会按「{now_}」渲染。</p>}
   {voiceChanged&&<p>本章已重新配音：这个画面会跟随新配音（不用重新生成），确认仍然有效；下方是按新配音重新渲染的视频。</p>}
   {restyle?.state==='succeeded'&&restyle.result?.video?<><p>按「{now_}」{voiceChanged?'和新配音':''}重渲染的视频：</p><VisualMedia projectId={projectId} job={restyle}/></>
    :running?<VisualTaskProgress job={restyle!} now={now} updatedAt={updatedAt} disabled={disabled} onRefresh={onRefresh} onCancel={onCancel}/>
@@ -259,7 +260,7 @@ export function VisualAgentPanel({projectId,job,exported,now,updatedAt,disabled,
   <div className="vw-agent-head">
    <div className="vw-agent-title-row">
     <h3>Agent 视频</h3>
-    {job&&job.result?.accepted===true&&<span className="vw-accepted-pill"><Check size={12}/>已确认此版本 · 可用于整课导出</span>}
+    {job&&job.result?.accepted===true&&<span className="vw-accepted-pill"><Check size={12}/>已确认此版本 · 可用于完整视频导出</span>}
    </div>
    {job&&job.state==='succeeded'&&job.result?.agent&&<p className="vw-agent-stats">{job.result.agent.finish_by==='model'?'Agent 已自检并通过检查':'Agent 未自行收尾，已采用最后一个通过检查的版本'} · {job.result.agent.turns} 轮 · 输出 {job.result.agent.output_tokens.toLocaleString('zh-CN')} token{job.agent?.llm?.source==='account'?` · 模型 ${job.agent.llm.model}（你的配置）`:''}</p>}
   </div>
@@ -271,10 +272,10 @@ export function VisualAgentPanel({projectId,job,exported,now,updatedAt,disabled,
     {videoSrc&&<button type="button" onClick={openTheater}>放大观看</button>}
     {onRevise&&canAcceptAgent(job)&&<button type="button" disabled={disabled||running} onClick={noteMoment}>在当前画面提意见</button>}
    </>}
-   sideExtra={<p className="vw-export-note">整课导出将使用：{!exported?'暂无已确认的版本':exported.id===job?.id?'当前这个版本':`更早确认的版本${exported.created_at?`（${new Date(exported.created_at).toLocaleString('zh-CN',{hour12:false})}）`:''}`}</p>}/>}
+   sideExtra={<p className="vw-export-note">完整视频导出将使用：{!exported?'暂无已确认的版本':exported.id===job?.id?'当前这个版本':`更早确认的版本${exported.created_at?`（${new Date(exported.created_at).toLocaleString('zh-CN',{hour12:false})}）`:''}`}</p>}/>}
   {theaterTime!==null&&videoSrc&&<VideoTheaterModal src={videoSrc} title="Agent 视频 · 放大观看" startTime={theaterTime} onClose={closeTheater}/>}
   {children}
-  {(!job||job.state!=='succeeded')&&<p className="vw-export-note">整课导出将使用：{!exported?'暂无已确认的版本':exported.id===job?.id?'上方这个版本':`更早确认的版本${exported.created_at?`（${new Date(exported.created_at).toLocaleString('zh-CN',{hour12:false})}）`:''}`}</p>}
+  {(!job||job.state!=='succeeded')&&<p className="vw-export-note">完整视频导出将使用：{!exported?'暂无已确认的版本':exported.id===job?.id?'上方这个版本':`更早确认的版本${exported.created_at?`（${new Date(exported.created_at).toLocaleString('zh-CN',{hour12:false})}）`:''}`}</p>}
   {job&&job.state!=='succeeded'&&<VisualTaskProgress job={job} now={now} updatedAt={updatedAt} disabled={disabled} onRefresh={onRefresh} onCancel={onCancel} onRestart={running||blockedReason?undefined:onStart}/>}
   {job?.state==='failed'&&typeof job.result?.requests_dispatched==='number'&&<p>{job.result.requests_dispatched?`本次已消耗 ${job.result.requests_dispatched} 轮模型调用。`:'本次没有产生模型消耗。'}</p>}
   {(()=>{
@@ -297,6 +298,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
   const [settingsOpen,setSettingsOpen]=useState(false),[reviewing,setReviewing]=useState(false),[publishKitOpen,setPublishKitOpen]=useState(false);
   const [contentReview,setContentReview]=useState<ReviewState|null>(null),[contentReviewOpen,setContentReviewOpen]=useState(false),[reviewWithAi,setReviewWithAi]=useState(false);
   // Applies to the chapter's revision it was taken on: once saved (a new revision) it is not applied again.
+  const [topicOpen,setTopicOpen]=useState(false);
   const [editorFocus,setEditorFocus]=useState<{sceneId:string;revision:number;text:string;split:boolean;at:number}|null>(null);
   const takeSuggestion=(item:ContentReviewItem,revision:number)=>{setContentReviewOpen(false);setSelected(item.section_id);
     setEditorFocus({sceneId:item.section_id,revision,text:item.text,split:item.kind==='long_sentence',at:Date.now()});};
@@ -398,7 +400,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     await submit('/'+job.id+'/accept',{confirmed:true,sha256:job.result.sha256});
     toast(`已确认第 ${index+1} 章视频`,{variant:'success'});});
   const exportCourse=()=>void act(async()=>{if(!project)return;
-    if(await confirm({title:'整课导出',message:`导出全部 ${project.scenes.length} 章。每章使用最新确认的 Agent 版本；在本机渲染，不调用模型或配音。`,confirmText:'确认导出'}))await submit('/export',{expected_revision:project.revision,confirmed:true});});
+    if(await confirm({title:'完整视频导出',message:`导出全部 ${project.scenes.length} 章。每章使用最新确认的 Agent 版本；在本机渲染，不调用模型或配音。`,confirmText:'确认导出'}))await submit('/export',{expected_revision:project.revision,confirmed:true});});
   const index=row&&project?project.scenes.findIndex(s=>s.id===row.id):-1;
   const step:NextStep|undefined=row&&project?nextStep(row,jobs,voiceJobs,{isLast:index===project.scenes.length-1,allConfirmed:missing.length===0,projectBusy:!!activeJob&&activeJob.scene_id!==row.id,reviewBlock:reviewBlock(contentReview)}):undefined;
   const reviewItems:ReviewItem[]=(project?.scenes??[]).flatMap((scene,i)=>{
@@ -427,7 +429,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     if(!pilot)return;
     const key=pilot.started_at;
     if(pilot.state==='running'){pilotSeen.current=key;return;}
-    if(pilot.state==='done'&&pilotSeen.current===key&&reviewItems.length){pilotSeen.current=null;setReviewing(true);toast('整课自动生成已完成，开始连续审片',{variant:'success'});}
+    if(pilot.state==='done'&&pilotSeen.current===key&&reviewItems.length){pilotSeen.current=null;setReviewing(true);toast('整片自动生成已完成，开始连续审片',{variant:'success'});}
   },[pilot?.state,pilot?.started_at,reviewItems.length]);
   const runStep=()=>{
     if(!step||!project)return;
@@ -449,17 +451,18 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     setProject(restored);setSelected(sceneId);});
   return <main className="visual-workbench">
     <header className="vw-header"><div><Link href="/courses" className="studio-back-link"><ArrowLeft size={14}/> 我的视频</Link><h1>{project?.title??'视觉工作台'}</h1><span>{project?`${project.scenes.length} 章 · 已确认 ${confirmedCount}/${project.scenes.length}`:''}</span>{costs&&<small className="vw-costs" title={costs.prices.deepseek_configured?'DeepSeek 按 .env 配置的价格换算':'在 .env 配置 DEEPSEEK_PRICE_* 可把 DeepSeek token 换算成元'}>{costSummary(costs)}</small>}</div>
-      <nav>{reviewItems.length>0&&<button className="vw-next-button" onClick={()=>setReviewing(true)}>连续审片（{reviewItems.length}）</button>}{project&&project.scenes.length>0&&<button className={`review-button tone-${reviewSummary(contentReview).tone}`} onClick={()=>setContentReviewOpen(true)}>{reviewSummary(contentReview).label}</button>}{project&&project.scenes.length>0&&<button onClick={()=>setPublishKitOpen(true)}>发布套件</button>}{project&&<button aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(open=>!open)}>课程设置</button>}<button title="刷新项目与任务" aria-label="刷新项目与任务" disabled={busy} onClick={()=>void act(async()=>{await refresh();toast('已刷新状态',{variant:'info',duration:1800});})}><RefreshCw size={16}/></button></nav>
+      <nav>{reviewItems.length>0&&<button className="vw-next-button" onClick={()=>setReviewing(true)}>连续审片（{reviewItems.length}）</button>}{project&&project.scenes.length>0&&<button className={`review-button tone-${reviewSummary(contentReview).tone}`} onClick={()=>setContentReviewOpen(true)}>{reviewSummary(contentReview).label}</button>}{project&&project.scenes.length>0&&<button onClick={()=>setPublishKitOpen(true)}>发布套件</button>}{project&&<button aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(open=>!open)}>视频设置</button>}<button title="刷新项目与任务" aria-label="刷新项目与任务" disabled={busy} onClick={()=>void act(async()=>{await refresh();toast('已刷新状态',{variant:'info',duration:1800});})}><RefreshCw size={16}/></button></nav>
     </header>
     {error&&<p role="alert" className="vw-error">{error}</p>}
     {reviewing&&project&&<ReviewMode projectId={project.id} items={reviewItems} disabled={busy} onAccept={acceptInReview} onRevise={reviseInReview} onClose={()=>setReviewing(false)}/>}
     {pilot&&<div className={`vw-pilot vw-pilot-${pilot.state}`} role="status">
-      {pilot.state==='running'?<>整课自动生成中 · 还有 {pilotLeft} 章在配音或生成{pilotTime?`（预计还要${pilotTime}）`:'（完成第一章后估算剩余时间）'}，完成的章节会出现在「连续审片」<button disabled={busy} onClick={stopAutopilot}>停止</button></>
-       :pilot.state==='done'?<>整课自动生成已推进完所有章节{reviewItems.length?<>，{reviewItems.length} 章待确认 <button onClick={()=>setReviewing(true)}>连续审片</button></>:'。'}</>
-       :pilot.reason==='llm_changed'?<>整课自动生成已停止：提交后修改了模型配置，请重新开始。</>:<>整课自动生成已停止。</>}
+      {pilot.state==='running'?<>整片自动生成中 · 还有 {pilotLeft} 章在配音或生成{pilotTime?`（预计还要${pilotTime}）`:'（完成第一章后估算剩余时间）'}，完成的章节会出现在「连续审片」<button disabled={busy} onClick={stopAutopilot}>停止</button></>
+       :pilot.state==='done'?<>整片自动生成已推进完所有章节{reviewItems.length?<>，{reviewItems.length} 章待确认 <button onClick={()=>setReviewing(true)}>连续审片</button></>:'。'}</>
+       :pilot.reason==='llm_changed'?<>整片自动生成已停止：提交后修改了模型配置，请重新开始。</>:<>整片自动生成已停止。</>}
     </div>}
     {undo&&<div className="vw-undo" role="status">已删除{undo.label}<button disabled={busy} onClick={restoreChapter}>撤销</button></div>}
     {project&&<PublishKitModal open={publishKitOpen} title={project.title} source={project.scenes.map((s,i)=>`第${i+1}章：${s.scene.narration.text}`).join('\n\n')} onClose={()=>setPublishKitOpen(false)}/>}
+    {project&&<TopicInfoModal open={topicOpen} topic={project.config?.topic??null} onClose={()=>setTopicOpen(false)}/>}
     {project&&<Modal open={contentReviewOpen} onClose={()=>setContentReviewOpen(false)} title="内容审核" maxWidth="760px"
       footer={<button type="button" className="btn-modal-confirm primary" onClick={()=>setContentReviewOpen(false)}>关闭</button>}>
       <div className="review-actions">
@@ -478,7 +481,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
         onOverride={(item,note)=>void act(async()=>{setContentReview(await request<ReviewState>(base+'/review/override',{item_id:item.id,note}));})}/>
         :<p className="hint">还没有审核结果。</p>}
     </Modal>}
-    {project&&<Modal open={settingsOpen} onClose={()=>setSettingsOpen(false)} title="课程设置" maxWidth="720px"
+    {project&&<Modal open={settingsOpen} onClose={()=>setSettingsOpen(false)} title="视频设置" maxWidth="720px"
       footer={<button type="button" className="btn-modal-confirm primary" onClick={()=>setSettingsOpen(false)}>关闭</button>}>
       <div className="vw-settings-modal">
         <ThemeSettings key={project.id+':'+(project.theme_id??'')+':'+(project.theme_accent??'')} project={project} themes={themes} disabled={disabled||active} act={act}
@@ -496,7 +499,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
             review:!contentReview?.required?'off':reviewBlock(contentReview)?(contentReview.result&&contentReview.current?'block':'todo'):'pass'})}
             onPick={key=>{
               const pick=(keys:string[])=>{const i=statuses.findIndex(st=>keys.includes(st.key));if(i>=0)setSelected(project.scenes[i].id);};
-              if(key==='topic'){window.location.assign('/studio?tab=mine');return;}
+              if(key==='topic'){setTopicOpen(true);return;}
               if(key==='review')setContentReviewOpen(true);
               else if(key==='voice')pick(['needs_voice','needs_timing']);
               else if(key==='picture'){if(reviewItems.length)setReviewing(true);else pick(['todo','review','running']);}
@@ -510,9 +513,9 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
           </div>}
         </div>
         <div className="vw-course-bar-actions">
-          {pilot?.state!=='running'&&statuses.some(st=>['needs_voice','needs_timing','todo'].includes(st.key))&&<button className="vw-next-button" disabled={disabled||active} onClick={startAutopilot}><Film size={14}/>整课自动生成（付费）</button>}
-          <button className={project.scenes.length>0&&missing.length===0?'vw-next-button':undefined} disabled={disabled||active||!project.scenes.length||missing.length>0} title={missing.length?'每章都需要一个已确认的视频':undefined} onClick={exportCourse}><Film size={14}/>导出整课视频</button>
-          {latestExport?.result?.video&&<a className="primary-link" href={visualFileUrl(project.id,latestExport.id,latestExport.result.video)} download>下载整课 MP4</a>}
+          {pilot?.state!=='running'&&statuses.some(st=>['needs_voice','needs_timing','todo'].includes(st.key))&&<button className="vw-next-button" disabled={disabled||active} onClick={startAutopilot}><Film size={14}/>整片自动生成（付费）</button>}
+          <button className={project.scenes.length>0&&missing.length===0?'vw-next-button':undefined} disabled={disabled||active||!project.scenes.length||missing.length>0} title={missing.length?'每章都需要一个已确认的视频':undefined} onClick={exportCourse}><Film size={14}/>导出完整视频</button>
+          {latestExport?.result?.video&&<a className="primary-link" href={visualFileUrl(project.id,latestExport.id,latestExport.result.video)} download>下载完整视频 MP4</a>}
           {batch.length>0&&<details className="vw-batch-more"><summary>批量操作</summary>
             <div className="vw-batch-popover">
               <button disabled={disabled||active||!batch.length} onClick={()=>void act(async()=>{
@@ -579,7 +582,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
           {job.kind==='agent'&&job.state==='succeeded'&&<><p>{videoTaskStatus(job)} · {job.result?.agent?.turns} 轮{themes.length>0?` · ${themeName(themes,renderedTheme(job,themes.find(t=>t.default)!.id))}主题`:''}</p><VisualMedia projectId={project.id} job={job} diagnostics/></>}
           {job.kind==='restyle'&&job.state==='succeeded'&&<><p>{videoTaskStatus(job)}{job.theme_id&&themes.length>0?` · ${themeName(themes,job.theme_id)}主题`:''}</p><VisualMedia projectId={project.id} job={job}/></>}
         </section></VisualHistoryEntry>)}</details>}
-        <details className="vw-history"><summary>整课导出记录</summary>{jobs.filter(j=>j.kind==='export').map(j=><VisualHistoryEntry key={j.id} job={j}><VisualJobStatus job={j}/>{j.state==='succeeded'&&<VisualMedia projectId={project.id} job={j}/>}</VisualHistoryEntry>)}</details>
+        <details className="vw-history"><summary>完整视频导出记录</summary>{jobs.filter(j=>j.kind==='export').map(j=><VisualHistoryEntry key={j.id} job={j}><VisualJobStatus job={j}/>{j.state==='succeeded'&&<VisualMedia projectId={project.id} job={j}/>}</VisualHistoryEntry>)}</details>
       </div></div>
     </>}
   </main>;

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {request,type Project} from '../../../lib/editor';
 import {canGenerate,needsOverwriteConfirm,createButtonLabel} from '../../../lib/manuscript';
 import {useLocalDraft,DraftNotice} from '../../LocalDraft';
+import {moveDraft,userDraftStorage} from '../../../lib/drafts';
 import {ArrowLeft,ChevronRight,Sparkles,Spinner,AlertCircle} from '../../Icons';
 import {useConfirm} from '../../ConfirmContext';
 import {useToast} from '../../ToastContext';
@@ -59,7 +60,9 @@ function formatDuration(sec:number){
 }
 
 export default function NewCourse(){
-  const draft=useLocalDraft({kind:'course',projectId:'',sceneId:'',label:'新建课程文稿'},0,initial,undefined,{autoRestore:true});const router=useRouter();
+  // Each chosen topic keeps its own draft (its id in the draft's place); '' is the old single draft, read once to move it.
+  const [topicId,setTopicId]=useState<string|null>(null);
+  const draft=useLocalDraft({kind:'course',projectId:'',sceneId:topicId??'',label:'视频文稿'},0,initial,undefined,{autoRestore:true});const router=useRouter();
   const confirmDialog=useConfirm();const toast=useToast();const userId=useAccount().user?.id;
   const [busy,setBusy]=useState(false),[generating,setGenerating]=useState(false),[error,setError]=useState('');
   const [focusPane,setFocusPane]=useState<'split'|'ideate'|'write'>('split');
@@ -82,43 +85,36 @@ export default function NewCourse(){
     setPersonas(loadPersonas(userId));
     setActivePersonaId(loadActivePersonaId(userId));
   },[userId]);
-  // Every manuscript belongs to a chosen topic (选题): /courses/new?topic=<id>. Without one, a restored draft's topic is
-  // used; an old draft without one is recorded as a topic from what it has; otherwise the page goes back to choosing.
-  const [chosen,setChosen]=useState<ChosenTopic|null>(null),[incoming,setIncoming]=useState<ChosenTopic|null>(null),[articleText,setArticleText]=useState('');
+  // Every manuscript belongs to a chosen topic (选题): /courses/new?topic=<id>, with that topic's own draft. Without a
+  // topic, the old single draft (from before topics had drafts) is moved to its topic, recorded from its title if it
+  // has none; with nothing to move the page goes back to choosing.
+  const [chosen,setChosen]=useState<ChosenTopic|null>(null),[articleText,setArticleText]=useState('');
   const hasContent=(v:typeof draft.value)=>!!(v.source.trim()||v.title.trim()||v.topic?.trim()||v.notes?.trim()||v.ideation?.batches.length);
-  async function openTopic(id:string){
-    const t=await request<ChosenTopic>('/api/studio/chosen/'+encodeURIComponent(id)+'?article=true');
-    setChosen(t);setArticleText(t.article?.text??'');
-    const v=draft.value;
-    if(v.topic_id===t.id)return;                       // the draft already belongs to this topic
-    if(hasContent(v))setIncoming(t);else takeTopic(t);
-  }
+  useEffect(()=>{const id=new URLSearchParams(window.location.search).get('topic');setTopicId(id&&/^[0-9a-f-]{36}$/.test(id)?id:'');},[]);
   useEffect(()=>{
-    if(draft.blocked)return;
-    const id=new URLSearchParams(window.location.search).get('topic'),v=draft.value;
+    if(topicId!==''||draft.blocked)return;
+    const v=draft.value;
     void (async()=>{
-      if(id){await openTopic(id);return;}
-      if(v.topic_id){router.replace('/courses/new?topic='+v.topic_id);await openTopic(v.topic_id);return;}
-      if(hasContent(v)){
-        const t=await request<ChosenTopic>('/api/studio/chosen',{origin:'manual',title:(v.topic||v.title||'未命名选题').trim().slice(0,80),notes:(v.notes??'').slice(0,300)});
-        draft.change({topic_id:t.id});router.replace('/courses/new?topic='+t.id);setChosen(t);
-        toast('这份草稿还没有选题，已按它的标题记成一个选题',{variant:'info'});return;
-      }
-      toast('先定一个选题，再写文稿',{variant:'info'});router.replace('/studio');
-    })().catch(e=>setError(e instanceof Error?e.message:'读取选题失败'));
-  },[draft.blocked]);
+      if(!hasContent(v)&&!v.topic_id){toast('先定一个选题，再写文稿',{variant:'info'});router.replace('/studio');return;}
+      const id=v.topic_id??(await request<ChosenTopic>('/api/studio/chosen',{origin:'manual',title:(v.topic||v.title||'未命名选题').trim().slice(0,80),notes:(v.notes??'').slice(0,300)})).id;
+      if(userId)moveDraft(userDraftStorage(window.localStorage,userId),{kind:'course',projectId:'',sceneId:''},{kind:'course',projectId:'',sceneId:id,label:'视频文稿'},{topic_id:id});
+      if(!v.topic_id)toast('这份草稿还没有选题，已按它的标题记成一个选题',{variant:'info'});
+      router.replace('/courses/new?topic='+id);setTopicId(id);
+    })().catch(e=>setError(e instanceof Error?e.message:'读取草稿失败'));
+  },[topicId,draft.blocked]);
+  useEffect(()=>{
+    if(!topicId||draft.blocked)return;
+    void request<ChosenTopic>('/api/studio/chosen/'+encodeURIComponent(topicId)+'?article=true').then(t=>{
+      setChosen(t);setArticleText(t.article?.text??'');
+      if(!hasContent(draft.value))takeTopic(t);              // this topic's draft is empty: start it from the topic
+    }).catch(e=>setError(e instanceof Error?e.message:'读取选题失败'));
+  },[topicId,draft.blocked]);
   /** Start this topic's draft: the topic-specific fields come from it; audience, length, style, format and theme stay. */
   function takeTopic(t:ChosenTopic){
-    setIncoming(null);
     // A topic from a card brings its direction already chosen: next is the outline, not another round of directions.
     const ideation=t.plan?{...emptyIdeation(),extras:[t.plan],chosen:t.plan}:emptyIdeation();
     draft.change({topic_id:t.id,topic:t.title,title:t.title,notes:t.notes.slice(0,300),source:'',outline:'',ideation,research:t.research??null,formula:t.formula??null});
     if(t.origin==='article')toast('选题来自一篇文章：点「按文章生成文稿」把它改写成视频脚本',{variant:'info',duration:6000});
-  }
-  /** Keep the draft's content under this topic (an old draft, or the person chose to keep writing it here). */
-  function keepDraft(t:ChosenTopic){
-    setIncoming(null);
-    draft.change({topic_id:t.id,topic:t.title,...(draft.value.research?{}:{research:t.research??null}),...(draft.value.formula?{}:{formula:t.formula??null})});
   }
   const activePersona=personas.find(p=>p.id===activePersonaId)??null;
   const personaPayload=activePersona?{name:activePersona.name,audience_call:activePersona.audience_call,tone:activePersona.tone,catchphrases:activePersona.catchphrases,banned_words:activePersona.banned_words,ending_cta:activePersona.ending_cta,sample:activePersona.sample}:undefined;
@@ -247,7 +243,7 @@ export default function NewCourse(){
         </Link>
         <span style={{color:'var(--line-strong)'}}>/</span>
         <h1 style={{fontSize:'20px',margin:0}}>写文稿</h1>
-        <FlowBar current={1}/>
+        <FlowBar current={1} onPick={key=>{if(key==='topic')router.push('/studio?tab=mine');}}/>
       </div>
       <div className="studio-topbar-actions">
         <div className="studio-view-switch" role="group" aria-label="布局视图">
@@ -288,7 +284,7 @@ export default function NewCourse(){
           {/* 左栏：AI 灵感与参数配置 */}
           <div className="studio-config-pane">
             <h3 style={{margin:'0 0 4px',display:'flex',alignItems:'center',gap:'6px'}}>
-              <Sparkles size={16} style={{color:'var(--accent)'}}/> 1. 构思
+              <Sparkles size={16} style={{color:'var(--accent)'}}/> 1. 讲法与大纲
             </h3>
 
             <label>补充想法（可选）
@@ -353,7 +349,7 @@ export default function NewCourse(){
           <div className="studio-editor-pane">
             <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'8px',flexWrap:'wrap'}}>
               <h3 style={{margin:0,display:'flex',alignItems:'center',gap:'6px'}}>
-                2. 教学文稿（可编辑） *
+                2. 文稿（可编辑） *
               </h3>
               <div className="manuscript-stats">
                 {manuscriptFormat==='markdown'&&stats.sections>0&&<span className={`studio-badge${stats.sections>20?' badge-warn':''}`}>{stats.sections} / 20 段</span>}
@@ -366,8 +362,8 @@ export default function NewCourse(){
             </div>
             {stats.warnings.length>0&&<p className="vw-warning manuscript-warn" role="status">{stats.warnings.join(' · ')}</p>}
 
-            <label>课程名称 *
-              <input maxLength={80} value={draft.value.title} onChange={e=>draft.change({title:e.target.value})} placeholder={topic.trim()?`默认用选题「${topic.trim()}」；选定方向后自动填入`:'选定方向后自动填入，也可以自己写'}/>
+            <label>视频标题 *
+              <input maxLength={80} value={draft.value.title} onChange={e=>draft.change({title:e.target.value})} placeholder={topic.trim()?`默认用选题「${topic.trim()}」；选定讲法后自动填入`:'选定讲法后自动填入，也可以自己写'}/>
             </label>
 
             {draft.value.source.trim()&&<div className="manuscript-tools">
@@ -422,7 +418,7 @@ export default function NewCourse(){
 
             <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:'10px',marginTop:'4px'}}>
               <p className="hint" style={{margin:0}}>
-                确认讲稿后创建草稿免费；Markdown 全文最多24000字符、20段，口播合计最多4000字符。进入工作台后整理章节、配音并由 Agent 生成画面。
+                确认文稿后创建视频免费；Markdown 全文最多24000字符、20段，口播合计最多4000字符。进入工作台后整理章节、配音并由 Agent 生成画面。
               </p>
               <button type="submit" className="primary-link" style={{background:'var(--accent)',color:'#0b0f17',fontWeight:600,padding:'10px 20px'}} disabled={!courseTitle||!draft.value.source.trim()||blocked}>
                 {busy ? <Spinner size={14} className="icon-spin"/> : <Sparkles size={14}/>} {createButtonLabel(busy)}
@@ -492,18 +488,6 @@ export default function NewCourse(){
         </div>}
     </Modal>
 
-    <Modal open={!!incoming} onClose={()=>{}} title="这份草稿属于另一个选题" maxWidth="560px"
-      footer={incoming&&<>
-        <button type="button" className="btn-modal-cancel" onClick={()=>incoming&&keepDraft(incoming)}>{draft.value.topic_id?'把当前草稿改用这个选题':'把当前草稿用在这个选题上'}</button>
-        <button type="button" className="btn-modal-confirm primary" onClick={()=>incoming&&takeTopic(incoming)}>开始「{incoming.title.slice(0,16)}」的新草稿</button>
-      </>}>
-      <p style={{marginTop:0}}>本机还有一份没提交的草稿{draft.value.topic?.trim()?`（选题「${draft.value.topic.trim()}」）`:''}。</p>
-      <ul className="hint" style={{margin:0,paddingLeft:'18px'}}>
-        <li>开始新草稿：清空构思和文稿，从「{incoming?.title}」开始；受众、时长、风格和画面主题保留。</li>
-        <li>沿用当前草稿：文稿不变，归到这个选题下{incoming?.research?'；没有证据时用这个选题的证据':''}。</li>
-      </ul>
-      {draft.value.topic_id&&<p className="hint">想继续原来的选题，可以在「选题 → 我的选题」里找到它。</p>}
-    </Modal>
 
     <PersonaModal
       open={personaOpen}

@@ -8,7 +8,7 @@ test('generate requires title; overwrite when source non-empty', () => {
   assert.equal(canGenerate({title: '蒸发', source: ''}), true);
   assert.equal(needsOverwriteConfirm(''), false);
   assert.equal(needsOverwriteConfirm('已有'), true);
-  assert.equal(createButtonLabel(false), '确认讲稿并创建草稿');
+  assert.equal(createButtonLabel(false), '创建视频（免费）');
 });
 
 test('new course and list copy no longer imply paste-only', () => {

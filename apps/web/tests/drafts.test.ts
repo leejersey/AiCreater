@@ -91,3 +91,21 @@ test('course drafts accept optional teaching_style popular|technical', () => {
   assert.equal(readDraft(JSON.stringify({version:1,revision:0,updatedAt:1,label:'course',
     data:{title:'a',source:'b',teaching_style:'nope'}}), scope), null);
 });
+
+test('each chosen topic keeps its own manuscript draft, and the old single draft moves to its topic once', async () => {
+  const {moveDraft} = await import('../lib/drafts');
+  const map=new Map<string,string>();
+  const store={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v);},removeItem:(k:string)=>{map.delete(k);}};
+  const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
+  assert.notEqual(draftKey({kind:'course',projectId:'',sceneId:a}),draftKey({kind:'course',projectId:'',sceneId:b}));
+  assert.throws(()=>draftKey({kind:'course',projectId:'',sceneId:'not-a-topic'}));
+  const legacy:DraftScope={kind:'course',projectId:'',sceneId:''};
+  writeDraft(store,legacy,0,{title:'旧草稿',source:'写了一半'},null);
+  assert.equal(moveDraft(store,legacy,{kind:'course',projectId:'',sceneId:a},{topic_id:a}),true);
+  assert.equal(store.getItem(draftKey(legacy)),null);
+  const moved=readDraft(store.getItem(draftKey({kind:'course',projectId:'',sceneId:a})),{kind:'course',projectId:'',sceneId:a});
+  assert.deepEqual([moved?.data.source,moved?.data.topic_id],['写了一半',a]);
+  writeDraft(store,legacy,0,{title:'又一份',source:'x'},null);
+  assert.equal(moveDraft(store,legacy,{kind:'course',projectId:'',sceneId:a}),false);       // never overwrites
+  assert.notEqual(store.getItem(draftKey(legacy)),null);
+});

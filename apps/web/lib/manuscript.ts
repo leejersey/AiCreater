@@ -5,5 +5,5 @@ export function needsOverwriteConfirm(source: string): boolean {
   return source.trim().length > 0;
 }
 export function createButtonLabel(busy: boolean): string {
-  return busy ? '正在创建…' : '确认讲稿并创建草稿';
+  return busy ? '正在创建…' : '创建视频（免费）';
 }

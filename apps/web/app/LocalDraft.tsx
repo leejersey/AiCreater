@@ -71,7 +71,10 @@ export function useLocalDraft<K extends DraftKind>(scope: DraftScope & {kind: K}
   /** Throw away an automatically restored draft, keeping it for one 「撤销」. */
   function discardRestored() {const data=current.current;clear();setDiscarded(data);}
   function undoDiscard() {if(discarded){const data=discarded;setDiscarded(null);change(data);}}
-  return {value,change,clear,edited,blocked:!ready||pending!==null,
+  // key: the draft this hook currently holds; ready tells it has been read (a new key is read in an effect).
+  const [readKey,setReadKey]=useState('');
+  useEffect(()=>{if(ready)setReadKey(key);},[ready,key]);
+  return {value,change,clear,edited,blocked:!ready||pending!==null||readKey!==key,key:readKey,
     notice:{ready,pending,record,revision,error,saved,restore,discard:clear,restoredAt,discarded:discarded!==null,discardRestored,undoDiscard}};
 }
 

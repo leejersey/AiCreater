@@ -39,5 +39,5 @@ export function autopilotConfirmation(plan:AutopilotPlan):ConfirmOptions{
   plan.agent.chapters?`生成视频 ${plan.agent.chapters} 章：每章最多 ${plan.agent.max_turns_each} 轮模型调用，合计最多 ${plan.agent.max_turns_total} 轮（${agentModelLabel({configured:plan.llm.source==='account',model:plan.llm.model})}）。`:'',
   '按章节顺序一次一个任务自动推进；失败的章节不重试；提交后修改模型配置会让流水线停止；可随时停止。生成的视频仍需你逐章确认（可用连续审片）。',
  ].filter(Boolean);
- return {title:`整课自动生成 ${plan.chapters.length} 章（付费）`,message:lines.join('\n'),confirmText:`确认整课自动生成`,variant:'warning'};
+ return {title:`整片自动生成 ${plan.chapters.length} 章（付费）`,message:lines.join('\n'),confirmText:`确认整片自动生成`,variant:'warning'};
 }

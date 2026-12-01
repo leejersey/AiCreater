@@ -32,7 +32,8 @@ const kinds: DraftKind[] = ['course','voice'];
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 function validScope(scope: DraftScope) {
   return kinds.includes(scope.kind) && typeof scope.projectId === 'string' && typeof scope.sceneId === 'string' &&
-    (scope.kind === 'course' ? !scope.projectId && !scope.sceneId : !!scope.projectId && !scope.sceneId);
+    // A manuscript draft belongs to a chosen topic: its id rides in sceneId ('' is the old single draft, kept readable).
+    (scope.kind === 'course' ? !scope.projectId && (!scope.sceneId || /^[0-9a-f-]{36}$/.test(scope.sceneId)) : !!scope.projectId && !scope.sceneId);
 }
 export function draftKey(scope: DraftScope): string {
   if (!validScope(scope)) throw new Error('草稿位置不合法');
@@ -108,4 +109,14 @@ export function listDrafts(storage: Pick<Storage,'length'|'key'|'getItem'>): {sc
     if (raw !== null) entries.push({scope,raw,record:readDraft(raw,scope)});
   }
   return entries;
+}
+
+/** Move a draft to another place (the old single manuscript draft to its topic's), changing some fields on the way.
+ *  Nothing is overwritten: when the target already has a draft the source stays where it is. Returns whether it moved. */
+export function moveDraft<K extends DraftKind>(storage: DraftStorage, from: DraftScope & {kind: K}, to: DraftScope & {kind: K}, patch: Partial<DraftData[K]> = {}): boolean {
+  const raw = storage.getItem(draftKey(from)), record = readDraft(raw, from);
+  if (!record || storage.getItem(draftKey(to)) !== null) return false;
+  writeDraft(storage, {...to, label: to.label ?? record.label}, record.revision, {...record.data, ...patch} as DraftData[K], null);
+  removeDraft(storage, from, raw);
+  return true;
 }

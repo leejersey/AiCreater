@@ -106,9 +106,9 @@ export function videoProgress(job:VisualJob,now=0){
  const failureText=job.error||'任务执行失败。';
  const failureDetail=/未自动重试/.test(failureText)?failureText:failureText+' 未自动重试。';
  const step=job.state==='succeeded'&&job.result?.video?4:job.state==='running'?(job.kind!=='agent'||job.stage?.includes('渲染')?3:2):1;
- const label=job.state==='queued'?'等待执行':job.state==='running'?(job.kind==='export'?'渲染整课视频':job.kind==='restyle'?'按新主题渲染本章':'Agent 正在生成画面'):videoTaskStatus(job);
+ const label=job.state==='queued'?'等待执行':job.state==='running'?(job.kind==='export'?'渲染完整视频':job.kind==='restyle'?'按新主题渲染本章':'Agent 正在生成画面'):videoTaskStatus(job);
  const agentStage=job.kind==='agent'&&job.state==='running'&&job.stage&&job.stage!=='agent'?job.stage:undefined;
- const detail=agentStage?agentStage+'。':job.state==='queued'?'任务已提交，等待执行器领取。':job.state==='running'?(job.kind==='export'?'正在本机渲染整课 MP4，视频文件尚未就绪。':job.kind==='restyle'?'正在本机按课程当前主题重新渲染，不调用模型。':'Agent 正在编写、检查和修正画面，通过后渲染本章视频。'):job.state==='failed'?failureDetail:job.state==='cancelled'?'任务已取消，不会自动重新提交。':job.result?.video?'可播放视频已就绪。':'没有生成可播放视频，请检查失败详情。';
+ const detail=agentStage?agentStage+'。':job.state==='queued'?'任务已提交，等待执行器领取。':job.state==='running'?(job.kind==='export'?'正在本机渲染完整视频 MP4，视频文件尚未就绪。':job.kind==='restyle'?'正在本机按课程当前主题重新渲染，不调用模型。':'Agent 正在编写、检查和修正画面，通过后渲染本章视频。'):job.state==='failed'?failureDetail:job.state==='cancelled'?'任务已取消，不会自动重新提交。':job.result?.video?'可播放视频已就绪。':'没有生成可播放视频，请检查失败详情。';
  const seconds=active&&job.created_at&&now>0?Math.max(0,Math.floor((now-Date.parse(job.created_at))/1000)):undefined;
  const elapsed=seconds===undefined?undefined:`已等待 ${seconds>=60?`${Math.floor(seconds/60)}分`:''}${seconds%60}秒`;
  return {active,step,label,detail,elapsed};
@@ -118,7 +118,7 @@ export function videoTaskStatus(job:VisualJob):string{
  if(job.state==='running')return '视频生成中';
  if(job.state==='failed')return '视频生成失败';
  if(job.state==='cancelled')return '视频任务已取消';
- if(job.kind==='export')return job.result?.video?'整课视频已导出':'整课视频未生成';
+ if(job.kind==='export')return job.result?.video?'完整视频已导出':'完整视频未生成';
  if(job.kind==='restyle')return job.result?.video?'新主题预览已渲染':'新主题预览未生成';
  return job.result?.video?'Agent 视频已生成':'Agent 未生成视频';
 }
@@ -210,8 +210,8 @@ function chapterStep(row:SceneRow,jobs:VisualJob[],voiceJobs:Job[],{isLast,allCo
  if(row.state==='needs_timing')return{key:'retime',label:'实测对齐（免费）',hint:'已有音频，按音频计算字幕时间轴。'};
  if(!measuredReady(row))return{key:'wait',label:'等待配音完成',hint:'配音与字幕就绪后才能生成视频。'};
  if(exportedVersion(own))return isLast
-  ?(allConfirmed?{key:'export',label:'导出整课视频',hint:'每章都已确认，可以在本机渲染整课（不调用模型）。'}:{key:'done',label:'本章已确认',hint:'还有章节未确认，在左侧选择它们。'})
-  :{key:'next',label:'下一章',hint:'本章已确认，可用于整课导出。'};
+  ?(allConfirmed?{key:'export',label:'导出完整视频',hint:'每章都已确认，可以在本机渲染完整视频（不调用模型）。'}:{key:'done',label:'本章已确认',hint:'还有章节未确认，在左侧选择它们。'})
+  :{key:'next',label:'下一章',hint:'本章已确认，可用于完整视频导出。'};
  const latest=latestAgentJob(own);
  if(latest&&canAcceptAgent(latest))return{key:'confirm',label:'看完后确认此版本',hint:'播放下方视频，检查画面、口播和字幕同步后确认；不满意可在「更多操作」里按意见修改。'};
  return{key:'generate',label:latest?.state==='failed'?'重新生成视频（付费）':'生成视频（付费）',hint:'由 Agent 设计画面、自动检查并出片。',paid:true};
