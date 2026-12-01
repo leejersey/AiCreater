@@ -39,7 +39,7 @@ def check_item(value):
     if value.get('source') not in SOURCES: raise StoreError('validation', 'item.source: unknown')
     if not isinstance(value.get('id'), str) or not re.fullmatch(r'[0-9a-f]{16}', value['id']): raise StoreError('validation', 'item.id')
     url = value.get('url') or ''
-    if url and (not isinstance(url, str) or not url.startswith('https://') or len(url) > 500): raise StoreError('validation', 'item.url: https only')
+    if url and (not isinstance(url, str) or not re.match(r'https?://', url) or len(url) > 500): raise StoreError('validation', 'item.url: http(s) only')
     heat = value.get('heat', 0)
     return {'id': value['id'], 'source': value['source'], 'title': _text(value.get('title'), 160, 'item.title'), 'url': url,
             'summary': _text(value.get('summary'), 240, 'item.summary', allow_empty=True), 'author': _text(value.get('author'), 60, 'item.author', allow_empty=True),
@@ -131,9 +131,10 @@ class Studio:
 
     # Ideas ---------------------------------------------------------------------------------------------------------
     def ideas_left(self, owner_id):
+        """Divergences left today: each queued divergence is one paid call, counted whether it succeeded or not."""
         with self.store.connection() as conn:
-            used = conn.execute("SELECT count(*) AS n FROM topic_feeds WHERE owner_id IS NOT DISTINCT FROM %s AND day=%s AND trigger IN ('basket','single')",
-                                [owner_id, date.today()]).fetchone()['n']
+            used = conn.execute("SELECT count(*) AS n FROM idea_jobs WHERE owner_id IS NOT DISTINCT FROM %s AND created_at >= date_trunc('day', now())",
+                                [owner_id]).fetchone()['n']
         return max(0, IDEAS_PER_DAY - used)
 
     def ideas(self, owner_id, llm, client, *, item_ids=None, item=None, label='', persona=None, hint=''):
@@ -148,7 +149,6 @@ class Studio:
             items = [basket[i] for i in ids if i in basket]
             if not items: raise StoreError('validation', '灵感篮是空的：先从热点墙收几条进来')
             trigger, count = 'basket', ((3, 4) if len(items) == 1 else (4, 6))
-        if self.ideas_left(owner_id) <= 0: raise StoreError('rate_limit', f'今天已发散 {IDEAS_PER_DAY} 次，明天再试')
         evidence = items_to_evidence(items)
         keywords = [_cut(label, 20)] if label else ['挑选的热点']
         extra = [f'【创作者的想法】{hint}（方向，不是事实）'] if hint else []

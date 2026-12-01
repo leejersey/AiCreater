@@ -83,7 +83,14 @@ def parse_document(text):
     return validate_document({'sections': sections})
 
 
+def _real_newlines(value):
+    """A model sometimes writes line breaks inside a field as the two characters \\n; outside code they are line breaks."""
+    return value if not isinstance(value, str) or '```' in value or '~~~' in value else value.replace('\\n', '\n')
+
+
 def format_document(document):
+    document = {**document, 'sections': [{**s, **{k: _real_newlines(s.get(k)) for k in ('materials', 'visual_intent') if k in s}}
+                                         for s in document.get('sections') or []]} if isinstance(document, dict) else document
     validate_document(document)
     text = '\n\n'.join(f"## [{s['id']}] {s['title']}\n\n" + '\n\n'.join(
         heading + '\n' + s[key] for heading, key in FIELDS.items()) for s in document['sections'])

@@ -151,9 +151,20 @@ def fetch_x(terms, window, client, env):
         url = r.get('url') or ''
         if '/status/' not in url: continue
         author = re.search(r'(?:x|twitter)\.com/([^/]+)/status', url)
-        out.append(_item('x', r.get('title') or r.get('content'), url, summary=r.get('content') or '', author='@' + author.group(1) if author else '',
+        title, content = x_post_title(r.get('title') or '', r.get('content') or '')
+        out.append(_item('x', title, url, summary=content, author='@' + author.group(1) if author else '',
                          published_at=r.get('published_date') or '', heat=int(float(r.get('score') or 0) * 1000), via='search'))
     return out, 'search'
+
+
+def x_post_title(title, content):
+    """A search result's page title is 「Name on X: "post…" / X」: keep the post (or the content when the title is only
+    the name), and keep the content as the summary unless it just repeats the title."""
+    m = re.match(r'^(.*?) on (?:X|Twitter): ["“](.*?)["”]?(?:\s*/\s*(?:X|Twitter))?$', title.strip(), re.S)
+    post = m.group(2).strip() if m else '' if re.match(r'^.*? on (?:X|Twitter)$', title.strip()) else title.strip()
+    if not post: post = content.strip()
+    summary = '' if content.strip().startswith(post[:40]) else content
+    return post, summary
 
 
 def fetch_douyin(terms, window, client, env):

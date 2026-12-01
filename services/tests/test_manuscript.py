@@ -208,3 +208,12 @@ class DocumentRetryTests(unittest.TestCase):
         client = MagicMock(); client.post.side_effect = [self.reply(heading), self.reply({'sections': SECTIONS})]
         m.convert_article_to_manuscript('一篇关于依赖管理的长文' * 5, self.llm(), client)
         self.assertIn('以 # 开头的行', client.post.call_args.kwargs['json']['messages'][-1]['content'])
+
+
+class LiteralNewlineTests(unittest.TestCase):
+    def test_backslash_n_in_materials_becomes_a_line_break_except_in_code(self):
+        from services.workflow.manuscript_document import format_document, parse_document
+        doc = {'sections': [{'id': 's1', 'title': '开场', 'narration': '一句。', 'materials': '卡片：问题\\n对比图\\n依据：[E1]', 'visual_intent': '出现'}]}
+        self.assertEqual(parse_document(format_document(doc))['sections'][0]['materials'], '卡片：问题\n对比图\n依据：[E1]')
+        code = {'sections': [{'id': 's1', 'title': '代码', 'narration': '一句。', 'materials': '```c\nprintf("a\\n");\n```', 'visual_intent': '出现'}]}
+        self.assertIn('printf("a\\n");', format_document(code))

@@ -922,6 +922,8 @@ class TopicFirstApiTests(unittest.TestCase):
         with self.store.connection() as conn:conn.execute("UPDATE idea_jobs SET state='running',started_at=now()-interval '1 hour' WHERE id=%s",[stuck['id']])
         jobs.process_next(lambda owner:None)
         self.assertIn('超时',self.client.get('/api/studio/ideas/'+stuck['id']).json()['error'])
+        me=self.client.get('/api/auth/me').json()['id']
+        self.assertEqual(jobs.studio.ideas_left(me),20-4)            # four divergences queued today, failed ones included
         # Batches and starred cards across them; starring answers with the same batch.
         listed=self.client.get('/api/studio/feeds').json()['feeds']
         self.assertEqual(listed[0]['id'],one['id']);self.assertIn(feed['id'],[f['id'] for f in listed])

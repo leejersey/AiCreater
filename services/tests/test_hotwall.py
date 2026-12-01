@@ -68,12 +68,21 @@ class HotWallSourceTests(unittest.TestCase):
             with self.assertRaises(StoreError): bad()
 
 
+class XTitleTests(unittest.TestCase):
+    def test_search_page_titles_become_the_post(self):
+        self.assertEqual(hotwall.x_post_title('Dhanian 🗯️ on X: "Most people think an AI agent is just an LLM" / X', 'Most people think an AI agent is just an LLM connected to tools'),
+                         ('Most people think an AI agent is just an LLM', ''))
+        self.assertEqual(hotwall.x_post_title('SandboxAQ on X', 'Quantum + AI agents for drug discovery'), ('Quantum + AI agents for drug discovery', ''))
+        self.assertEqual(hotwall.x_post_title('A plain title', '正文'), ('A plain title', '正文'))
+
+
 class HotItemCheckTests(unittest.TestCase):
     def test_items_sent_back_by_the_page_are_checked(self):
         from services.studio.chosen import check_item
         from services.projects.store import StoreError
         good = hotwall._item('github', 'a/agent', 'https://github.com/a/agent', summary='s', heat=5)
         self.assertEqual(check_item(good)['title'], 'a/agent')
+        self.assertEqual(check_item({**good, 'url': 'http://themouseless.dev/vim/'})['url'], 'http://themouseless.dev/vim/')   # some HN links
         for bad in ({**good, 'url': 'javascript:alert(1)'}, {**good, 'source': 'weibo'}, {**good, 'id': 'x'}, {**good, 'title': ''}):
             with self.assertRaises(StoreError): check_item(bad)
 
