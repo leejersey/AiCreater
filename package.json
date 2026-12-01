@@ -15,7 +15,8 @@
     "web:build": "next build apps/web",
     "web:start": "next start apps/web --hostname 127.0.0.1 --port 3000",
     "workbench:status": ".venv/bin/python -m services.workbench status",
-    "workbench": ".venv/bin/python -m services.workbench run"
+    "workbench": ".venv/bin/python -m services.workbench run",
+    "e2e": "node apps/web/e2e/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.3.0",
@@ -36,6 +37,7 @@
     "@types/node": "24.10.0",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
+    "playwright-core": "1.65.1",
     "tsx": "4.20.6",
     "typescript": "5.9.3"
   }

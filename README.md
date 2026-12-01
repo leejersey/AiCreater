@@ -188,7 +188,16 @@ npm test                 # 网页与各 package 的 TypeScript 测试
 npm run typecheck
 npm run test:workflow    # Python 后端测试（未设置 TEST_DATABASE_URL 时，依赖数据库的用例会跳过）
 .venv/bin/python services/tests/run_project_tests.py services.tests.test_api …   # 在一次性 Docker PostgreSQL 中跑指定模块（结束后连同数据卷删除）
+npm run e2e              # 浏览器检查（先 npm run workbench）；npm run e2e -- topic-flow 只跑名字里含 topic-flow 的组
 ```
+
+浏览器检查在 `apps/web/e2e/`：登录一次后按顺序跑各组（选题流程、热点墙、文稿页、工作台、拆解与我的选题、任务与用量），付费调用一律用模拟数据，发出付费请求或页面报错即判失败。可选环境变量：`E2E_BASE_URL`、`E2E_CHROME`（Chrome / Chromium 可执行文件）、`E2E_ACCOUNT`（测试账号 JSON，默认 `~/.config/aicreater/e2e-account.json`）、`E2E_SHOTS`（截图目录）。
+
+代码结构上的几条约定：
+- 后端路由按领域分文件：`services/api/app.py`（应用与课程）、`manuscripts.py`（文稿）、`studio.py`（选题与拆解）、`review.py`（内容审核）、`activity.py`（任务、用量）、`visual.py`（画面），共用 `common.py`；服务商错误和无效输入由应用统一回答。
+- 内容模型调用都经过 `services/workflow/llm_client.py`（请求、错误映射、用量记录只写一次）；拆解和发散的后台队列共用 `services/studio/queue.py`。
+- 课程资源（项目、章节、任务）按路径检查归属，其他领域在各自服务里用 `services/projects/ownership.owns()`。
+- 前后端共用的数据限制（爆款公式、参考简报）在 `packages/contracts/limits.json`；样式按区域拆在 `apps/web/app/styles/`，按编号顺序引入。
 
 数据库用例的夹具用 ffmpeg 现场生成短音频与字级时间，不依赖本机文件。
 
