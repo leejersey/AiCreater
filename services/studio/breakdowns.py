@@ -14,6 +14,7 @@ from pathlib import Path
 import httpx
 from psycopg.types.json import Jsonb
 
+from services.projects.ownership import owns
 from services.projects.store import ROOT, StoreError
 from services.studio import media
 from services.workflow.content_skills import call_json, skill
@@ -145,7 +146,7 @@ class Breakdowns:
 
     def _own(self, conn, owner_id, breakdown_id, lock=False):
         row = conn.execute('SELECT * FROM breakdowns WHERE id=%s' + (' FOR UPDATE' if lock else ''), [breakdown_id]).fetchone()
-        if not row or (row['owner_id'] and str(row['owner_id']) != str(owner_id)) or (not row['owner_id'] and owner_id): raise StoreError('not_found', '拆解不存在')
+        if not row or not owns(row['owner_id'], owner_id): raise StoreError('not_found', '拆解不存在')
         return row
 
     # Creating ------------------------------------------------------------------------------------------------------
@@ -203,11 +204,8 @@ class Breakdowns:
     # The runner's step ---------------------------------------------------------------------------------------------
     def process_next(self, resolve):
         """Fail runs that died, then process the oldest queued breakdown. Returns its id, or None."""
-        with self.store.connection() as conn:
-            conn.execute("""UPDATE breakdowns SET state='failed', error='处理超时（执行器中断），请重新提交', finished_at=now()
-                WHERE state='running' AND started_at < now() - %s::interval""", [f'{STALE_MINUTES} minutes'])
-            row = conn.execute("""UPDATE breakdowns SET state='running', started_at=now() WHERE id=(SELECT id FROM breakdowns
-                WHERE state='queued' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *""").fetchone()
+        from services.studio import queue
+        row = queue.claim(self.store, 'breakdowns', stale_minutes=STALE_MINUTES, stale_message='处理超时（执行器中断），请重新提交')
         if not row: return None
         owner = str(row['owner_id']) if row['owner_id'] else None
         try:
@@ -220,10 +218,7 @@ class Breakdowns:
             fields = {'state': 'failed', 'error': str(problem)[:300]}
         except Exception as problem:  # anything unexpected fails this breakdown, never the runner
             fields = {'state': 'failed', 'error': f'处理失败（{type(problem).__name__}）'}
-        sets = ', '.join(f'{k}=%({k})s' for k in fields)
-        with self.store.connection() as conn:
-            conn.execute(f'UPDATE breakdowns SET {sets}, finished_at=now() WHERE id=%(id)s',
-                         {**{k: Jsonb(v) if isinstance(v, (list, dict)) else v for k, v in fields.items()}, 'id': row['id']})
+        queue.finish(self.store, 'breakdowns', row['id'], fields)
         return str(row['id'])
 
     def _process(self, row, llm, client, owner):
@@ -301,7 +296,7 @@ class Breakdowns:
     def delete_formula(self, owner_id, formula_id):
         with self.store.connection() as conn:
             row = conn.execute('SELECT * FROM viral_formulas WHERE id=%s FOR UPDATE', [formula_id]).fetchone()
-            if not row or (row['owner_id'] and str(row['owner_id']) != str(owner_id)) or (not row['owner_id'] and owner_id): raise StoreError('not_found', '公式不存在')
+            if not row or not owns(row['owner_id'], owner_id): raise StoreError('not_found', '公式不存在')
             conn.execute('DELETE FROM viral_formulas WHERE id=%s', [formula_id])
         return {'deleted': str(formula_id)}
 
@@ -310,6 +305,6 @@ class Breakdowns:
         except ValueError as problem: raise StoreError('validation', str(problem)) from None
         with self.store.connection() as conn:
             row = conn.execute('SELECT * FROM viral_formulas WHERE id=%s FOR UPDATE', [formula_id]).fetchone()
-            if not row or (row['owner_id'] and str(row['owner_id']) != str(owner_id)) or (not row['owner_id'] and owner_id): raise StoreError('not_found', '公式不存在')
+            if not row or not owns(row['owner_id'], owner_id): raise StoreError('not_found', '公式不存在')
             row = conn.execute('UPDATE viral_formulas SET formula=%s, confirmed=true, updated_at=now() WHERE id=%s RETURNING *', [Jsonb(formula), formula_id]).fetchone()
         return self._formula(row)

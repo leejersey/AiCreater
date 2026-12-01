@@ -102,9 +102,6 @@ class CardResearchTests(unittest.TestCase):
         self.assertIn('核心判断：判断', brief['pacing'])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class PlanAndPreviewTests(unittest.TestCase):
     def test_a_card_gives_the_manuscript_a_chosen_direction(self):
@@ -125,3 +122,19 @@ class PlanAndPreviewTests(unittest.TestCase):
         self.assertEqual(hotwall.readme_excerpt(text), 'Agent 一个 **Agent** 框架，见 文档. 支持 MCP')
         self.assertEqual(hotwall.readme_excerpt('简介\n| a | b |\n|---|---|\n| 1 | 2 |\n结尾'), '简介 结尾')         # tables are left out
         self.assertLessEqual(len(hotwall.readme_excerpt('字' * 2000)), 360)
+
+
+class OwnershipTests(unittest.TestCase):
+    def test_one_rule_for_whose_a_row_is(self):
+        from services.projects.ownership import owns
+        self.assertTrue(owns('u1', 'u1')); self.assertFalse(owns('u1', 'u2')); self.assertFalse(owns('u1', None))
+        self.assertTrue(owns(None, None)); self.assertFalse(owns(None, 'u1'))          # local signed-out rows stay local
+
+    def test_course_paths_are_the_only_ones_checked_by_parameter_name(self):
+        from services.api.accounts import COURSE_PATHS
+        self.assertTrue('/api/projects/x/visual/j/accept'.startswith(COURSE_PATHS))
+        self.assertFalse('/api/studio/ideas/x'.startswith(COURSE_PATHS))
+
+
+if __name__ == '__main__':
+    unittest.main()

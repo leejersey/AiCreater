@@ -14,12 +14,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import httpx
 
-from services.accounts.model_settings import DEEPSEEK_BASE_URL
-from services.workflow.destination import pinned_post
-from services.workflow import usage_log
-from services.workflow.providers import ProviderError, _status
+from services.workflow.providers import ProviderError
 
 log = logging.getLogger(__name__)
 
@@ -86,34 +82,21 @@ def call_json(llm, client, system, user, check, kind, *, stage=None, max_tokens=
     """One JSON chat call, checked by `check`; a reply that fails the check is asked for once more with the reason,
     then the call fails rather than handing back half a result. `stage` labels provider errors (default: kind)."""
     stage = stage or kind
-    if not llm.api_key: raise ProviderError('config', 'missing_setting', '请在个人中心配置模型，或在服务端设置 DEEPSEEK_API_KEY')
+    from services.workflow import llm_client
     messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
     ok = False
     try:
         for attempt in range(2):
-            body = {'model': llm.model, 'messages': messages, 'max_tokens': max_tokens, 'response_format': {'type': 'json_object'}}
-            # A DeepSeek-only switch: other OpenAI-compatible services may reject unknown fields.
-            if llm.model in ['deepseek-flash', 'deepseek-v4-flash'] and llm.base_url == DEEPSEEK_BASE_URL:
-                body['thinking'] = {'type': 'disabled'}
-            response = pinned_post(client, llm.base_url.rstrip('/') + '/chat/completions',
-                                   headers={'Authorization': 'Bearer ' + llm.api_key}, json=body)
-            _status(response, stage)
-            if len(response.content) > 1024 * 1024: raise ProviderError(stage, 'response_limit', 'Response exceeds 1 MiB')
-            usage_log.record(llm, kind, response, user_id)
-            choice = response.json()['choices'][0]
-            if choice.get('finish_reason') == 'content_filter': raise ProviderError(stage, 'response_filtered', 'Generation was filtered')
-            content = choice['message']['content'] if choice.get('finish_reason') == 'stop' else None
+            choice = llm_client.chat(llm, client, llm_client.request_body(llm, messages, max_tokens=max_tokens, json_mode=True),
+                                     stage=stage, kind=kind, user_id=user_id)
+            reply = llm_client.content(choice)
             try:
-                result = check(json.loads(content or ''))
+                result = check(json.loads(reply))
                 ok = True
                 return result
             except (ValueError, TypeError) as problem:  # json.JSONDecodeError is a ValueError
                 if attempt: raise ProviderError(stage, 'invalid_response', f'模型返回的结果不符合要求：{problem}') from None
-                messages = messages + [{'role': 'assistant', 'content': content or ''},
+                messages = messages + [{'role': 'assistant', 'content': reply},
                                        {'role': 'user', 'content': f'上面的输出不符合要求（{problem}）。请按要求重新输出完整 JSON。'}]
-    except httpx.HTTPError:
-        raise ProviderError(stage, 'transport_error', 'Provider request failed') from None
-    except (KeyError, IndexError, AttributeError):
-        raise ProviderError(stage, 'invalid_response', 'Expected a complete response') from None
     finally:
         log.info('event=%s user_id=%s ok=%s', kind, user_id, ok)

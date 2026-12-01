@@ -1,10 +1,9 @@
-"""每日选题: today's samples (trending lists and searches on the account's keywords) → the daily-topics skill → topic
-cards, each tied to the samples it rests on (the evidence pack), so a card taken into a video keeps its sources and the
-content review can trace its claims.
+"""每日选题: the account's keywords and the daily feed — today's top hot items for those keywords (services/studio/
+hotwall.py) → the daily-topics skill → topic cards, each tied to the items it rests on (the evidence pack), so a card
+taken into a video keeps its sources and the content review can trace its claims.
 
-A refresh is paid (one model call, up to three Tavily searches). Manual refreshes are capped per day; the daily one runs
-only for accounts that turned it on, once a day, from the runner. Feeds are kept per account; the latest of a day is
-what the page shows."""
+The daily feed is paid (one model call) and runs only for accounts that turned it on, once a day, from the runner.
+Divergence from chosen hot items lives in services/studio/chosen.py; both are kept as topic feeds (batches)."""
 import json
 import re
 import uuid
@@ -13,6 +12,7 @@ from datetime import date, datetime, timezone
 import httpx
 from psycopg.types.json import Jsonb
 
+from services.projects.ownership import owns
 from services.projects.store import StoreError
 from services.workflow.content_skills import call_json, skill
 
@@ -177,7 +177,7 @@ class TopicFeeds:
         if type(starred) is not bool or type(index) is not int: raise StoreError('validation', 'index and starred are required')
         with self.store.connection() as conn:
             row = conn.execute('SELECT * FROM topic_feeds WHERE id=%s FOR UPDATE', [feed_id]).fetchone()
-            if not row or (row['owner_id'] and str(row['owner_id']) != str(owner_id)): raise StoreError('not_found', 'Topic feed not found')
+            if not row or not owns(row['owner_id'], owner_id): raise StoreError('not_found', 'Topic feed not found')
             cards = row['cards']
             if not 0 <= index < len(cards): raise StoreError('not_found', 'Topic card not found')
             cards[index]['starred'] = starred

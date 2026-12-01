@@ -29,6 +29,9 @@ class Empty(BaseModel):
     model_config=ConfigDict(extra='forbid',strict=True)
 
 
+COURSE_PATHS=('/api/projects/','/api/scenes/','/api/jobs/')
+
+
 def access(request:Request):
     if not request.app.state.authentication: return
     if request.url.path=='/health': return
@@ -42,7 +45,9 @@ def access(request:Request):
     from services.workflow.usage_log import request_scope
     scope=request_scope.get()
     if scope is not None: scope['user_id']=user['id']  # content-model calls made for this request are counted as theirs
-    request.app.state.accounts.authorize(user['id'],request.path_params)
+    # Course resources are checked here by their path (project, scene, job ids); every other domain (选题, 拆解…) checks
+    # ownership in its own service, so a path parameter's name never decides which table guards it.
+    if request.url.path.startswith(COURSE_PATHS): request.app.state.accounts.authorize(user['id'],request.path_params)
 
 
 def set_session(response,token):

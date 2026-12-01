@@ -13,6 +13,7 @@ from datetime import date
 
 from psycopg.types.json import Jsonb
 
+from services.projects.ownership import owns
 from services.projects.store import StoreError
 from services.studio.hotwall import SOURCES
 from services.studio.topics import TopicFeeds, generate, samples_to_evidence
@@ -187,7 +188,7 @@ class Studio:
     def choose_card(self, owner_id, feed_id, index, formula=None):
         with self.store.connection() as conn:
             feed = conn.execute('SELECT * FROM topic_feeds WHERE id=%s', [feed_id]).fetchone()
-        if not feed or (feed['owner_id'] and str(feed['owner_id']) != str(owner_id)): raise StoreError('not_found', '选题卡不存在')
+        if not feed or not owns(feed['owner_id'], owner_id): raise StoreError('not_found', '选题卡不存在')
         if type(index) is not int or not 0 <= index < len(feed['cards']): raise StoreError('not_found', '选题卡不存在')
         card = feed['cards'][index]
         urls = {(e.get('source') or {}).get('url') for e in feed['evidence'] if e['id'] in card['evidence']}
@@ -253,7 +254,7 @@ class Studio:
     def feed(self, owner_id, feed_id):
         with self.store.connection() as conn:
             row = conn.execute('SELECT * FROM topic_feeds WHERE id=%s', [feed_id]).fetchone()
-        if not row or (row['owner_id'] and str(row['owner_id']) != str(owner_id)) or (not row['owner_id'] and owner_id): raise StoreError('not_found', '这批选题卡不存在')
+        if not row or not owns(row['owner_id'], owner_id): raise StoreError('not_found', '这批选题卡不存在')
         return TopicFeeds._public(row)
 
     def starred(self, owner_id, limit=60):
@@ -281,7 +282,7 @@ class Studio:
     def get(self, owner_id, topic_id, *, with_article=False):
         with self.store.connection() as conn:
             row = conn.execute('SELECT c.*, p.title AS project_title FROM chosen_topics c LEFT JOIN projects p ON p.id=c.project_id WHERE c.id=%s', [topic_id]).fetchone()
-        if not row or (row['owner_id'] and str(row['owner_id']) != str(owner_id)) or (not row['owner_id'] and owner_id): raise StoreError('not_found', '选题不存在')
+        if not row or not owns(row['owner_id'], owner_id): raise StoreError('not_found', '选题不存在')
         out = self._chosen(row, row['project_title'])
         if with_article and row['article']: out['article'] = row['article']
         return out
@@ -318,7 +319,7 @@ class IdeaJobs:
     def get(self, owner_id, job_id):
         with self.store.connection() as conn:
             row = conn.execute('SELECT * FROM idea_jobs WHERE id=%s', [job_id]).fetchone()
-        if not row or str(row['owner_id']) != str(owner_id): raise StoreError('not_found', '没有这次发散')
+        if not row or not owns(row['owner_id'], owner_id): raise StoreError('not_found', '没有这次发散')
         return self._public(row)
 
     def latest(self, owner_id):
@@ -331,11 +332,8 @@ class IdeaJobs:
         import httpx
         from services.workflow.providers import ProviderError
         from services.studio.breakdowns import provider_failure
-        with self.store.connection() as conn:
-            conn.execute("""UPDATE idea_jobs SET state='failed', error='发散超时（执行器中断），请重新发散', finished_at=now()
-                WHERE state='running' AND started_at < now() - %s::interval""", [f'{JOB_STALE_MINUTES} minutes'])
-            row = conn.execute("""UPDATE idea_jobs SET state='running', started_at=now() WHERE id=(SELECT id FROM idea_jobs
-                WHERE state='queued' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *""").fetchone()
+        from services.studio import queue
+        row = queue.claim(self.store, 'idea_jobs', stale_minutes=JOB_STALE_MINUTES, stale_message='发散超时（执行器中断），请重新发散')
         if not row: return None
         owner, req = str(row['owner_id']), row['request']
         try:
@@ -346,6 +344,5 @@ class IdeaJobs:
         except ProviderError as problem: fields = ('failed', None, provider_failure(problem).replace('拆解结果', '选题卡'))
         except StoreError as problem: fields = ('failed', None, str(problem)[:300])
         except Exception as problem: fields = ('failed', None, f'发散失败（{type(problem).__name__}）')
-        with self.store.connection() as conn:
-            conn.execute('UPDATE idea_jobs SET state=%s, feed_id=%s, error=%s, finished_at=now() WHERE id=%s', [*fields, row['id']])
+        queue.finish(self.store, 'idea_jobs', row['id'], dict(zip(('state', 'feed_id', 'error'), fields)))
         return str(row['id'])

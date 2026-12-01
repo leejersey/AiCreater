@@ -3,13 +3,10 @@ import json
 import re
 import logging
 
-import httpx
 
 from services.workflow.content_skills import call_json, skill
-from services.accounts.model_settings import DEEPSEEK_BASE_URL
-from services.workflow.destination import pinned_post
-from services.workflow import usage_log
-from services.workflow.providers import ProviderError, _status
+from services.workflow import llm_client
+from services.workflow.providers import ProviderError
 
 from services.workflow.manuscript_document import format_document, narration_text, parse_document
 from services.workflow.ideation import check_angle, check_outline, plan_lines
@@ -144,20 +141,12 @@ def _user_message(title, audience, duration_hint, outline, teaching_style, plan=
 
 def _complete(llm, client, body, stage='manuscript'):
     """One chat completion's text, after the provider and finish-reason checks every manuscript call shares."""
-    response = pinned_post(client, llm.base_url.rstrip('/') + '/chat/completions',
-                           headers={'Authorization': 'Bearer ' + llm.api_key}, json=body)
-    _status(response, stage)
-    if len(response.content) > 1024 * 1024:
-        raise ProviderError(stage, 'response_limit', 'Response exceeds 1 MiB')
-    usage_log.record(llm, stage, response)
-    choice = response.json()['choices'][0]
+    choice = llm_client.chat(llm, client, body, stage=stage)
     if choice.get('finish_reason') == 'length':
         raise ProviderError(stage, 'output_limit', 'Generation reached token or context budget')
-    if choice.get('finish_reason') == 'content_filter':
-        raise ProviderError(stage, 'response_filtered', 'Generation was filtered')
     if choice.get('finish_reason') != 'stop':
         raise ProviderError(stage, 'incomplete_response', 'Generation did not finish normally')
-    text = (choice['message']['content'] or '').strip()
+    text = llm_client.content(choice).strip()
     if not text:
         raise ProviderError(stage, 'invalid_response', 'Expected non-empty text')
     return text
@@ -210,15 +199,8 @@ def generate_manuscript(title, llm, client, *, audience='', duration_hint='', ou
     title = _validate(title, audience, duration_hint, outline)
     system = _DOCUMENT_SYSTEM if manuscript_format == 'markdown' else _SYSTEM_TECHNICAL if teaching_style == 'technical' else _SYSTEM_POPULAR
     if not llm.api_key: raise ProviderError('config', 'missing_setting', '请在个人中心配置模型，或在服务端设置 DEEPSEEK_API_KEY')
-    body = {'model': llm.model, 'messages': [
-        {'role': 'system', 'content': system},
-        {'role': 'user', 'content': _user_message(title, audience, duration_hint, outline, teaching_style, plan, manuscript_format == 'markdown', research=research, persona=persona, formula=formula)}],
-        'max_tokens': 8192}
-    if manuscript_format == 'markdown':
-        body['response_format'] = {'type': 'json_object'}
-    # A DeepSeek-only switch: other OpenAI-compatible services may reject unknown fields.
-    if llm.model in ['deepseek-flash', 'deepseek-v4-flash'] and llm.base_url == DEEPSEEK_BASE_URL:
-        body['thinking'] = {'type': 'disabled'}
+    body = llm_client.request_body(llm, [{'role': 'system', 'content': system}, {'role': 'user', 'content': _user_message(title, audience, duration_hint, outline, teaching_style, plan, manuscript_format == 'markdown', research=research, persona=persona, formula=formula)}],
+                                   max_tokens=8192, json_mode=manuscript_format == 'markdown')
     chars, ok = 0, False
     try:
         if manuscript_format == 'markdown':
@@ -228,8 +210,6 @@ def generate_manuscript(title, llm, client, *, audience='', duration_hint='', ou
             raise ProviderError('manuscript', 'output_limit', 'Manuscript exceeds 4000 code points')
         chars, ok = len(text), True
         return text
-    except httpx.HTTPError:
-        raise ProviderError('manuscript', 'transport_error', 'Provider request failed') from None
     except ProviderError:
         raise
     except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
@@ -285,40 +265,7 @@ def generate_hooks(title, source_text, llm, client, *, research=None, persona=No
         lines += brief_lines(research)
     lines.append('当前文稿（重点参考前两段与核心卖点）：')
     lines.append(source_text[:4500])
-    messages = [{'role': 'system', 'content': _HOOKS_SYSTEM}, {'role': 'user', 'content': '\n'.join(lines)}]
-    ok = False
-    try:
-        for attempt in range(2):
-            body = {'model': llm.model, 'messages': messages, 'max_tokens': 2000, 'response_format': {'type': 'json_object'}}
-            if llm.model in ['deepseek-flash', 'deepseek-v4-flash'] and llm.base_url == DEEPSEEK_BASE_URL:
-                body['thinking'] = {'type': 'disabled'}
-            response = pinned_post(client, llm.base_url.rstrip('/') + '/chat/completions',
-                                   headers={'Authorization': 'Bearer ' + llm.api_key}, json=body)
-            _status(response, 'manuscript')
-            if len(response.content) > 1024 * 1024:
-                raise ProviderError('manuscript', 'response_limit', 'Response exceeds 1 MiB')
-            usage_log.record(llm, 'manuscript', response)
-            choice = response.json()['choices'][0]
-            if choice.get('finish_reason') == 'content_filter':
-                raise ProviderError('manuscript', 'response_filtered', 'Generation was filtered')
-            content = choice['message']['content'] if choice.get('finish_reason') == 'stop' else None
-            try:
-                hooks = _check_hooks(json.loads(content or ''))
-                ok = True
-                return hooks
-            except (ValueError, TypeError) as problem:
-                if attempt:
-                    raise ProviderError('manuscript', 'invalid_response', f'钩子生成结果不符合要求：{problem}') from None
-                messages = messages + [
-                    {'role': 'assistant', 'content': content or ''},
-                    {'role': 'user', 'content': f'上面的输出不符合要求（{problem}）。请按要求重新输出完整 JSON。'},
-                ]
-    except httpx.HTTPError:
-        raise ProviderError('manuscript', 'transport_error', 'Provider request failed') from None
-    except (KeyError, IndexError, AttributeError):
-        raise ProviderError('manuscript', 'invalid_response', 'Expected a complete response') from None
-    finally:
-        log.info('event=manuscript_hooks user_id=%s ok=%s', user_id, ok)
+    return call_json(llm, client, _HOOKS_SYSTEM, '\n'.join(lines), _check_hooks, 'manuscript_hooks', stage='manuscript', max_tokens=2000, user_id=user_id)
 
 
 def polish_manuscript(source_text, llm, client, *, manuscript_format='markdown', persona=None, instruction='', user_id=None):
@@ -352,14 +299,8 @@ def polish_manuscript(source_text, llm, client, *, manuscript_format='markdown',
         user_content = prefix + source_text
         system = _POLISH_PLAIN_SYSTEM
 
-    body = {'model': llm.model, 'messages': [
-        {'role': 'system', 'content': system},
-        {'role': 'user', 'content': user_content}],
-        'max_tokens': 8192}
-    if manuscript_format == 'markdown':
-        body['response_format'] = {'type': 'json_object'}
-    if llm.model in ['deepseek-flash', 'deepseek-v4-flash'] and llm.base_url == DEEPSEEK_BASE_URL:
-        body['thinking'] = {'type': 'disabled'}
+    body = llm_client.request_body(llm, [{'role': 'system', 'content': system}, {'role': 'user', 'content': user_content}],
+                                   max_tokens=8192, json_mode=manuscript_format == 'markdown')
     ok = False
     try:
         if manuscript_format == 'markdown':
@@ -368,8 +309,6 @@ def polish_manuscript(source_text, llm, client, *, manuscript_format='markdown',
             raise ProviderError('manuscript', 'output_limit', 'Manuscript exceeds 4000 code points')
         ok = True
         return text
-    except httpx.HTTPError:
-        raise ProviderError('manuscript', 'transport_error', 'Provider request failed') from None
     except ProviderError:
         raise
     except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
@@ -583,14 +522,8 @@ def convert_article_to_manuscript(article_text, llm, client, *, title='', durati
     lines.append('\n--- 以下为原文内容 ---\n' + article_text[:18000])
 
     system = _DOCUMENT_SYSTEM if manuscript_format == 'markdown' else _SYSTEM_TECHNICAL if teaching_style == 'technical' else _SYSTEM_POPULAR
-    body = {'model': llm.model, 'messages': [
-        {'role': 'system', 'content': system},
-        {'role': 'user', 'content': '\n'.join(lines)}],
-        'max_tokens': 8192}
-    if manuscript_format == 'markdown':
-        body['response_format'] = {'type': 'json_object'}
-    if llm.model in ['deepseek-flash', 'deepseek-v4-flash'] and llm.base_url == DEEPSEEK_BASE_URL:
-        body['thinking'] = {'type': 'disabled'}
+    body = llm_client.request_body(llm, [{'role': 'system', 'content': system}, {'role': 'user', 'content': '\n'.join(lines)}],
+                                   max_tokens=8192, json_mode=manuscript_format == 'markdown')
     ok = False
     try:
         derived_title = title_clean
@@ -605,8 +538,6 @@ def convert_article_to_manuscript(article_text, llm, client, *, title='', durati
             derived_title = first_line[:40]
         ok = True
         return {'title': derived_title, 'text': text}
-    except httpx.HTTPError:
-        raise ProviderError('manuscript', 'transport_error', 'Provider request failed') from None
     except ProviderError:
         raise
     except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
