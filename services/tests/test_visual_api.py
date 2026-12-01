@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from services.projects.store import Store
+from services.projects.store import Store, StoreError
 from services.tests.test_projects import PROFILE
 
 
@@ -222,7 +222,7 @@ class VisualApiTests(unittest.TestCase):
             with self.store.connection() as conn:conn.execute("UPDATE breakdowns SET state='running',started_at=now()-interval '1 hour' WHERE id=%s",[link['id']])
             feeds.process_next(lambda owner:None)
             self.assertIn('处理超时',self.client.get('/api/studio/breakdowns/'+link['id']).json()['error'])
-            with patch('services.api.app.resolve_llm',return_value=None),patch.object(bd,'call_json',return_value=bd.check_formula(formula())) as run:
+            with patch('services.accounts.model_settings.resolve_llm',return_value=None),patch.object(bd,'call_json',return_value=bd.check_formula(formula())) as run:
                 self.assertEqual(self.client.post('/api/studio/formulas',json={'breakdown_ids':[made.json()['id'],link['id']]}).json()['code'],'not_ready')
                 f=self.client.post('/api/studio/formulas',json={'breakdown_ids':[made.json()['id'],up['id']]})
             self.assertEqual(f.status_code,201,f.text);f=f.json()
@@ -261,25 +261,24 @@ class VisualApiTests(unittest.TestCase):
         evidence=[{'id':f'E{i}','text':f'样本{i}','source':{'title':f'样本{i}','url':f'https://x/{i}'}} for i in (1,2,3)]
         result=topics.check_cards(reply(),{'E1','E2','E3'})
         self.assertEqual(self.client.get('/api/studio/profile').json(),{'keywords':[],'daily_auto':False})
-        with patch('services.api.app.resolve_llm',return_value=None),patch.object(topics,'collect',return_value=evidence),patch.object(topics,'generate',return_value=result) as made:
-            self.assertEqual(self.client.post('/api/studio/topics/refresh',json={}).status_code,422)   # no keywords yet
+        feeds=self.client.app.state.topics
+        me=self.client.get('/api/auth/me').json()['id']
+        with patch.object(topics,'collect',return_value=evidence),patch.object(topics,'generate',return_value=result) as made:
+            with self.assertRaises(StoreError):feeds.refresh(me,None,Mock())                  # no keywords yet
             for bad in [{'keywords':[]},{'keywords':['x'*21]},{'keywords':['a'],'daily_auto':'yes'}]:
                 self.assertEqual(self.client.post('/api/studio/profile',json=bad).status_code,422)
             self.assertEqual(self.client.post('/api/studio/profile',json={'keywords':['RAG','Agent'],'daily_auto':True}).json(),{'keywords':['RAG','Agent'],'daily_auto':True})
-            feed=self.client.post('/api/studio/topics/refresh',json={'persona':{'name':'老李'}})
-            self.assertEqual(feed.status_code,200,feed.text);feed=feed.json()
-            self.assertEqual((len(feed['cards']),feed['trigger'],feed['keywords'],feed['skill']['name']),(5,'manual',['RAG','Agent'],'daily-topics'))
+            feed=feeds.refresh(me,None,Mock(),persona={'name':'老李'})
+            self.assertEqual((len(feed['cards']),feed['trigger'],feed['keywords'],feed['skill']['name']),(5,'daily',['RAG','Agent'],'daily-topics'))
             self.assertEqual(made.call_args.args[2:4],(['RAG','Agent'],evidence));self.assertEqual(made.call_args.args[4],{'name':'老李'})
-            got=self.client.get('/api/studio/topics').json()
-            self.assertEqual((got['feed']['id'],got['days'],got['manual_left']),(feed['id'],[date.today().isoformat()],9))
-            self.assertEqual(got['today'],date.today().isoformat())
+            self.assertEqual(self.client.get('/api/studio/feeds').json()['feeds'][0]['id'],feed['id'])
             starred=self.client.post('/api/studio/topics/'+feed['id']+'/star',json={'index':0,'starred':True}).json()
-            self.assertTrue(starred['cards'][0]['starred']);self.assertTrue(self.client.get('/api/studio/topics').json()['feed']['cards'][0]['starred'])
+            self.assertTrue(starred['cards'][0]['starred']);self.assertTrue(self.client.get('/api/studio/feeds/'+feed['id']).json()['cards'][0]['starred'])
             self.assertEqual(self.client.post('/api/studio/topics/'+str(uuid.uuid4())+'/star',json={'index':0,'starred':True}).status_code,404)
-            with patch.object(topics,'MANUAL_PER_DAY',1):
-                self.assertEqual(self.client.post('/api/studio/topics/refresh',json={}).status_code,429)
             with patch.object(topics,'collect',return_value=evidence[:2]):
-                self.assertEqual(self.client.post('/api/studio/topics/refresh',json={}).json()['code'],'not_ready')
+                with self.assertRaises(StoreError) as few:feeds.refresh(me,None,Mock())
+                self.assertEqual(few.exception.code,'not_ready')
+            with self.store.connection() as conn:conn.execute('DELETE FROM topic_feeds WHERE id=%s',[feed['id']])
             # The runner's daily step: once a day for accounts that turned it on, after 7:00.
             feeds=self.client.app.state.topics
             topics._attempts.clear();topics._last_check[0]=None
@@ -288,7 +287,7 @@ class VisualApiTests(unittest.TestCase):
             self.assertEqual(len(first),1)
             topics._attempts.clear();topics._last_check[0]=None
             self.assertEqual(feeds.daily(lambda owner:None,now=datetime.combine(date.today(),datetime.min.time()).replace(hour=9)),[])  # not twice
-            self.assertEqual(self.client.get('/api/studio/topics').json()['feed']['trigger'],'daily')
+            self.assertEqual(self.client.get('/api/studio/feeds').json()['feeds'][0]['trigger'],'daily')
             # A failed daily feed (paid) is not retried within the hour.
             from datetime import timedelta
             tomorrow=datetime.combine(date.today()+timedelta(days=1),datetime.min.time()).replace(hour=8)
@@ -302,9 +301,8 @@ class VisualApiTests(unittest.TestCase):
                 feeds.daily(lambda owner:None,now=tomorrow+timedelta(minutes=61))
                 self.assertEqual(failing.call_count,2)
             self.client.post('/api/studio/profile',json={'keywords':['RAG'],'daily_auto':False})
-        self.assertEqual(self.client.get('/api/studio/topics?day=bad').status_code,422)
         self.client.post('/api/auth/logout',json={})
-        self.assertEqual(self.client.get('/api/studio/topics').status_code,401)
+        self.assertEqual(self.client.get('/api/studio/feeds').status_code,401)
 
     def test_a_course_with_evidence_is_voiced_and_generated_only_after_its_content_review_passes(self):
         from services.tests.test_review import BRIEF

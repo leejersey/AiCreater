@@ -27,7 +27,7 @@ class ContentSkillTests(unittest.TestCase):
     def test_every_skill_loads_and_fills_with_the_values_its_caller_gives(self):
         from services.workflow import content_skills as cs, ideation
         names = cs.names()
-        self.assertGreaterEqual(len(names), 13)
+        self.assertGreaterEqual(len(names), 11)
         values = {'ideation-angles': {'structures': 'x'}, 'ideation-outline': {'max_chapter_seconds': ideation.MAX_CHAPTER_SECONDS}}
         for name in names:
             s = cs.skill(name)
@@ -37,9 +37,8 @@ class ContentSkillTests(unittest.TestCase):
         with self.assertRaises(ValueError): cs.skill('../secrets')
 
     def test_the_methods_are_read_from_the_skill_files(self):
-        from services.workflow import content_skills as cs, ideation, manuscript, research
+        from services.workflow import content_skills as cs, ideation, manuscript
         self.assertEqual(manuscript._CRITIQUE_SYSTEM, cs.skill('critique').prompt())
-        self.assertEqual(research._ANALYZE_SYSTEM, cs.skill('hotspot-brief').prompt())
         self.assertIn('问题驱动', ideation._ANGLES_SYSTEM)                     # structures filled in by the caller
         self.assertIn(f'10–{ideation.MAX_CHAPTER_SECONDS} 的整数', ideation._OUTLINE_SYSTEM)
 

@@ -36,14 +36,15 @@ class TopicCardTests(unittest.TestCase):
         self.assertEqual(ev[0]['text'], '视频 A：简介 很长（播放 12万）')
         self.assertEqual(ev[0]['source'], {'title': '视频 A', 'platform_label': 'B站热门', 'url': 'https://b.com/1'})
 
-    def test_collect_reads_trends_and_searches_only_the_first_keywords(self):
+    def test_collect_takes_the_top_unused_hot_items_of_each_source(self):
         from services.studio import topics
-        with patch.object(topics, 'fetch_trends', return_value={'items': [{'title': '热榜', 'url': 'https://t'}]}) as trends, \
-             patch.object(topics, 'search_hot_sources', side_effect=[{'items': [{'title': 'k1', 'url': 'https://1'}]}, RuntimeError('down'), {'items': []}]) as search:
-            ev = topics.collect(['RAG', 'Agent', '向量库', '微调'], MagicMock())
-        self.assertEqual([e['text'] for e in ev], ['热榜', 'k1'])
-        self.assertEqual([c.args[0] for c in search.call_args_list], ['RAG', 'Agent', '向量库'])  # three searches, one failed
-        trends.assert_called_once()
+        from services.studio.hotwall import _item
+        wall = MagicMock()
+        wall.column.side_effect = lambda owner, source, *a, **k: {'items': [{**_item(source, f'{source} {n}', f'https://{source}/{n}'), 'used': n == 0} for n in range(6)]}
+        ev = topics.collect(['RAG'], MagicMock(), wall=wall, owner_id='u')
+        self.assertEqual(len(ev), 5 * 4)                                   # four per source, the used one skipped
+        self.assertNotIn('x 0', [e['text'] for e in ev])
+        self.assertEqual({c.args[2] for c in wall.column.call_args_list}, {'mine'})
 
     def test_the_prompt_carries_keywords_persona_and_samples_as_data(self):
         from services.studio import topics

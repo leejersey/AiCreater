@@ -1,4 +1,5 @@
-"""Stage 2: Public trending feeds (Bilibili, Hacker News, GitHub, daily news) and Bilibili/YouTube video extraction.
+"""Bilibili / YouTube video extraction (subtitles and stats) for article and breakdown links. The trending feeds moved to
+services/studio/hotwall.py.
 
 Every outbound request uses pinned_get / pinned_post (HTTPS + public IP check, no proxy bypass) and bounded timeouts.
 Failures in one source degrade gracefully without breaking other sources."""
@@ -13,12 +14,10 @@ from urllib.parse import parse_qs, quote, urlsplit
 import httpx
 
 from services.workflow.destination import pinned_get
-from services.workflow.research import search_hot_sources
 
 log = logging.getLogger(__name__)
 
 _UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
-TREND_PLATFORMS = ('all', 'bilibili', 'hackernews', 'github', 'news')
 
 
 def _id(url: str, title: str) -> str:
@@ -32,169 +31,6 @@ def _fmt_num(n: int | float | None) -> str:
     if n >= 10000:
         return f'{n / 10000:.1f}万'
     return str(n)
-
-
-def _fetch_bilibili_popular(client: httpx.Client, limit: int, env=None) -> list[dict]:
-    resp = pinned_get(
-        client,
-        f'https://api.bilibili.com/x/web-interface/popular?ps={min(limit, 20)}&pn=1',
-        headers={'User-Agent': _UA, 'Referer': 'https://www.bilibili.com/'},
-        stage='research', env=env,
-    )
-    if resp.status_code != 200 or len(resp.content) > 2 * 1024 * 1024:
-        return []
-    items = []
-    for raw in (resp.json().get('data') or {}).get('list') or []:
-        bvid = (raw.get('bvid') or '').strip()
-        title = (raw.get('title') or '').strip()
-        if not title:
-            continue
-        stat = raw.get('stat') or {}
-        owner = (raw.get('owner') or {}).get('name') or ''
-        desc = (raw.get('desc') or '').strip()
-        rcmd = ((raw.get('rcmd_reason') or {}).get('content') or '').strip()
-        url = f'https://www.bilibili.com/video/{bvid}' if bvid else ''
-        metrics = f'播放 {_fmt_num(stat.get("view"))} · 点赞 {_fmt_num(stat.get("like"))}'
-        if rcmd:
-            metrics = f'{rcmd} · {metrics}'
-        content = '\n'.join(p for p in [f'UP主：{owner}' if owner else '', metrics, desc] if p)
-        items.append({
-            'id': _id(url, title),
-            'title': title[:160],
-            'url': url,
-            'platform': 'bilibili',
-            'platform_label': 'B站热门',
-            'snippet': (desc or metrics)[:360],
-            'content': content[:2400],
-            'published_at': '',
-            'score': 1.0,
-            'metrics': metrics,
-            'provider': 'bilibili_popular',
-        })
-        if len(items) >= limit:
-            break
-    return items
-
-
-def _fetch_hackernews_top(client: httpx.Client, limit: int, env=None) -> list[dict]:
-    resp = pinned_get(
-        client,
-        'https://hacker-news.firebaseio.com/v0/topstories.json',
-        headers={'User-Agent': _UA},
-        stage='research', env=env,
-    )
-    if resp.status_code != 200 or len(resp.content) > 512 * 1024:
-        return []
-    ids = resp.json()
-    if not isinstance(ids, list):
-        return []
-    items = []
-    for story_id in ids[:min(limit, 8)]:
-        try:
-            r = pinned_get(
-                client,
-                f'https://hacker-news.firebaseio.com/v0/item/{int(story_id)}.json',
-                headers={'User-Agent': _UA},
-                stage='research', env=env,
-            )
-            if r.status_code != 200:
-                continue
-            story = r.json() or {}
-            title = (story.get('title') or '').strip()
-            if not title:
-                continue
-            url = (story.get('url') or f'https://news.ycombinator.com/item?id={story_id}').strip()
-            score = int(story.get('score') or 0)
-            comments = int(story.get('descendants') or 0)
-            metrics = f'{score} points · {comments} comments'
-            text = html.unescape(re.sub(r'<[^>]+>', ' ', story.get('text') or '')).strip()
-            items.append({
-                'id': _id(url, title),
-                'title': title[:160],
-                'url': url[:500],
-                'platform': 'hackernews',
-                'platform_label': 'Hacker News',
-                'snippet': (text or metrics)[:360],
-                'content': '\n'.join(p for p in [title, metrics, text] if p)[:2400],
-                'published_at': '',
-                'score': round(min(1.0, score / 500.0), 3),
-                'metrics': metrics,
-                'provider': 'hackernews',
-            })
-        except Exception:
-            continue
-    return items
-
-
-def _fetch_github_trending(client: httpx.Client, limit: int, env=None) -> list[dict]:
-    since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime('%Y-%m-%d')
-    url = f'https://api.github.com/search/repositories?q={quote(f"created:>{since}")}&sort=stars&order=desc&per_page={min(limit, 10)}'
-    resp = pinned_get(
-        client, url,
-        headers={'User-Agent': _UA, 'Accept': 'application/vnd.github+json'},
-        stage='research', env=env,
-    )
-    if resp.status_code != 200 or len(resp.content) > 2 * 1024 * 1024:
-        return []
-    items = []
-    for repo in resp.json().get('items') or []:
-        name = (repo.get('full_name') or '').strip()
-        desc = (repo.get('description') or '').strip()
-        html_url = (repo.get('html_url') or '').strip()
-        stars = int(repo.get('stargazers_count') or 0)
-        lang = (repo.get('language') or '').strip()
-        if not name:
-            continue
-        metrics = f'★ {_fmt_num(stars)}' + (f' · {lang}' if lang else '')
-        title = f'{name}：{desc[:90]}' if desc else name
-        items.append({
-            'id': _id(html_url, name),
-            'title': title[:160],
-            'url': html_url[:500],
-            'platform': 'github',
-            'platform_label': 'GitHub 热门',
-            'snippet': (desc or metrics)[:360],
-            'content': '\n'.join(p for p in [name, metrics, desc] if p)[:2400],
-            'published_at': (repo.get('created_at') or '')[:10],
-            'score': round(min(1.0, stars / 5000.0), 3),
-            'metrics': metrics,
-            'provider': 'github',
-        })
-        if len(items) >= limit:
-            break
-    return items
-
-
-def fetch_trends(platform: str = 'all', *, client: httpx.Client, limit: int = 12, env=None) -> dict:
-    """Aggregate public trending topics across Bilibili, Hacker News, GitHub and Tavily daily news."""
-    plat = platform if platform in TREND_PLATFORMS else 'all'
-    limit = max(1, min(int(limit), 20))
-    items: list[dict] = []
-    sources_used: list[str] = []
-
-    def _try(name: str, fn):
-        try:
-            got = fn()
-            if got:
-                items.extend(got)
-                sources_used.append(name)
-        except Exception as exc:
-            log.info('event=trend_source_skipped source=%s reason=%s', name, type(exc).__name__)
-
-    if plat in ('all', 'bilibili'):
-        _try('bilibili', lambda: _fetch_bilibili_popular(client, 5 if plat == 'all' else limit, env=env))
-    if plat in ('all', 'hackernews'):
-        _try('hackernews', lambda: _fetch_hackernews_top(client, 4 if plat == 'all' else limit, env=env))
-    if plat in ('all', 'github'):
-        _try('github', lambda: _fetch_github_trending(client, 4 if plat == 'all' else limit, env=env))
-    if plat in ('all', 'news'):
-        _try('news', lambda: search_hot_sources(
-            '今日 AI 科技 热门趋势 爆款话题',
-            platforms=['all'], time_range='day', max_results=4 if plat == 'all' else limit,
-            client=client, env=env,
-        ).get('items') or [])
-
-    return {'platform': plat, 'items': items[:limit], 'sources': sources_used}
 
 
 def _extract_bvid(url: str) -> str | None:

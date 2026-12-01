@@ -13,7 +13,6 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from services.workflow.content_skills import skill
 from services.accounts.model_settings import DEEPSEEK_BASE_URL
 from services.workflow.destination import pinned_get, pinned_post
 from services.workflow import usage_log
@@ -36,8 +35,6 @@ PLATFORMS = {
     'tech': {'label': '科技媒体', 'domains': ['36kr.com', 'huxiu.com', 'sspai.com', 'github.com', 'huggingface.co']},
 }
 
-TIME_RANGES = ('day', 'week', 'month')
-
 VIRAL_STYLES = {
     'balanced': {'label': '均衡爆款（干货+钩子）', 'guide': '兼顾前 3 秒强钩子与扎实信息密度，逻辑顺滑、案例具体。'},
     'short_video': {'label': '强钩子短视频节奏', 'guide': '前 3 秒用反差/痛点直接抓人，短句快节奏、每 15–20 秒一个小反转或金句，结尾有互动引导。'},
@@ -45,7 +42,6 @@ VIRAL_STYLES = {
     'myth_bust': {'label': '反常识 / 避坑打假', 'guide': '先抛出大众普遍误区制造认知冲突，再用真实事实与对比逐条纠偏，给出可执行结论。'},
 }
 
-_ANALYZE_SYSTEM = skill('hotspot-brief').prompt()
 
 
 def _clean_text(value, limit, name, *, allow_empty=False):
@@ -94,115 +90,6 @@ def _tavily_key(api_key: str | None = None) -> str:
     if not key:
         raise ProviderError('research', 'missing_setting', '尚未配置 TAVILY_API_KEY，请在 .env 中配置后重启服务，或使用「粘贴链接 / 爆款文案」与「今日热榜」。')
     return key
-
-
-def research_status(env=None) -> dict:
-    src = os.environ if env is None else env
-    return {
-        'tavily_configured': bool((src.get('TAVILY_API_KEY') or '').strip()),
-        'tikhub_configured': bool((src.get('TIKHUB_API_KEY') or '').strip()),
-        'apify_configured': bool((src.get('APIFY_API_TOKEN') or '').strip()),
-        'platforms': [{'id': k, 'label': v['label']} for k, v in PLATFORMS.items()],
-        'viral_styles': [{'id': k, 'label': v['label']} for k, v in VIRAL_STYLES.items()],
-    }
-
-
-def search_hot_sources(query: str, *, platforms: list[str] | tuple[str, ...] = ('all',),
-                       time_range: str = 'week', max_results: int = 8,
-                       client: httpx.Client, api_key: str | None = None,
-                       env=None) -> dict:
-    """Search hot articles/posts via Tavily (optionally scoped to platform domains) and optional social providers."""
-    q = _clean_text(query, 120, 'query')
-    if time_range not in TIME_RANGES:
-        raise ProviderError('research', 'input_limit', 'time_range must be day, week, or month')
-    max_results = max(1, min(int(max_results), 12))
-    selected = [p for p in (platforms or ['all']) if p in PLATFORMS] or ['all']
-
-    # Stage 3 pluggable social provider hook (TikHub / Apify) for Douyin & Xiaohongshu when configured.
-    social_items = []
-    social_providers_used = []
-    if any(p in ('douyin', 'xiaohongshu') for p in selected):
-        try:
-            from services.workflow.social_providers import search_social_platforms
-            social_items, social_providers_used = search_social_platforms(
-                q, [p for p in selected if p in ('douyin', 'xiaohongshu')],
-                max_results=min(5, max_results), client=client, env=env)
-        except Exception as exc:
-            log.info('event=social_search_fallback reason=%s', type(exc).__name__)
-
-    domains = []
-    if 'all' not in selected:
-        for p in selected:
-            for d in PLATFORMS[p]['domains']:
-                if d not in domains:
-                    domains.append(d)
-
-    # Enhance query gently for X/short-video platforms when searched via Tavily.
-    search_query = q
-    if selected == ['x']:
-        search_query = f'{q} (site:x.com OR site:twitter.com)'
-
-    tavily_items = []
-    answer = ''
-    key = (api_key if api_key is not None else (os.environ if env is None else env).get('TAVILY_API_KEY', '')).strip()
-    if key:
-        payload = {
-            'api_key': key,
-            'query': search_query,
-            'search_depth': 'advanced',
-            'topic': 'news' if time_range == 'day' and not domains else 'general',
-            'time_range': time_range,
-            'max_results': max_results,
-            'include_answer': True,
-            'include_raw_content': False,
-        }
-        if domains:
-            payload['include_domains'] = domains
-        try:
-            response = pinned_post(client, TAVILY_SEARCH_URL,
-                                   headers={'Content-Type': 'application/json'}, json=payload, stage='research', env=env)
-            _status(response, 'research')
-            if len(response.content) > 2 * 1024 * 1024:
-                raise ProviderError('research', 'response_limit', 'Search response exceeds 2 MiB')
-            data = response.json()
-            answer = (data.get('answer') or '').strip()[:600]
-            for raw in data.get('results') or []:
-                url = (raw.get('url') or '').strip()
-                title = (raw.get('title') or '').strip() or url
-                content = (raw.get('content') or '').strip()
-                if not title and not content:
-                    continue
-                plat = detect_platform(url)
-                tavily_items.append({
-                    'id': _item_id(url, title),
-                    'title': title[:160],
-                    'url': url[:500],
-                    'platform': plat,
-                    'platform_label': platform_label(plat),
-                    'snippet': content[:360],
-                    'content': content[:2400],
-                    'published_at': (raw.get('published_date') or '').strip()[:40],
-                    'score': round(float(raw.get('score') or 0), 3),
-                    'metrics': '',
-                    'provider': 'tavily',
-                })
-        except httpx.HTTPError:
-            if not social_items:
-                raise ProviderError('research', 'transport_error', 'Tavily 搜索请求失败，请检查网络连接') from None
-    elif not social_items:
-        _tavily_key('')  # raises missing_setting
-
-    merged = []
-    seen = set()
-    for item in [*social_items, *tavily_items]:
-        dedupe = item.get('url') or item.get('id')
-        if dedupe in seen:
-            continue
-        seen.add(dedupe)
-        merged.append(item)
-
-    providers = [*social_providers_used, *(['tavily'] if key else [])]
-    return {'query': q, 'answer': answer, 'items': merged[:max_results], 'providers': providers}
 
 
 def _strip_html(raw_html: str) -> tuple[str, str]:
@@ -346,68 +233,6 @@ def check_brief(value) -> dict:
     }
 
 
-def analyze_viral_brief(llm, client: httpx.Client, *, topic: str, sources: list[dict],
-                        viral_style: str = 'balanced', user_id=None) -> dict:
-    """Deconstruct 1–5 selected hot articles/posts into facts, hooks, pain points and pacing."""
-    if not llm.api_key:
-        raise ProviderError('config', 'missing_setting', '请在个人中心配置模型，或在服务端设置 DEEPSEEK_API_KEY')
-    topic_clean = _clean_text(topic or '热点视频选题', 80, 'topic')
-    if viral_style not in VIRAL_STYLES:
-        raise ProviderError('research', 'input_limit', 'Unsupported viral_style')
-    if not isinstance(sources, list) or not 1 <= len(sources) <= 5:
-        raise ProviderError('research', 'input_limit', '请选择 1–5 条参考素材进行拆解')
-
-    normalized_sources = []
-    prompt_lines = [f'目标选题：{topic_clean}', f'期望爆款风格：{VIRAL_STYLES[viral_style]["label"]}（{VIRAL_STYLES[viral_style]["guide"]}）', '', '参考资料：']
-    for i, item in enumerate(sources, 1):
-        title = _clean_text(item.get('title') or f'参考素材 {i}', 160, f'sources[{i}].title')
-        content = _clean_text(item.get('content') or item.get('snippet') or '', 3000, f'sources[{i}].content')
-        plat_label = _clean_text(item.get('platform_label') or platform_label(item.get('platform') or 'web'), 30, f'sources[{i}].platform_label')
-        url = _clean_text(item.get('url') or '', 500, f'sources[{i}].url', allow_empty=True)
-        metrics = _clean_text(item.get('metrics') or '', 80, f'sources[{i}].metrics', allow_empty=True)
-        normalized_sources.append({'title': title, 'platform_label': plat_label, 'url': url})
-        meta_line = f'[{i}]（{plat_label}）{title}' + (f' · {metrics}' if metrics else '')
-        prompt_lines.append(meta_line)
-        prompt_lines.append(content)
-        prompt_lines.append('')
-
-    messages = [{'role': 'system', 'content': _ANALYZE_SYSTEM}, {'role': 'user', 'content': '\n'.join(prompt_lines)}]
-    ok = False
-    try:
-        for attempt in range(2):
-            body = {'model': llm.model, 'messages': messages, 'max_tokens': 2500, 'response_format': {'type': 'json_object'}}
-            if llm.model in ['deepseek-flash', 'deepseek-v4-flash'] and llm.base_url == DEEPSEEK_BASE_URL:
-                body['thinking'] = {'type': 'disabled'}
-            response = pinned_post(client, llm.base_url.rstrip('/') + '/chat/completions',
-                                   headers={'Authorization': 'Bearer ' + llm.api_key}, json=body, stage='research')
-            _status(response, 'research')
-            if len(response.content) > 1024 * 1024:
-                raise ProviderError('research', 'response_limit', 'Response exceeds 1 MiB')
-            usage_log.record(llm, 'research', response)
-            choice = response.json()['choices'][0]
-            if choice.get('finish_reason') == 'content_filter':
-                raise ProviderError('research', 'response_filtered', 'Analysis was filtered')
-            content = choice['message']['content'] if choice.get('finish_reason') == 'stop' else None
-            try:
-                parsed = json.loads(content or '')
-                brief = check_brief({**parsed, 'viral_style': viral_style, 'sources': normalized_sources})
-                ok = True
-                return brief
-            except (ValueError, TypeError) as problem:
-                if attempt:
-                    raise ProviderError('research', 'invalid_response', f'爆款拆解结果不符合要求：{problem}') from None
-                messages = messages + [
-                    {'role': 'assistant', 'content': content or ''},
-                    {'role': 'user', 'content': f'上面的输出不符合要求（{problem}）。请按要求重新输出完整 JSON。'},
-                ]
-    except httpx.HTTPError:
-        raise ProviderError('research', 'transport_error', 'Provider request failed') from None
-    except (KeyError, IndexError, AttributeError):
-        raise ProviderError('research', 'invalid_response', 'Expected a complete response') from None
-    finally:
-        log.info('event=research_analyze user_id=%s sources=%s ok=%s', user_id, len(normalized_sources), ok)
-
-
 def brief_lines(brief: dict) -> list[str]:
     """Render a validated ResearchBrief into prompt instructions for ideation & manuscript generation."""
     style = VIRAL_STYLES.get(brief.get('viral_style') or 'balanced', VIRAL_STYLES['balanced'])
@@ -423,80 +248,3 @@ def brief_lines(brief: dict) -> list[str]:
         f'推荐叙事骨架：{brief["pacing"]}',
     ]
     return lines
-
-
-_PITCHES_SYSTEM = skill('platform-pitches').prompt()
-
-
-def _check_pitches(value) -> list[dict]:
-    pitches = value.get('pitches') if isinstance(value, dict) else None
-    if not isinstance(pitches, list) or len(pitches) != 3:
-        raise ValueError('pitches: exactly 3 items expected')
-    allowed = {'douyin', 'xiaohongshu', 'bilibili'}
-    seen = set()
-    out = []
-    for item in pitches:
-        if not isinstance(item, dict):
-            raise ValueError('pitch: object expected')
-        plat = item.get('platform')
-        if plat not in allowed or plat in seen:
-            raise ValueError('pitch.platform: must be unique douyin/xiaohongshu/bilibili')
-        seen.add(plat)
-        tstyle = item.get('teaching_style')
-        if tstyle not in ('popular', 'technical'):
-            raise ValueError('pitch.teaching_style: must be popular or technical')
-        out.append({
-            'platform': plat,
-            'platform_name': _clean_text(item.get('platform_name') or plat, 40, 'platform_name'),
-            'duration_hint': _clean_text(item.get('duration_hint') or '3分钟', 20, 'duration_hint'),
-            'teaching_style': tstyle,
-            'title': _clean_text(item.get('title') or '', 40, 'title'),
-            'cover_text': _clean_text(item.get('cover_text') or '', 24, 'cover_text'),
-            'hook': _clean_text(item.get('hook') or '', 90, 'hook'),
-            'angle_summary': _clean_text(item.get('angle_summary') or '', 140, 'angle_summary'),
-            'notes': _clean_text(item.get('notes') or '', 220, 'notes'),
-        })
-    return out
-
-
-def generate_platform_pitches(llm, client: httpx.Client, *, topic: str, brief: dict, user_id=None) -> list[dict]:
-    """Turn a ResearchBrief into 3 platform-tailored video pitches (Douyin 1m / Xiaohongshu 2.5m / Bilibili 5m)."""
-    if not llm.api_key:
-        raise ProviderError('config', 'missing_setting', '请在个人中心配置模型，或在服务端设置 DEEPSEEK_API_KEY')
-    validated = check_brief(brief)
-    topic_clean = _clean_text(topic or '热点选题', 80, 'topic')
-    user_content = '\n'.join([f'核心热点选题：{topic_clean}', *brief_lines(validated)])
-    messages = [{'role': 'system', 'content': _PITCHES_SYSTEM}, {'role': 'user', 'content': user_content}]
-    ok = False
-    try:
-        for attempt in range(2):
-            body = {'model': llm.model, 'messages': messages, 'max_tokens': 2400, 'response_format': {'type': 'json_object'}}
-            if llm.model in ['deepseek-flash', 'deepseek-v4-flash'] and llm.base_url == DEEPSEEK_BASE_URL:
-                body['thinking'] = {'type': 'disabled'}
-            response = pinned_post(client, llm.base_url.rstrip('/') + '/chat/completions',
-                                   headers={'Authorization': 'Bearer ' + llm.api_key}, json=body, stage='research')
-            _status(response, 'research')
-            if len(response.content) > 1024 * 1024:
-                raise ProviderError('research', 'response_limit', 'Response exceeds 1 MiB')
-            usage_log.record(llm, 'research', response)
-            choice = response.json()['choices'][0]
-            if choice.get('finish_reason') == 'content_filter':
-                raise ProviderError('research', 'response_filtered', 'Pitch generation was filtered')
-            content = choice['message']['content'] if choice.get('finish_reason') == 'stop' else None
-            try:
-                pitches = _check_pitches(json.loads(content or ''))
-                ok = True
-                return pitches
-            except (ValueError, TypeError) as problem:
-                if attempt:
-                    raise ProviderError('research', 'invalid_response', f'平台方案生成结果不符合要求：{problem}') from None
-                messages = messages + [
-                    {'role': 'assistant', 'content': content or ''},
-                    {'role': 'user', 'content': f'上面的输出不符合要求（{problem}）。请按要求重新输出完整 JSON。'},
-                ]
-    except httpx.HTTPError:
-        raise ProviderError('research', 'transport_error', 'Provider request failed') from None
-    except (KeyError, IndexError, AttributeError):
-        raise ProviderError('research', 'invalid_response', 'Expected a complete response') from None
-    finally:
-        log.info('event=research_pitches user_id=%s ok=%s', user_id, ok)

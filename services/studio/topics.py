@@ -15,14 +15,10 @@ from psycopg.types.json import Jsonb
 
 from services.projects.store import StoreError
 from services.workflow.content_skills import call_json, skill
-from services.workflow.research import search_hot_sources
-from services.workflow.trends import fetch_trends
 
 PLATFORMS = ('bilibili', 'douyin', 'xiaohongshu', 'wechat', 'youtube')
 SCORES = ('heat', 'fit', 'visual', 'timeliness')
 MAX_KEYWORDS = 10
-SEARCHED_KEYWORDS = 3      # each is one Tavily search
-MANUAL_PER_DAY = 10
 DAILY_AFTER_HOUR = 7       # the daily feed is made after 7:00 local time
 MAX_SAMPLES = 30
 RETRY_SECONDS = 3600       # a failed daily feed (paid) is tried again at most hourly
@@ -107,25 +103,16 @@ def samples_to_evidence(items):
     return out
 
 
-def collect(keywords, client, env=None, *, wall=None, owner_id=None):
-    """Today's samples. With the hot wall (services/studio/hotwall.py): the top items of each source today for the
-    account's keywords (cached, shared with the 选题 page). Without it: the public trending lists, then a week of search
-    results for the first keywords."""
-    if wall is not None:
-        from services.studio.chosen import items_to_evidence
-        from services.studio.hotwall import MAIN_SOURCES
-        picked = []
-        for source in (*MAIN_SOURCES, 'hackernews'):
-            column = wall.column(owner_id, source, 'mine', 'day', keywords=keywords, env=env)
-            picked += [i for i in column['items'] if not i.get('used')][:4]
-        return items_to_evidence(picked)
-    items = list((fetch_trends('all', client=client, limit=12, env=env) or {}).get('items') or [])
-    for keyword in keywords[:SEARCHED_KEYWORDS]:
-        try:
-            items += search_hot_sources(keyword, platforms=['all'], time_range='week', max_results=5, client=client, env=env).get('items') or []
-        except Exception:  # one keyword's search failing should not lose the others
-            continue
-    return samples_to_evidence(items)
+def collect(keywords, client, env=None, *, wall, owner_id=None):
+    """Today's samples from the hot wall (services/studio/hotwall.py): the top unused items of each source today for the
+    account's keywords (cached, shared with the 选题 page; paid search columns only when already cached)."""
+    from services.studio.chosen import items_to_evidence
+    from services.studio.hotwall import MAIN_SOURCES
+    picked = []
+    for source in (*MAIN_SOURCES, 'hackernews'):
+        column = wall.column(owner_id, source, 'mine', 'day', keywords=keywords, env=env)
+        picked += [i for i in column['items'] if not i.get('used')][:4]
+    return items_to_evidence(picked)
 
 
 def generate(llm, client, keywords, evidence, persona=None, user_id=None, *, count=(5, 8), picked=False, kind='studio_topics', extra=()):
@@ -169,23 +156,10 @@ class TopicFeeds:
                 'cards': row['cards'], 'findings': row['findings'], 'evidence': row['evidence'], 'skill': row['skill'],
                 'sources': row.get('sources') or [], 'created_at': row['created_at'].isoformat()}
 
-    def feed(self, owner_id, day=None):
-        """The latest feed of `day` (default: the latest feed at all), and the days that have one."""
-        with self.store.connection() as conn:
-            owner = 'owner_id=%s' if owner_id else 'owner_id IS NULL'
-            args = [owner_id] if owner_id else []
-            row = conn.execute(f'SELECT * FROM topic_feeds WHERE {owner}' + (' AND day=%s' if day else '') + ' ORDER BY day DESC, created_at DESC LIMIT 1',
-                               args + ([day] if day else [])).fetchone()
-            days = [r['day'].isoformat() for r in conn.execute(f'SELECT DISTINCT day FROM topic_feeds WHERE {owner} ORDER BY day DESC LIMIT 30', args).fetchall()]
-            used = conn.execute(f"SELECT count(*) AS n FROM topic_feeds WHERE {owner} AND day=%s AND trigger='manual'", args + [date.today()]).fetchone()['n']
-        return {'feed': self._public(row) if row else None, 'days': days, 'manual_left': max(0, MANUAL_PER_DAY - used),
-                'today': date.today().isoformat()}
-
-    def refresh(self, owner_id, llm, client, *, persona=None, trigger='manual', env=None):
+    def refresh(self, owner_id, llm, client, *, persona=None, trigger='daily', env=None):
+        """The daily feed: today's hot items for the account's keywords → topic cards (paid, one model call)."""
         keywords = self.profile(owner_id)['keywords']
         if not keywords: raise StoreError('validation', '请先填写领域关键词')
-        if trigger == 'manual' and self.feed(owner_id)['manual_left'] <= 0:
-            raise StoreError('rate_limit', f'今天已手动刷新 {MANUAL_PER_DAY} 次，明天再试')
         from services.studio.hotwall import HotWall
         evidence = collect(keywords, client, env, wall=HotWall(self.store), owner_id=owner_id)
         if len(evidence) < 3: raise StoreError('not_ready', '今天采集到的样本太少（热榜或检索不可用），稍后再试')

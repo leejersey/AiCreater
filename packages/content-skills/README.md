@@ -30,8 +30,6 @@ adapted_from: 仓库@提交号 (许可证)   # 仅改编时填写，并登记到
 
 | skill | 用途 |
 | --- | --- |
-| `hotspot-brief` | 爆款拆解：参考资料 → 事实、钩子、痛点、叙事节奏 |
-| `platform-pitches` | 抖音 / 小红书 / B站三平台选题方案 |
 | `ideation-angles` | 选题发散：结构各不相同的切入方向 |
 | `ideation-outline` | 卡片内大纲 |
 | `storyboard-document` | 分镜文稿（口播 + 画面素材 + 画面意图） |

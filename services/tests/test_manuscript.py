@@ -113,8 +113,8 @@ class ManuscriptApiOfflineTests(unittest.TestCase):
         bad = client.post('/api/manuscripts/generate', json={'title': ''})
         self.assertIn(bad.status_code, (400, 422))
         offline = Settings('sk', 'deepseek-flash', 'tts', '', '', 'seed-tts-2.0', 'speaker')
-        with patch('services.api.app.resolve_llm', return_value=offline), \
-                patch('services.api.app.generate_manuscript', return_value='讲稿正文') as gen:
+        with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
+                patch('services.workflow.manuscript.generate_manuscript', return_value='讲稿正文') as gen:
             ok = client.post('/api/manuscripts/generate', json={
                 'title': '蒸发', 'audience': '初中', 'duration_hint': '3分钟', 'outline': '定义'})
             self.assertEqual(ok.status_code, 200)
@@ -124,18 +124,18 @@ class ManuscriptApiOfflineTests(unittest.TestCase):
             self.assertEqual(gen.call_args.kwargs['audience'], '初中')
             self.assertEqual(gen.call_args.kwargs['duration_hint'], '3分钟')
             self.assertEqual(gen.call_args.kwargs['outline'], '定义')
-        with patch('services.api.app.resolve_llm', return_value=offline), \
-                patch('services.api.app.generate_manuscript', side_effect=ProviderError('manuscript', 'output_limit', 'too long')):
+        with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
+                patch('services.workflow.manuscript.generate_manuscript', side_effect=ProviderError('manuscript', 'output_limit', 'too long')):
             over = client.post('/api/manuscripts/generate', json={'title': '蒸发'})
             self.assertEqual(over.status_code, 422)
             self.assertEqual(over.json()['code'], 'output_limit')
-        with patch('services.api.app.resolve_llm', return_value=offline), \
-                patch('services.api.app.generate_manuscript', side_effect=ProviderError('config', 'missing_setting', 'DEEPSEEK_API_KEY')):
+        with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
+                patch('services.workflow.manuscript.generate_manuscript', side_effect=ProviderError('config', 'missing_setting', 'DEEPSEEK_API_KEY')):
             missing = client.post('/api/manuscripts/generate', json={'title': '蒸发'})
             self.assertEqual(missing.status_code, 503)
             self.assertEqual(missing.json()['code'], 'missing_setting')
-        with patch('services.api.app.resolve_llm', return_value=offline), \
-                patch('services.api.app.generate_manuscript', side_effect=ProviderError('manuscript', 'transport_error', 'down')):
+        with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
+                patch('services.workflow.manuscript.generate_manuscript', side_effect=ProviderError('manuscript', 'transport_error', 'down')):
             down = client.post('/api/manuscripts/generate', json={'title': '蒸发'})
             self.assertEqual(down.status_code, 502)
             self.assertEqual(down.json()['code'], 'transport_error')
@@ -180,8 +180,8 @@ class DocumentRetryTests(unittest.TestCase):
         # The route maps it as a provider failure (502), not as an invalid request (422): ProviderError is a ValueError.
         from fastapi.testclient import TestClient
         from services.api.app import create_app
-        with patch('services.api.app.resolve_llm', return_value=self.llm()), \
-             patch('services.api.app.convert_article_to_manuscript', side_effect=ctx.exception):
+        with patch('services.accounts.model_settings.resolve_llm', return_value=self.llm()), \
+             patch('services.workflow.manuscript.convert_article_to_manuscript', side_effect=ctx.exception):
             with TestClient(create_app(MagicMock(), authentication=False), base_url='http://127.0.0.1:8000', client=('127.0.0.1', 50000)) as api:
                 response = api.post('/api/manuscripts/from-article', json={'article_text': '一篇足够长的文章内容，至少要有二十个字符才行。'})
         self.assertEqual((response.status_code, response.json()['code']), (502, 'invalid_response'))

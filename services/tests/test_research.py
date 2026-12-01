@@ -15,41 +15,6 @@ def _fake_client(handler):
 
 
 class ResearchTests(unittest.TestCase):
-    def test_tavily_search_filters_platforms_and_detects_domains(self):
-        captured = {}
-
-        def handler(req: httpx.Request):
-            captured['url'] = str(req.url)
-            captured['body'] = json.loads(req.content)
-            return httpx.Response(200, json={
-                'answer': 'RAG 近期焦点在混合检索与重排。',
-                'results': [
-                    {'title': '一文搞懂 RAG 混合检索', 'url': 'https://mp.weixin.qq.com/s/abc123',
-                     'content': '实测显示 BM25 + 向量召回更稳。', 'score': 0.92, 'published_date': '2026-11-18'},
-                    {'title': 'Why RAG fails in prod', 'url': 'https://x.com/ai_builder/status/1',
-                     'content': 'Chunking matters more than model size.', 'score': 0.85},
-                ],
-            })
-
-        with patch('services.workflow.destination.checked_address', return_value='1.1.1.1'):
-            with _fake_client(handler) as client:
-                out = research.search_hot_sources(
-                    'RAG 优化', platforms=['wechat', 'x'], time_range='week',
-                    max_results=5, client=client, api_key='tvly-test', env={'TAVILY_API_KEY': 'tvly-test'})
-        self.assertIn('mp.weixin.qq.com', captured['body']['include_domains'])
-        self.assertIn('x.com', captured['body']['include_domains'])
-        self.assertEqual(len(out['items']), 2)
-        self.assertEqual(out['items'][0]['platform'], 'wechat')
-        self.assertEqual(out['items'][0]['platform_label'], '公众号')
-        self.assertEqual(out['items'][1]['platform'], 'x')
-        self.assertEqual(out['providers'], ['tavily'])
-
-    def test_search_requires_tavily_key_when_no_social_provider(self):
-        with _fake_client(lambda req: httpx.Response(200, json={})) as client:
-            with self.assertRaises(ProviderError) as ctx:
-                research.search_hot_sources('RAG', client=client, api_key='', env={})
-        self.assertEqual(ctx.exception.code, 'missing_setting')
-
     def test_extract_url_prefers_bilibili_view_api_and_youtube_captions(self):
         def bili_handler(req: httpx.Request):
             self.assertIn('bvid=BV1xx411c7mD', str(req.url))
@@ -88,7 +53,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(yt['provider'], 'youtube_captions')
         self.assertIn('First hook sentence.', yt['content'])
 
-    def test_analyze_viral_brief_and_inject_into_ideation_and_manuscript(self):
+    def test_a_research_brief_reaches_ideation_and_the_manuscript(self):
         llm = LLM(base_url='https://api.deepseek.com', api_key='sk-test', model='deepseek-flash', source='env', version=0)
         brief_json = {
             'facts': ['实测混合检索比纯向量召回稳定（公众号：一文搞懂 RAG）', '切分策略比换大模型影响更大（X）'],
@@ -116,41 +81,15 @@ class ResearchTests(unittest.TestCase):
 
         with patch('services.workflow.destination.checked_address', return_value='1.1.1.1'):
             with _fake_client(handler) as client:
-                brief = research.analyze_viral_brief(
-                    llm, client, topic='RAG 避坑', viral_style='short_video',
-                    sources=[{'title': '一文搞懂 RAG', 'platform': 'wechat', 'content': 'BM25 加向量召回'}])
-                self.assertEqual(brief['viral_style'], 'short_video')
+                brief = research.check_brief({**brief_json, 'viral_style': 'short_video', 'sources': []})
                 self.assertEqual(len(brief['facts']), 2)
                 angles = ideation.generate_angles(llm, client, topic='RAG 避坑', count=1, research=brief)
                 self.assertEqual(len(angles), 1)
                 text = manuscript.generate_manuscript('RAG 避坑', llm, client, research=brief)
                 self.assertIn('混合检索', text)
-        # Both ideation and manuscript prompts received the deconstructed viral brief.
-        self.assertIn('强钩子短视频节奏', seen_prompts[1])
-        self.assertIn('真实事实与案例弹药', seen_prompts[2])
-
-    def test_trends_aggregates_bilibili_hn_github_gracefully(self):
-        def handler(req: httpx.Request):
-            u = str(req.url)
-            if 'popular' in u:
-                return httpx.Response(200, json={'data': {'list': [
-                    {'bvid': 'BV1aa411c7mD', 'title': '热门AI视频', 'owner': {'name': 'UP'}, 'desc': '简介', 'stat': {'view': 20000, 'like': 500}}
-                ]}})
-            if 'topstories' in u:
-                return httpx.Response(200, json=[42])
-            if '/item/42.json' in u:
-                return httpx.Response(200, json={'title': 'Show HN: Fast Video Engine', 'url': 'https://example.com/hn', 'score': 320, 'descendants': 88})
-            if 'repositories' in u:
-                return httpx.Response(200, json={'items': [
-                    {'full_name': 'org/repo', 'description': 'AI tool', 'html_url': 'https://github.com/org/repo', 'stargazers_count': 1200, 'language': 'Python', 'created_at': '2026-11-18T00:00:00Z'}
-                ]})
-            return httpx.Response(500)
-
-        with patch('services.workflow.destination.checked_address', return_value='1.1.1.1'):
-            with _fake_client(handler) as client:
-                res = trends.fetch_trends('all', client=client, limit=10, env={})
-        self.assertEqual(len(res['items']), 3)
-        self.assertEqual(set(res['sources']), {'bilibili', 'hackernews', 'github'})
+        # Both ideation and manuscript prompts received the brief.
+        self.assertIn('强钩子短视频节奏', seen_prompts[0])
+        self.assertIn('真实事实与案例弹药', seen_prompts[1])
 
     def test_tikhub_adapter_parses_douyin_and_xhs_when_configured(self):
         def handler(req: httpx.Request):
@@ -174,7 +113,7 @@ class ResearchTests(unittest.TestCase):
         self.assertIn('4.5万', items[0]['metrics'])
         self.assertEqual(items[1]['platform'], 'xiaohongshu')
 
-    def test_platform_pitches_hooks_and_de_ai_polish(self):
+    def test_hooks_and_de_ai_polish(self):
         llm = LLM(base_url='https://api.deepseek.com', api_key='sk-test', model='deepseek-flash', source='env', version=0)
         brief = {
             'facts': ['混合检索比纯向量召回稳定'],
@@ -217,8 +156,6 @@ class ResearchTests(unittest.TestCase):
 
         with patch('services.workflow.destination.checked_address', return_value='1.1.1.1'):
             with _fake_client(handler) as client:
-                pitches = research.generate_platform_pitches(llm, client, topic='RAG 避坑', brief=brief)
-                self.assertEqual([p['platform'] for p in pitches], ['douyin', 'xiaohongshu', 'bilibili'])
                 hooks = manuscript.generate_hooks('RAG 避坑', md_source, llm, client, research=brief)
                 self.assertEqual(len(hooks), 3)
                 polished = manuscript.polish_manuscript(md_source, llm, client, manuscript_format='markdown')

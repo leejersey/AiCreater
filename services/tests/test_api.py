@@ -30,8 +30,8 @@ class ApiTests(ProjectFixture, unittest.TestCase):
         self.assertEqual(response.json()['config']['manuscript']['markdown'],markdown)
         self.assertEqual(self.client.post('/api/projects',json={**body,'source_text':'plain text'}).status_code,422)
         self.assertEqual(self.client.post('/api/projects',json={**body,'manuscript_format':'html'}).status_code,422)
-        with patch('services.api.app.resolve_llm',return_value=None), \
-             patch('services.api.app.generate_manuscript',return_value=markdown) as generate:
+        with patch('services.accounts.model_settings.resolve_llm',return_value=None), \
+             patch('services.workflow.manuscript.generate_manuscript',return_value=markdown) as generate:
             generated = self.client.post('/api/manuscripts/generate',json={'title':'uv','manuscript_format':'markdown'})
         self.assertEqual(generated.status_code,200)
         self.assertEqual(generated.json()['text'],markdown)
@@ -41,9 +41,9 @@ class ApiTests(ProjectFixture, unittest.TestCase):
         from unittest.mock import patch
         from services.tests.test_ideation import FOUR, outline
         base = {'topic':'RAG','notes':'讲给客服同事'}
-        with patch('services.api.app.resolve_llm',return_value=None), \
-             patch('services.api.app.ideation.generate_angles',return_value=FOUR) as angles, \
-             patch('services.api.app.ideation.generate_outline',return_value=outline()) as made:
+        with patch('services.accounts.model_settings.resolve_llm',return_value=None), \
+             patch('services.workflow.ideation.generate_angles',return_value=FOUR) as angles, \
+             patch('services.workflow.ideation.generate_outline',return_value=outline()) as made:
             response = self.client.post('/api/ideas/angles',json={**base,'exclude':['什么是 RAG']})
             self.assertEqual((response.status_code,len(response.json()['angles'])),(200,4))
             self.assertEqual((angles.call_args.kwargs['notes'],angles.call_args.kwargs['exclude']),('讲给客服同事',['什么是 RAG']))
@@ -59,7 +59,7 @@ class ApiTests(ProjectFixture, unittest.TestCase):
             self.assertEqual((revised.status_code,made.call_args.kwargs['feedback']),(200,'加个例子'))
             for bad in [{'feedback':'加个例子'},{'previous':outline()},{'previous':outline(500),'feedback':'x'},{'angle':{**FOUR[0],'chapters':[]}}]:
                 self.assertEqual(self.client.post('/api/ideas/outline',json={**base,'angle':FOUR[0],**bad}).status_code,422,bad)
-        with patch('services.api.app.resolve_llm',return_value=None), patch('services.api.app.generate_manuscript',return_value='口播。') as generate:
+        with patch('services.accounts.model_settings.resolve_llm',return_value=None), patch('services.workflow.manuscript.generate_manuscript',return_value='口播。') as generate:
             plan = {'angle':FOUR[0],'outline':outline()}
             self.assertEqual(self.client.post('/api/manuscripts/generate',json={'title':'RAG','plan':plan}).status_code,200)
             self.assertEqual(generate.call_args.kwargs['plan'],plan)
