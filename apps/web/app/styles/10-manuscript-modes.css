@@ -1,0 +1,199 @@
+/* 文稿页专注模式、字数统计、合并、草稿提示。 */
+/* ==========================================================================
+   Batch 3: New Course Focus Modes, Live Manuscript Stats, Merge Chip & Draft
+   ========================================================================== */
+.studio-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.studio-view-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+.studio-view-switch button {
+  padding: 5px 10px;
+  font-size: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+.studio-view-switch button:hover:not(:disabled) {
+  color: var(--text-main);
+  transform: none;
+}
+.studio-view-switch button.active {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
+.new-course-studio.focus-ideate {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 820px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.new-course-studio.focus-ideate .studio-editor-pane { display: none; }
+
+.new-course-studio.focus-write {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 960px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.new-course-studio.focus-write .studio-config-pane { display: none; }
+
+.manuscript-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.badge-warn {
+  color: var(--warning) !important;
+  border-color: var(--warning-border) !important;
+  background: var(--warning-bg) !important;
+}
+.manuscript-warn {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  font-size: 12.5px;
+}
+
+.idea-card.picked-merge {
+  border-color: var(--info-border);
+  background: rgba(59, 130, 246, 0.07);
+}
+.idea-card-foot-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.idea-merge-chip {
+  padding: 3px 9px;
+  font-size: 11.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  color: var(--text-secondary);
+  box-shadow: none;
+}
+.idea-merge-chip:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--text-main);
+  transform: none;
+}
+.idea-merge-chip.active {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: #93c5fd;
+}
+
+/* Readable Local Draft Banner */
+.draft-banner {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.draft-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.draft-banner-head .unsaved { margin: 0; font-weight: 600; }
+.draft-summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-main);
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.22);
+}
+.draft-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.draft-raw summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.draft-raw textarea {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* More Settings & Course Settings Modal */
+.more-settings-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+.more-settings-trigger:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  transform: none;
+}
+.more-settings-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.more-settings-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.modal-body {
+  max-height: 74vh;
+  overflow-y: auto;
+}
+.vw-settings-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.vw-settings-modal > section + section {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 560px) {
+  .more-settings-row {
+    grid-template-columns: 1fr;
+  }
+}

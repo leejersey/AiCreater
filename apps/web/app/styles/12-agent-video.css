@@ -1,0 +1,136 @@
+/* Agent 视频分栏与影院模式。 */
+/* ==========================================================================
+   Compact Agent Video Split Layout + Theater Zoom Modal
+   ========================================================================== */
+.vw-current-video {
+  margin: 0;
+}
+.vw-agent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.vw-agent-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.vw-agent-title-row h3 { margin: 0; }
+.vw-accepted-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #3ecf8e;
+  background: rgba(62, 207, 142, 0.12);
+  border: 1px solid rgba(62, 207, 142, 0.35);
+}
+.vw-agent-stats {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.vw-media-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.9fr);
+  gap: 18px;
+  align-items: start;
+}
+.vw-media-player {
+  min-width: 0;
+  max-width: 680px;
+}
+.vw-media-player video,
+.vw-media-compact-single video {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  max-height: 400px;
+}
+.vw-media-compact-single {
+  max-width: 640px;
+}
+.vw-media-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.vw-media-links button {
+  padding: 5px 11px;
+  font-size: 12.5px;
+}
+.vw-download-link {
+  color: var(--text-secondary);
+  text-decoration: none;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.vw-download-link:hover {
+  color: var(--accent-hover);
+  border-color: var(--line-accent);
+}
+.vw-media-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line);
+}
+.vw-side-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.vw-stills-side {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.vw-stills-side figure {
+  margin: 0;
+}
+.vw-stills-side figcaption {
+  font-size: 11px;
+  color: var(--text-secondary);
+  text-align: center;
+  margin-top: 4px;
+}
+.vw-export-note {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.vw-theater-body {
+  width: min(1240px, 95vw);
+}
+.vw-theater-body video {
+  display: block;
+  width: 100%;
+  max-height: 80vh;
+  aspect-ratio: 16/9;
+  background: #000;
+  border-radius: var(--radius-sm);
+}
+@media (max-width: 1080px) {
+  .vw-media-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vw-media-player {
+    max-width: 720px;
+  }
+}

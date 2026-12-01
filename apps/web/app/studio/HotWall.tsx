@@ -3,6 +3,7 @@
 // cards (in the background) and 「定下这个选题」 — the start of every video.
 import {useEffect,useRef,useState} from 'react';
 import {request} from '../../lib/editor';
+import {useApi} from '../../lib/useApi';
 import {useAccount} from '../AccountSession';
 import {useConfirm} from '../ConfirmContext';
 import {useToast} from '../ToastContext';
@@ -50,17 +51,14 @@ export function HotWall({view,onView,onChoose,formula}:{view:HotView;onView:(v:H
       .catch(e=>setError(e instanceof Error?e.message:'读取失败'));
     void loadFeeds().catch(()=>{});
   },[]);
-  // A divergence in the background: look every few seconds until it ends, then open its batch.
+  // A divergence in the background: read every few seconds until it ends, then open its batch.
+  const followed=useApi<IdeaJob>(job&&['queued','running'].includes(job.state)?'/api/studio/ideas/'+job.id:null,{poll:j=>['queued','running'].includes(j.state)?2500:null});
   useEffect(()=>{
-    if(!running||!job)return;
-    const t=setTimeout(()=>void request<IdeaJob>('/api/studio/ideas/'+job.id).then(async next=>{
-      setJob(next);
-      if(next.state==='succeeded'&&next.feed_id){await loadFeeds(next.feed_id);setFresh(next.feed_id);}
-      if(next.state==='failed')setError(next.error||'发散失败，可以重试');
-    }).catch(()=>{}),2500);
-    return()=>clearTimeout(t);
-  },[job]);
-
+    const next=followed.data;if(!next||!job||next.id!==job.id||next.state===job.state)return;
+    setJob(next);
+    if(next.state==='succeeded'&&next.feed_id){void loadFeeds(next.feed_id);setFresh(next.feed_id);}
+    if(next.state==='failed')setError(next.error||'发散失败，可以重试');
+  },[followed.data]);
   // Sources without their key take no column: one line says what is missing.
   const configured=(meta?.sources??[]).filter(s=>s.configured);
   const missing=(meta?.sources??[]).filter(s=>s.main&&!s.configured);

@@ -1,11 +1,11 @@
 'use client';
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import type {SceneRow} from '../lib/editor';
 import {request,parseJobs,parseSceneJob,type Project,type Job} from '../lib/editor';
 import {confirmEstimate} from '../lib/cost-estimates';
 import {currentVoiceJob} from '../lib/course';
-import {parseVisualJobs,visualFileUrl,measuredReady,reviewFrames,visualError,sceneAudioActions,videoTaskStatus,videoProgress,latestAgentJob,canAcceptAgent,exportedVersion,chapterStatus,agentBatchScenes,visualAgentBody,failureAction,momentNote,restyleOf,renderedTheme,sameLook,nextStep,courseSteps,pilotEta,type NextStep,AGENT_MAX_TURNS,estimatedSeconds,codePointOffset,AGENT_MAX_SECONDS,type VisualJob} from '../lib/visual-workbench';
+import {parseVisualJobs,visualFileUrl,measuredReady,visualError,sceneAudioActions,videoTaskStatus,latestAgentJob,canAcceptAgent,exportedVersion,chapterStatus,agentBatchScenes,visualAgentBody,restyleOf,renderedTheme,nextStep,courseSteps,pilotEta,type NextStep,AGENT_MAX_TURNS,estimatedSeconds,AGENT_MAX_SECONDS,type VisualJob} from '../lib/visual-workbench';
 import {agentModelLabel,autopilotConfirmation,confirmVisualAction,type AutopilotPlan,visualAgentAction,visualAgentReviseAction,type AgentModel} from '../lib/visual-workbench-actions';
 import {parseModelSettings} from '../lib/model-settings';
 import {useConfirm} from './ConfirmContext';
@@ -14,280 +14,18 @@ import {Modal} from './Modal';
 import {VoiceSettings} from './VoiceSettings';
 import {ThemeSettings} from './ThemeSettings';
 import {PublishKitModal} from './courses/new/CreatorToolsModals';
-import {ReviewReport} from './ReviewPanel';
 import {CourseSteps} from './CourseSteps';
 import {TopicInfoModal} from './TopicInfo';
-import {reviewBlock,reviewSummary,splitLongSentences,type ReviewItem as ContentReviewItem,type ReviewState} from '../lib/review';
+import {ContentReviewModal} from './ContentReviewModal';
+import {reviewBlock,reviewSummary,type ReviewItem as ContentReviewItem,type ReviewState} from '../lib/review';
 import {parseThemes,themeName,type ThemeSummary} from '../lib/themes';
-import {ArrowLeft,RefreshCw,Check,Film,Mic,X} from './Icons';
+import {ArrowLeft,RefreshCw,Film,Mic,X} from './Icons';
+import {ThemeNotice,VisualAgentPanel} from './workbench/AgentPanel';
+import {ChapterEditor} from './workbench/ChapterEditor';
+import {ReviewItem,ReviewMode} from './workbench/ReviewMode';
+import {VisualMedia} from './workbench/media';
+import {CourseCosts,VisualHistoryEntry,VisualJobStatus,VisualTaskProgress,costSummary,kinds,states} from './workbench/status';
 
-export function VisualJobStatus({job}:{job:VisualJob}) {
-  return <>{job.stage&&<p>执行阶段：{job.stage}</p>}{job.state==='failed'&&<p role="alert">{job.error||'任务未完成，请检查当前项目与任务状态。'} 未自动重试。</p>}</>;
-}
-const states:Record<string,string>={queued:'排队中',running:'执行中',succeeded:'已完成',failed:'失败，未自动重试',cancelled:'已取消'};
-const kinds:Record<VisualJob['kind'],string>={agent:'Agent 生成',export:'完整视频导出',restyle:'按新主题重渲染'};
-export function VisualHistoryEntry({job,children}:{job:VisualJob;children?:React.ReactNode}){
- const [open,setOpen]=useState(false);
- return <details className="vw-history-entry" onToggle={e=>setOpen(e.currentTarget.open)}><summary>{kinds[job.kind]} · {videoTaskStatus(job)}{job.current===false?' · 历史版本':''}</summary>{open&&children}</details>;
-}
-/** Simple fullscreen lightbox for inspecting rendered keyframes at full clarity. */
-function FrameLightbox({images,index,onSelect,onClose}:{images:{src:string;label:string}[];index:number;onSelect:(next:number)=>void;onClose:()=>void}){
- useEffect(()=>{
-  const prevOverflow=document.body.style.overflow;
-  document.body.style.overflow='hidden';
-  const onKey=(e:KeyboardEvent)=>{
-   if(e.key==='Escape')onClose();
-   else if(e.key==='ArrowLeft'&&images.length>1)onSelect((index-1+images.length)%images.length);
-   else if(e.key==='ArrowRight'&&images.length>1)onSelect((index+1)%images.length);
-  };
-  window.addEventListener('keydown',onKey);
-  return()=>{window.removeEventListener('keydown',onKey);document.body.style.overflow=prevOverflow;};
- },[images.length,index,onSelect,onClose]);
- const current=images[index];
- if(!current)return null;
- return <div className="vw-lightbox" role="dialog" aria-modal="true" aria-label="放大查看关键帧" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
-  <div className="vw-lightbox-body">
-   <header><span>{current.label}{images.length>1?`（${index+1}/${images.length}）`:''}</span><button type="button" onClick={onClose} aria-label="关闭大图"><X size={16}/></button></header>
-   <img src={current.src} alt={current.label}/>
-   {images.length>1&&<div className="vw-lightbox-nav">
-    <button type="button" onClick={()=>onSelect((index-1+images.length)%images.length)}>上一张（←）</button>
-    <button type="button" onClick={()=>onSelect((index+1)%images.length)}>下一张（→）</button>
-   </div>}
-  </div>
- </div>;
-}
-
-/** While an Agent job runs: the newest frames it rendered, refreshed with each status update. */
-export function LiveFrames({job,updatedAt}:{job:VisualJob;updatedAt:number}){
- const [frames,setFrames]=useState<string[]>([]);
- const [zoomAt,setZoomAt]=useState<number|null>(null);
- const base=`/api/projects/${encodeURIComponent(job.project_id)}/visual/${encodeURIComponent(job.id)}/live`;
- useEffect(()=>{let live=true;request<{frames?:unknown}>(base).then(v=>{if(live&&Array.isArray(v.frames))setFrames(v.frames.filter((f):f is string=>typeof f==='string'&&/^[0-9a-f]{12}\/frame-\d{4}\.png$/.test(f)));}).catch(()=>{});return()=>{live=false;};},[base,updatedAt]);
- if(!frames.length)return null;
- const items=frames.map((f,i)=>({src:`${base}/${f}`,label:`最新渲染的关键帧 · ${STILL_LABELS[i]??`第 ${i+1} 张`}`}));
- return <div className="vw-live" aria-label="最新渲染的画面">
-  {items.map((item,i)=><button key={item.src} type="button" className="vw-frame-btn" onClick={()=>setZoomAt(i)} title="点击放大查看"><img alt="最新渲染的关键帧" src={item.src}/></button>)}
-  <small>Agent 最新一轮渲染的画面（开头 · 中段 · 结尾），点击可放大查看。</small>
-  {zoomAt!==null&&<FrameLightbox images={items} index={zoomAt} onSelect={setZoomAt} onClose={()=>setZoomAt(null)}/>}
- </div>;
-}
-export type CourseCosts={voice:{characters:number;cny:number};agent:{server:{input:number;cached_input:number;output:number;cny:number|null};own_model:{input:number;output:number}};
- prices:{deepseek_configured:boolean};next_agent:{max_output_tokens:number;max_output_cny:number|null}};
-const wan=(n:number)=>n>=10000?`${(n/10000).toFixed(1)} 万`:String(n);
-/** What the course has used so far: voice in yuan; Agent tokens, in yuan only when DeepSeek prices are configured. */
-export function costSummary(c:CourseCosts):string{
- const parts=[`配音 ¥${c.voice.cny.toFixed(2)}`];
- const s=c.agent.server;
- if(s.input||s.output)parts.push(`Agent 输入 ${wan(s.input)}（缓存 ${wan(s.cached_input)}）/ 输出 ${wan(s.output)} token${s.cny!=null?`（约 ¥${s.cny.toFixed(2)}）`:''}`);
- if(c.agent.own_model.input||c.agent.own_model.output)parts.push(`你的模型 输入 ${wan(c.agent.own_model.input)} / 输出 ${wan(c.agent.own_model.output)} token`);
- return '已用：'+parts.join(' · ');
-}
-export type ReviewItem={index:number;row:SceneRow;job:VisualJob};
-/** Every chapter waiting for confirmation, one after another: watch, then confirm, write feedback or skip.
- * Keys: J next, K previous, Enter confirm, Esc close (not while typing feedback). */
-export function ReviewMode({projectId,items,disabled,onAccept,onRevise,onClose}:{projectId:string;items:ReviewItem[];disabled:boolean;
- onAccept:(job:VisualJob)=>Promise<void>;onRevise:(item:ReviewItem,feedback:string)=>void;onClose:()=>void}){
- const [at,setAt]=useState(0),[feedback,setFeedback]=useState('');
- const video=useRef<HTMLVideoElement>(null),feedbackRef=useRef<HTMLTextAreaElement>(null);
- const item=items[Math.min(at,items.length-1)];
- useEffect(()=>{setFeedback('');},[item?.job.id]);
- useEffect(()=>{
-  const prevOverflow=document.body.style.overflow;
-  document.body.style.overflow='hidden';
-  return()=>{document.body.style.overflow=prevOverflow;};
- },[]);
- const captureMoment=useCallback(()=>{
-  const v=video.current;if(!v||!item)return;
-  v.pause();
-  setFeedback(f=>(f.trim()?f.trimEnd()+'\n':'')+momentNote(v.currentTime,item.row.scene.captions));
-  requestAnimationFrame(()=>feedbackRef.current?.focus());
- },[item]);
- useEffect(()=>{
-  const key=(e:KeyboardEvent)=>{
-   const target=e.target as HTMLElement|null;
-   const tag=target?.tagName;
-   if(tag==='TEXTAREA'||tag==='INPUT'||tag==='SELECT'||target?.isContentEditable){
-    if(e.key==='Escape')onClose();
-    return;
-   }
-   if(e.key==='Escape')onClose();
-   else if(e.key==='j'||e.key==='J')setAt(i=>Math.min(i+1,items.length-1));
-   else if(e.key==='k'||e.key==='K')setAt(i=>Math.max(i-1,0));
-   else if(e.key===' '){
-    const v=video.current;if(!v)return;
-    e.preventDefault();if(v.paused)void v.play().catch(()=>{});else v.pause();
-   }else if(e.key==='ArrowLeft'){
-    const v=video.current;if(!v)return;e.preventDefault();v.currentTime=Math.max(0,v.currentTime-2);
-   }else if(e.key==='ArrowRight'){
-    const v=video.current;if(!v)return;e.preventDefault();v.currentTime=Math.min(v.duration||v.currentTime+2,v.currentTime+2);
-   }else if(e.key==='n'||e.key==='N'){
-    e.preventDefault();captureMoment();
-   }else if(e.key==='Enter'&&item&&!disabled&&tag!=='BUTTON'&&tag!=='A'){
-    e.preventDefault();void onAccept(item.job);
-   }
-  };
-  window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
- },[items.length,item,disabled,onAccept,onClose,captureMoment]);
- if(!item)return <div className="vw-review" role="dialog" aria-modal="true" aria-label="连续审片"><div className="vw-review-body vw-review-empty"><h2>没有待确认的章节</h2><p className="hint">所有已生成的章节都已处理完成。</p><button className="vw-next-button" onClick={onClose}>关闭</button></div></div>;
- return <div className="vw-review" role="dialog" aria-modal="true" aria-label="连续审片"><div className="vw-review-body">
-  <header><h2>连续审片 · 第 {item.index+1} 章（{Math.min(at,items.length-1)+1}/{items.length}）</h2><button onClick={onClose} aria-label="关闭审片"><X size={16}/></button></header>
-  <p className="vw-review-text">{item.row.scene.narration.text}</p>
-  <video key={item.job.id} ref={video} controls autoPlay preload="auto" src={visualFileUrl(projectId,item.job.id,item.job.result!.video!)}/>
-  <p className="vw-review-shortcuts">快捷键：<code>Space</code> 播放/暂停 · <code>←/→</code> 进退 2 秒 · <code>N</code> 在当前画面提意见 · <code>Enter</code> 确认 · <code>J/K</code> 切换 · <code>Esc</code> 关闭</p>
-  <label>修改意见（可选；在画面有问题时暂停，再点「在当前画面提意见」或按 N）
-   <textarea ref={feedbackRef} rows={2} maxLength={2000} value={feedback} disabled={disabled} onChange={e=>setFeedback(e.target.value)}/></label>
-  <div className="vw-toolbar">
-   <button className="vw-next-button" disabled={disabled} onClick={()=>void onAccept(item.job)}><Check size={14}/>确认此版本（Enter）</button>
-   <button disabled={disabled} onClick={captureMoment}>在当前画面提意见</button>
-   <button disabled={disabled||!feedback.trim()} onClick={()=>onRevise(item,feedback)}>按意见修改（付费）</button>
-   <button disabled={at>=items.length-1} onClick={()=>setAt(i=>i+1)}>跳过（J）</button>
-   <button disabled={at===0} onClick={()=>setAt(i=>i-1)}>上一章（K）</button>
-  </div>
- </div></div>;
-}
-export function VisualTaskProgress({job,now,updatedAt,disabled,onCancel,onRefresh,onRestart}:{job:VisualJob;now:number;updatedAt:number;disabled:boolean;onCancel:()=>void;onRefresh:()=>void;onRestart?:()=>void}){
- const progress=videoProgress(job,now);
- const fix=failureAction(job);
- return <div className="vw-task-feedback" aria-label="视频任务进度">
-  <p role={job.state==='failed'?'alert':'status'}><strong>{progress.label}</strong></p>
-  <ol className="vw-progress-steps" aria-label="视频制作阶段">{['排队','生成与检查','渲染视频','视频就绪'].map((label,i)=><li key={label} aria-current={progress.step===i+1?'step':undefined} data-complete={progress.step>i+1}><span>{i+1}</span>{label}</li>)}</ol>
-  {progress.active&&<progress aria-label={progress.label}/>}
-  {job.kind==='agent'&&job.state==='running'&&<LiveFrames job={job} updatedAt={updatedAt}/>}
-  <p>{progress.detail}</p>
-  <div className="vw-task-meta" aria-live="off">{progress.elapsed&&<span>{progress.elapsed}</span>}{updatedAt>0&&<span>最近更新 {new Date(updatedAt).toLocaleTimeString('zh-CN',{hour12:false})}</span>}{progress.active&&now-updatedAt>15000&&updatedAt>0&&<span className="vw-warning">状态超过15秒未更新，请刷新检查</span>}</div>
-  {fix&&<div className="vw-toolbar vw-fix">{fix.href?<a className="primary-link" href={fix.href}>{fix.label}</a>
-   :<button disabled={disabled||(fix.action==='restart'&&!onRestart)} onClick={fix.action==='restart'?onRestart:onRefresh}>{fix.label}</button>}</div>}
-  <div className="vw-toolbar"><button disabled={disabled} onClick={onRefresh}><RefreshCw size={14}/>刷新状态</button>{progress.active&&<button disabled={disabled} onClick={onCancel}><X size={14}/>取消任务</button>}</div>
- </div>;
-}
-/** Narration of one chapter: edit, split at the caret, merge with the next one, delete. Every change drops the voice. */
-/** focus: a content-review suggestion taken from the report — the editor opens, selects the passage and, for long
- *  sentences, breaks them at commas (unsaved until 「保存口播」). */
-export function ChapterEditor({row,isLast,isOnly,voiced,disabled,blockedReason,focus,onSave,onSplit,onMergeNext,onDelete}:{row:SceneRow;isLast:boolean;isOnly:boolean;voiced:boolean;disabled:boolean;blockedReason?:string;
- focus?:{text:string;split:boolean;at:number}|null;onSave:(text:string)=>void;onSplit:(at:number)=>void;onMergeNext:()=>void;onDelete:()=>void}){
- const saved=row.scene.narration.text;
- const [text,setText]=useState(saved),[caret,setCaret]=useState(0),[note,setNote]=useState('');
- const area=useRef<HTMLTextAreaElement>(null);
- const seconds=estimatedSeconds(text),changed=text!==saved,length=Array.from(text).length;
- const [open,setOpen]=useState(seconds>AGENT_MAX_SECONDS-10);
- useEffect(()=>{
-  if(!focus)return;
-  setOpen(true);
-  const next=focus.split?splitLongSentences(text):text;
-  if(focus.split){setText(next);setNote(next!==text?'已在逗号处把长句断开（还没保存）：读一遍，满意就点「保存口播」，不满意点「撤销修改」。':'这几句没有可以断开的逗号，请直接在下面改写。');}
-  else setNote('已选中审核提到的内容，改好后点「保存口播」。');
-  requestAnimationFrame(()=>{const el=area.current;if(!el)return;el.scrollIntoView({behavior:'smooth',block:'center'});
-   const probe=focus.text.replace(/…$/,'').slice(0,12),i=probe?next.indexOf(probe):-1;
-   el.focus();if(i>=0)el.setSelectionRange(i,i+(focus.split?probe.length:focus.text.length));});
- },[focus?.at]);
- const at=codePointOffset(saved,caret);
- const savedChars=Array.from(saved);
- const headText=savedChars.slice(0,at).join(''),tailText=savedChars.slice(at).join('');
- const canSplit=!changed&&at>0&&at<savedChars.length&&!!headText.trim()&&!!tailText.trim();
- const off=disabled||!!blockedReason;
- return <details className="vw-chapter-editor vw-card" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>口播稿 · {length} 字 · 预计约 {seconds} 秒{seconds>AGENT_MAX_SECONDS-10?' · 偏长，建议拆分':''}</summary>
-  <textarea ref={area} aria-label="本章口播" value={text} maxLength={800} rows={6} disabled={off}
-   onChange={e=>setText(e.target.value)} onSelect={e=>setCaret(e.currentTarget.selectionStart)}/>
-  {seconds>AGENT_MAX_SECONDS-10&&<p className="vw-warning">预计约 {seconds} 秒。Agent 只能生成 {AGENT_MAX_SECONDS} 秒以内的章节，建议在合适的句号处拆分。</p>}
-  {canSplit&&<p className="vw-split-preview">拆分预览：上半章约 {estimatedSeconds(headText)} 秒 / 下半章约 {estimatedSeconds(tailText)} 秒</p>}
-  {note&&<p className="hint review-guide">{note}</p>}
-  {changed&&<p className="hint">口播有未保存修改；请先「保存口播」或「撤销修改」，再进行拆分、合并或删除。</p>}
-  {voiced&&<p className="hint">修改、拆分或合并后，本章需要重新配音（付费），已有的视频和确认会失效。</p>}
-  <div className="vw-toolbar">
-   <button disabled={off||!changed||!text.trim()} onClick={()=>onSave(text)}>保存口播</button>
-   {changed&&<button disabled={off} onClick={()=>setText(saved)}>撤销修改</button>}
-   <button disabled={off||!canSplit} title={changed?'先保存或撤销修改':canSplit?undefined:'先在文本框里把光标放到要拆开的位置'} onClick={()=>onSplit(at)}>从光标处拆分</button>
-   <button disabled={off||isLast||changed} onClick={onMergeNext}>与下一章合并</button>
-   <button disabled={off||isOnly||changed} onClick={onDelete}>删除本章</button>
-  </div>
-  {blockedReason&&<p className="hint">{blockedReason}</p>}
- </details>;
-}
-/** One paid job designs, checks and renders the chapter. */
-/** A version drawn before the course changed theme: say so, and offer (or show) a free re-render in the current theme. */
-export function ThemeNotice({projectId,job,restyle,themes,courseTheme,courseAccent,now,updatedAt,disabled,blockedReason,onRestyle,onRefresh,onCancel}:{projectId:string;job:VisualJob;restyle?:VisualJob;
- themes:ThemeSummary[];courseTheme:string;courseAccent?:string|null;now:number;updatedAt:number;disabled:boolean;blockedReason?:string;onRestyle:()=>void;onRefresh:()=>void;onCancel:()=>void}){
- const fallback=themes.find(t=>t.default)?.id??courseTheme;
- const lookChanged=!sameLook(job,fallback,courseTheme,courseAccent),voiceChanged=job.agent?.timingCurrent===false;
- if(job.state!=='succeeded'||(!lookChanged&&!voiceChanged))return null;
- const look=(id:string,accent?:string|null)=>themeName(themes,id)+(accent?` · 强调色 ${accent}`:'');
- const [was,now_]=[look(renderedTheme(job,fallback),job.theme_accent),look(courseTheme,courseAccent)];
- const running=!!restyle&&['queued','running'].includes(restyle.state);
- return <div className="vw-theme-note" aria-label="主题提示">
-  {lookChanged&&<p>这个版本按「{was}」主题渲染，课程现在是「{now_}」。确认不受影响，完整视频导出会按「{now_}」渲染。</p>}
-  {voiceChanged&&<p>本章已重新配音：这个画面会跟随新配音（不用重新生成），确认仍然有效；下方是按新配音重新渲染的视频。</p>}
-  {restyle?.state==='succeeded'&&restyle.result?.video?<><p>按「{now_}」{voiceChanged?'和新配音':''}重渲染的视频：</p><VisualMedia projectId={projectId} job={restyle}/></>
-   :running?<VisualTaskProgress job={restyle!} now={now} updatedAt={updatedAt} disabled={disabled} onRefresh={onRefresh} onCancel={onCancel}/>
-   :<><div className="vw-toolbar"><button disabled={disabled||!!blockedReason} onClick={onRestyle}><RefreshCw size={14}/>{voiceChanged&&!lookChanged?'按新配音重渲染（免费）':`按「${now_}」重渲染预览（免费）`}</button></div>
-    {restyle?.state==='failed'&&<p role="alert">{restyle.error||'重渲染失败，未自动重试。'}</p>}</>}
- </div>;
-}
-/** Fullscreen theater modal for watching a chapter video in large size without bloating the inline workspace. */
-function VideoTheaterModal({src,title,startTime,onClose}:{src:string;title:string;startTime:number;onClose:(currentTime:number)=>void}){
- const modalVideo=useRef<HTMLVideoElement>(null);
- useEffect(()=>{
-  const prevOverflow=document.body.style.overflow;
-  document.body.style.overflow='hidden';
-  const onKey=(e:KeyboardEvent)=>{
-   if(e.key==='Escape')onClose(modalVideo.current?.currentTime??startTime);
-  };
-  window.addEventListener('keydown',onKey);
-  return()=>{window.removeEventListener('keydown',onKey);document.body.style.overflow=prevOverflow;};
- },[onClose,startTime]);
- return <div className="vw-lightbox" role="dialog" aria-modal="true" aria-label={title} onClick={e=>{if(e.target===e.currentTarget)onClose(modalVideo.current?.currentTime??startTime);}}>
-  <div className="vw-lightbox-body vw-theater-body">
-   <header><span>{title}</span><button type="button" onClick={()=>onClose(modalVideo.current?.currentTime??startTime)} aria-label="关闭放大播放"><X size={16}/></button></header>
-   <video ref={modalVideo} controls autoPlay src={src} onLoadedMetadata={e=>{if(startTime>0)e.currentTarget.currentTime=startTime;}}/>
-  </div>
- </div>;
-}
-
-/** hidePrimary: the workbench's 「下一步」 bar starts and confirms; generating again and revising move to 「更多操作」. */
-export function VisualAgentPanel({projectId,job,exported,now,updatedAt,disabled,blockedReason,onStart,onRefresh,onCancel,onAccept,onRevise,children,hidePrimary=false,captions}:{projectId:string;job?:VisualJob;exported?:VisualJob;now:number;updatedAt:number;disabled:boolean;blockedReason?:string;onStart:()=>void;onRefresh:()=>void;onCancel:()=>void;onAccept?:()=>void;onRevise?:(feedback:string)=>void;children?:React.ReactNode;hidePrimary?:boolean;captions?:{text:string;start_frame:number;end_frame:number}[]}){
- const running=!!job&&['queued','running'].includes(job.state);
- const [feedback,setFeedback]=useState('');
- const [theaterTime,setTheaterTime]=useState<number|null>(null);
- const video=useRef<HTMLVideoElement>(null),more=useRef<HTMLDetailsElement>(null),feedbackRef=useRef<HTMLTextAreaElement>(null);
- // Pause the video where something is wrong, then anchor the note there: the Agent sees the time and the sentence.
- const noteMoment=()=>{const v=video.current;if(!v)return;v.pause();const note=momentNote(v.currentTime,captions);
-  setFeedback(f=>(f.trim()?f.trimEnd()+'\n':'')+note);
-  if(more.current)more.current.open=true;
-  requestAnimationFrame(()=>{feedbackRef.current?.scrollIntoView({behavior:'smooth',block:'center'});feedbackRef.current?.focus();});};
- const openTheater=()=>{const v=video.current;const t=v?v.currentTime:0;v?.pause();setTheaterTime(t);};
- const closeTheater=(t:number)=>{setTheaterTime(null);if(video.current&&Number.isFinite(t))video.current.currentTime=t;};
- const videoSrc=job&&job.state==='succeeded'&&job.result?.video?visualFileUrl(projectId,job.id,job.result.video):'';
- return <div aria-label="Agent 视频" className="vw-current-video">
-  <div className="vw-agent-head">
-   <div className="vw-agent-title-row">
-    <h3>Agent 视频</h3>
-    {job&&job.result?.accepted===true&&<span className="vw-accepted-pill"><Check size={12}/>已确认此版本 · 可用于完整视频导出</span>}
-   </div>
-   {job&&job.state==='succeeded'&&job.result?.agent&&<p className="vw-agent-stats">{job.result.agent.finish_by==='model'?'Agent 已自检并通过检查':'Agent 未自行收尾，已采用最后一个通过检查的版本'} · {job.result.agent.turns} 轮 · 输出 {job.result.agent.output_tokens.toLocaleString('zh-CN')} token{job.agent?.llm?.source==='account'?` · 模型 ${job.agent.llm.model}（你的配置）`:''}</p>}
-  </div>
-  {!job&&<p className="hint">由 Agent 自行设计画面并检查，通过后直接生成本章视频（使用当前配音与字幕）。</p>}
-  {job?.agent?.revision&&<p className="hint" style={{margin:'4px 0 8px'}}>按意见修改自上一版：「{job.agent.revision.feedback}」</p>}
-  {!hidePrimary&&job&&onAccept&&canAcceptAgent(job)&&!job.result?.accepted&&<div className="vw-toolbar"><button disabled={disabled} onClick={onAccept}><Check size={14}/>看完后确认此版本</button></div>}
-  {job&&job.state==='succeeded'&&<VisualMedia projectId={projectId} job={job} diagnostics videoRef={video} compact
-   actions={<>
-    {videoSrc&&<button type="button" onClick={openTheater}>放大观看</button>}
-    {onRevise&&canAcceptAgent(job)&&<button type="button" disabled={disabled||running} onClick={noteMoment}>在当前画面提意见</button>}
-   </>}
-   sideExtra={<p className="vw-export-note">完整视频导出将使用：{!exported?'暂无已确认的版本':exported.id===job?.id?'当前这个版本':`更早确认的版本${exported.created_at?`（${new Date(exported.created_at).toLocaleString('zh-CN',{hour12:false})}）`:''}`}</p>}/>}
-  {theaterTime!==null&&videoSrc&&<VideoTheaterModal src={videoSrc} title="Agent 视频 · 放大观看" startTime={theaterTime} onClose={closeTheater}/>}
-  {children}
-  {(!job||job.state!=='succeeded')&&<p className="vw-export-note">完整视频导出将使用：{!exported?'暂无已确认的版本':exported.id===job?.id?'上方这个版本':`更早确认的版本${exported.created_at?`（${new Date(exported.created_at).toLocaleString('zh-CN',{hour12:false})}）`:''}`}</p>}
-  {job&&job.state!=='succeeded'&&<VisualTaskProgress job={job} now={now} updatedAt={updatedAt} disabled={disabled} onRefresh={onRefresh} onCancel={onCancel} onRestart={running||blockedReason?undefined:onStart}/>}
-  {job?.state==='failed'&&typeof job.result?.requests_dispatched==='number'&&<p>{job.result.requests_dispatched?`本次已消耗 ${job.result.requests_dispatched} 轮模型调用。`:'本次没有产生模型消耗。'}</p>}
-  {(()=>{
-   const actions=<>{job&&onRevise&&canAcceptAgent(job)&&<div className="vw-revise"><label>修改意见（说清楚哪里不满意、想要怎样，比如「第 2 段的流程图太小，放大到占画面一半」）
-    <textarea ref={feedbackRef} maxLength={2000} rows={3} value={feedback} disabled={disabled||running||!!blockedReason} onChange={e=>setFeedback(e.target.value)}/></label>
-    <div className="vw-toolbar"><button disabled={disabled||running||!!blockedReason||!feedback.trim()} onClick={()=>onRevise(feedback)}>按意见修改（付费）</button></div></div>}
-   {(!hidePrimary||job)&&<div className="vw-toolbar"><button disabled={disabled||running||!!blockedReason} onClick={onStart}><Film size={14}/>{job?'Agent 重新生成（付费）':'Agent 生成视频（付费）'}</button></div>}
-   {blockedReason&&!running&&<p>{blockedReason}</p>}</>;
-   return hidePrimary?(job?<details ref={more} className="vw-more"><summary>更多操作</summary>{actions}</details>:null):actions;
-  })()}
- </div>;
-}
 export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}) {
   const confirm=useConfirm();
   const toast=useToast();
@@ -296,7 +34,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
   const [voiceJobs,setVoiceJobs]=useState<Job[]>([]);
   const [themes,setThemes]=useState<ThemeSummary[]>([]);
   const [settingsOpen,setSettingsOpen]=useState(false),[reviewing,setReviewing]=useState(false),[publishKitOpen,setPublishKitOpen]=useState(false);
-  const [contentReview,setContentReview]=useState<ReviewState|null>(null),[contentReviewOpen,setContentReviewOpen]=useState(false),[reviewWithAi,setReviewWithAi]=useState(false);
+  const [contentReview,setContentReview]=useState<ReviewState|null>(null),[contentReviewOpen,setContentReviewOpen]=useState(false);
   // Applies to the chapter's revision it was taken on: once saved (a new revision) it is not applied again.
   const [topicOpen,setTopicOpen]=useState(false);
   const [editorFocus,setEditorFocus]=useState<{sceneId:string;revision:number;text:string;split:boolean;at:number}|null>(null);
@@ -463,24 +201,8 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     {undo&&<div className="vw-undo" role="status">已删除{undo.label}<button disabled={busy} onClick={restoreChapter}>撤销</button></div>}
     {project&&<PublishKitModal open={publishKitOpen} title={project.title} source={project.scenes.map((s,i)=>`第${i+1}章：${s.scene.narration.text}`).join('\n\n')} onClose={()=>setPublishKitOpen(false)}/>}
     {project&&<TopicInfoModal open={topicOpen} topic={project.config?.topic??null} onClose={()=>setTopicOpen(false)}/>}
-    {project&&<Modal open={contentReviewOpen} onClose={()=>setContentReviewOpen(false)} title="内容审核" maxWidth="760px"
-      footer={<button type="button" className="btn-modal-confirm primary" onClick={()=>setContentReviewOpen(false)}>关闭</button>}>
-      <div className="review-actions">
-        <label className="review-toggle"><input type="checkbox" checked={!!contentReview?.required} disabled={busy}
-          onChange={e=>{const required=e.target.checked;void act(async()=>{setContentReview(await request<ReviewState>(base+'/review/required',{required}));});}}/>
-          配音和生成画面前必须通过审核</label>
-        <p className="hint" style={{margin:0}}>证据包 {contentReview?.evidence??0} 条：口播里的数字、百分比、年份和「研究显示」一类说法都要能在证据里找到出处。</p>
-        <div className="review-run">
-          <button type="button" disabled={busy} onClick={()=>void act(async()=>{setContentReview(await request<ReviewState>(base+'/review',{ai:reviewWithAi}));toast('内容审核已完成',{variant:'success'});})}>{contentReview?.result?'重新审核':'运行审核'}{reviewWithAi?'（含 AI 判断，计费）':'（免费）'}</button>
-          <label className="review-toggle"><input type="checkbox" checked={reviewWithAi} disabled={busy} onChange={e=>setReviewWithAi(e.target.checked)}/>同时让 AI 判断规则对不上的断言（计费）</label>
-        </div>
-      </div>
-      {contentReview?.result?<ReviewReport result={contentReview.result} overrides={contentReview.overrides} dismissed={contentReview.dismissed??{}} evidence={project.config?.evidence??[]} stale={!contentReview.current} disabled={busy}
-        onFix={item=>{const scene=project.scenes.find(s=>s.id===item.section_id);if(scene)takeSuggestion(item,scene.revision);}}
-        onDismiss={(item,dismissed)=>void act(async()=>{setContentReview(await request<ReviewState>(base+'/review/dismiss',{item_id:item.id,dismissed}));})}
-        onOverride={(item,note)=>void act(async()=>{setContentReview(await request<ReviewState>(base+'/review/override',{item_id:item.id,note}));})}/>
-        :<p className="hint">还没有审核结果。</p>}
-    </Modal>}
+    {project&&<ContentReviewModal open={contentReviewOpen} project={project} review={contentReview} busy={busy} act={act} onReview={setContentReview}
+      onTake={takeSuggestion} onClose={()=>setContentReviewOpen(false)} onDone={()=>toast('内容审核已完成',{variant:'success'})}/>}
     {project&&<Modal open={settingsOpen} onClose={()=>setSettingsOpen(false)} title="视频设置" maxWidth="720px"
       footer={<button type="button" className="btn-modal-confirm primary" onClick={()=>setSettingsOpen(false)}>关闭</button>}>
       <div className="vw-settings-modal">
@@ -587,35 +309,3 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     </>}
   </main>;
 }
-const STILL_LABELS=['开头','中段','结尾'];
-export function VisualMedia({projectId,job,diagnostics=false,videoRef,compact=false,actions,sideExtra}:{projectId:string;job:VisualJob;diagnostics?:boolean;videoRef?:React.Ref<HTMLVideoElement>;compact?:boolean;actions?:React.ReactNode;sideExtra?:React.ReactNode}) {
-  const [zoomAt,setZoomAt]=useState<number|null>(null);
-  const stills=diagnostics?reviewFrames(job.result?.frames??[]).map((name,i)=>({name,src:visualFileUrl(projectId,job.id,name),label:STILL_LABELS[i]??`第 ${i+1} 帧`})):[];
-  const player=job.state==='succeeded'&&job.result?.video?<video ref={videoRef} controls preload="metadata" src={visualFileUrl(projectId,job.id,job.result.video)}/>:null;
-  const links=<div className="vw-media-links">
-    {actions}
-    {job.state==='succeeded'&&job.result?.video&&<a className="vw-download-link" href={visualFileUrl(projectId,job.id,job.result.video)} download>下载 MP4</a>}
-    {job.state==='succeeded'&&job.result?.srt&&<a className="vw-download-link" href={visualFileUrl(projectId,job.id,job.result.srt)} download>下载 SRT</a>}
-  </div>;
-  return <>{job.result?.backup==='pending'&&<p className="vw-warning" role="status">这个视频尚未备份到 TOS（上传失败），目前只保存在本机；执行器每 10 分钟自动重试，备份前请勿清理本机缓存。</p>}
-    {compact?<div className="vw-media-split">
-      <div className="vw-media-player">
-        {player}
-        {links}
-      </div>
-      <div className="vw-media-side">
-        {diagnostics&&stills.length>0&&<>
-          <div className="vw-side-label">关键帧速览（点击放大）</div>
-          <div className="vw-stills vw-stills-side">{stills.map((s,i)=><figure key={s.name}><button type="button" className="vw-frame-btn" onClick={()=>setZoomAt(i)} title="点击放大查看"><img alt={s.label} src={s.src}/></button><figcaption>{s.label}</figcaption></figure>)}</div>
-        </>}
-        {sideExtra}
-      </div>
-    </div>:<>
-      <div className="vw-media-compact-single">{player}</div>
-      {diagnostics&&stills.length>0&&<div className="vw-stills">{stills.map((s,i)=><figure key={s.name}><button type="button" className="vw-frame-btn" onClick={()=>setZoomAt(i)} title="点击放大查看"><img alt={s.label} src={s.src}/></button><figcaption>{s.label}</figcaption></figure>)}</div>}
-      {links}
-    </>}
-    {zoomAt!==null&&<FrameLightbox images={stills} index={zoomAt} onSelect={setZoomAt} onClose={()=>setZoomAt(null)}/>}
-  </>;
-}
-

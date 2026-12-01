@@ -1,0 +1,72 @@
+/* 文稿工具、开场钩子。 */
+/* ==========================================================================
+   Manuscript Polish Tools, Hook Picker & Multi-Platform Pitches
+   ========================================================================== */
+.manuscript-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hooks-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.hook-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hook-opening {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #fff;
+}
+.research-cover-badge {
+  font-size: 11.5px;
+  color: var(--warning);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+}
+.research-pitches-section {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.research-pitches-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.research-pitch-card {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.research-pitch-use {
+  margin-top: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .research-pitches-grid {
+    grid-template-columns: 1fr;
+  }
+}

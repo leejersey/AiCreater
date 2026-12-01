@@ -1,4 +1,5 @@
 // Hotspot research, trending feeds, URL/text import & viral brief types (shared with local drafts).
+import {BRIEF,within} from './contracts';
 
 export type ViralStyle = 'balanced' | 'short_video' | 'deep_article' | 'myth_bust';
 
@@ -64,32 +65,21 @@ export const VIRAL_STYLE_OPTIONS: { id: ViralStyle; label: string; desc: string 
   { id: 'myth_bust', label: '反常识 / 避坑', desc: '先破除主流误区制造冲突，再给可执行结论' },
 ];
 
-const VIRAL_STYLE_SET = new Set<string>(VIRAL_STYLE_OPTIONS.map(o => o.id));
 const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
 
+/** A research brief within the limits the API checks (packages/contracts/limits.json, services/workflow/research.check_brief). */
 export function isResearchBrief(v: unknown): v is ResearchBrief {
   const b = v as ResearchBrief;
+  const list = (x: unknown, count: number[], max: number) => Array.isArray(x) && within(x.length, count) && x.every(i => str(i, max));
   return (
-    !!b &&
-    typeof b === 'object' &&
-    Array.isArray(b.facts) &&
-    b.facts.length >= 1 &&
-    b.facts.length <= 8 &&
-    b.facts.every(f => str(f, 200)) &&
-    Array.isArray(b.hooks) &&
-    b.hooks.length >= 1 &&
-    b.hooks.length <= 6 &&
-    b.hooks.every(h => str(h, 160)) &&
-    Array.isArray(b.pain_points) &&
-    b.pain_points.length >= 1 &&
-    b.pain_points.length <= 6 &&
-    b.pain_points.every(p => str(p, 160)) &&
-    str(b.pacing, 400) &&
-    b.pacing.trim().length > 0 &&
-    VIRAL_STYLE_SET.has(b.viral_style) &&
-    Array.isArray(b.sources) &&
-    b.sources.length <= 5 &&
-    b.sources.every(s => !!s && typeof s === 'object' && str(s.title, 200) && str(s.platform_label, 40) && str(s.url, 500))
+    !!b && typeof b === 'object' &&
+    list(b.facts, BRIEF.facts, BRIEF.fact) &&
+    list(b.hooks, BRIEF.hooks, BRIEF.hook) &&
+    list(b.pain_points, BRIEF.pain_points, BRIEF.pain_point) &&
+    str(b.pacing, BRIEF.pacing) && b.pacing.trim().length > 0 &&
+    BRIEF.viral_styles.includes(b.viral_style) &&
+    Array.isArray(b.sources) && within(b.sources.length, BRIEF.sources) &&
+    b.sources.every(s => !!s && typeof s === 'object' && str(s.title, BRIEF.source_title) && str(s.platform_label, BRIEF.source_platform_label) && str(s.url, BRIEF.source_url))
   );
 }
 

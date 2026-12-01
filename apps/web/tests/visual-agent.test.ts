@@ -4,7 +4,8 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {parseVisualJobs,latestAgentJob,visualAgentBody,videoTaskStatus} from '../lib/visual-workbench';
 import {visualAgentAction} from '../lib/visual-workbench-actions';
-import {VisualAgentPanel,ChapterEditor} from '../app/VisualWorkbench';
+import {VisualAgentPanel} from '../app/workbench/AgentPanel';
+import {ChapterEditor} from '../app/workbench/ChapterEditor';
 import * as visual from '../lib/visual-workbench';
 
 const passed={id:'a1',project_id:'p',scene_id:'s',kind:'agent',state:'succeeded',current:true,
@@ -180,7 +181,7 @@ test('a passed version can be revised with feedback: body, confirmation, parsing
 });
 
 test('a video not yet backed up to object storage says so',async()=>{
- const {VisualMedia}=await import('../app/VisualWorkbench');
+ const {VisualMedia}=await import('../app/workbench/media');
  const [job]=parseVisualJobs({jobs:[{id:'e1',project_id:'p',scene_id:null,kind:'export',state:'succeeded',result:{video:'video.mp4',srt:'video.srt',backup:'pending'}}]},'p');
  assert.equal(job.result?.backup,'pending');
  assert.match(renderToStaticMarkup(createElement(VisualMedia,{projectId:'p',job})),/尚未备份到 TOS/);

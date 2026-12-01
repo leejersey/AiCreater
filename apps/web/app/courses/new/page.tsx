@@ -4,8 +4,10 @@ import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import {request,type Project} from '../../../lib/editor';
 import {canGenerate,needsOverwriteConfirm,createButtonLabel} from '../../../lib/manuscript';
-import {useLocalDraft,DraftNotice} from '../../LocalDraft';
-import {moveDraft,userDraftStorage} from '../../../lib/drafts';
+import {DraftNotice} from '../../LocalDraft';
+import {useTopicDraft} from './useTopicDraft';
+import {TopicBar} from './TopicBar';
+import {HooksModal,SettingsModal} from './ManuscriptModals';
 import {ArrowLeft,ChevronRight,Sparkles,Spinner,AlertCircle} from '../../Icons';
 import {useConfirm} from '../../ConfirmContext';
 import {useToast} from '../../ToastContext';
@@ -13,11 +15,9 @@ import {useAccount} from '../../AccountSession';
 import {Modal} from '../../Modal';
 import {ReviewReport} from '../../ReviewPanel';
 import {splitLongSentences,type ReviewResult} from '../../../lib/review';
-import {ORIGIN_LABELS,type ChosenTopic} from '../../../lib/hot';
 import {FlowBar} from '../../CourseSteps';
-import {outlinePlaceholder, isTeachingStyle, type TeachingStyle} from '../../../lib/teaching-style';
+import {isTeachingStyle, type TeachingStyle} from '../../../lib/teaching-style';
 import {parseThemes,suggestTheme,type ThemeSummary} from '../../../lib/themes';
-import {ThemePicker} from '../../ThemePicker';
 import {Ideation} from './Ideation';
 import {StoryboardEditor} from './StoryboardEditor';
 import {ArticleConvertModal,CritiqueModal,PersonaModal} from './CreatorToolsModals';
@@ -60,11 +60,9 @@ function formatDuration(sec:number){
 }
 
 export default function NewCourse(){
-  // Each chosen topic keeps its own draft (its id in the draft's place); '' is the old single draft, read once to move it.
-  const [topicId,setTopicId]=useState<string|null>(null);
-  const draft=useLocalDraft({kind:'course',projectId:'',sceneId:topicId??'',label:'视频文稿'},0,initial,undefined,{autoRestore:true});const router=useRouter();
-  const confirmDialog=useConfirm();const toast=useToast();const userId=useAccount().user?.id;
   const [busy,setBusy]=useState(false),[generating,setGenerating]=useState(false),[error,setError]=useState('');
+  const {draft,chosen,articleText}=useTopicDraft(initial,setError);const router=useRouter();
+  const confirmDialog=useConfirm();const toast=useToast();const userId=useAccount().user?.id;
   const [focusPane,setFocusPane]=useState<'split'|'ideate'|'write'>('split');
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [hooksOpen,setHooksOpen]=useState(false);
@@ -85,37 +83,6 @@ export default function NewCourse(){
     setPersonas(loadPersonas(userId));
     setActivePersonaId(loadActivePersonaId(userId));
   },[userId]);
-  // Every manuscript belongs to a chosen topic (选题): /courses/new?topic=<id>, with that topic's own draft. Without a
-  // topic, the old single draft (from before topics had drafts) is moved to its topic, recorded from its title if it
-  // has none; with nothing to move the page goes back to choosing.
-  const [chosen,setChosen]=useState<ChosenTopic|null>(null),[articleText,setArticleText]=useState('');
-  const hasContent=(v:typeof draft.value)=>!!(v.source.trim()||v.title.trim()||v.topic?.trim()||v.notes?.trim()||v.ideation?.batches.length);
-  useEffect(()=>{const id=new URLSearchParams(window.location.search).get('topic');setTopicId(id&&/^[0-9a-f-]{36}$/.test(id)?id:'');},[]);
-  useEffect(()=>{
-    if(topicId!==''||draft.blocked)return;
-    const v=draft.value;
-    void (async()=>{
-      if(!hasContent(v)&&!v.topic_id){toast('先定一个选题，再写文稿',{variant:'info'});router.replace('/studio');return;}
-      const id=v.topic_id??(await request<ChosenTopic>('/api/studio/chosen',{origin:'manual',title:(v.topic||v.title||'未命名选题').trim().slice(0,80),notes:(v.notes??'').slice(0,300)})).id;
-      if(userId)moveDraft(userDraftStorage(window.localStorage,userId),{kind:'course',projectId:'',sceneId:''},{kind:'course',projectId:'',sceneId:id,label:'视频文稿'},{topic_id:id});
-      if(!v.topic_id)toast('这份草稿还没有选题，已按它的标题记成一个选题',{variant:'info'});
-      router.replace('/courses/new?topic='+id);setTopicId(id);
-    })().catch(e=>setError(e instanceof Error?e.message:'读取草稿失败'));
-  },[topicId,draft.blocked]);
-  useEffect(()=>{
-    if(!topicId||draft.blocked)return;
-    void request<ChosenTopic>('/api/studio/chosen/'+encodeURIComponent(topicId)+'?article=true').then(t=>{
-      setChosen(t);setArticleText(t.article?.text??'');
-      if(!hasContent(draft.value))takeTopic(t);              // this topic's draft is empty: start it from the topic
-    }).catch(e=>setError(e instanceof Error?e.message:'读取选题失败'));
-  },[topicId,draft.blocked]);
-  /** Start this topic's draft: the topic-specific fields come from it; audience, length, style, format and theme stay. */
-  function takeTopic(t:ChosenTopic){
-    // A topic from a card brings its direction already chosen: next is the outline, not another round of directions.
-    const ideation=t.plan?{...emptyIdeation(),extras:[t.plan],chosen:t.plan}:emptyIdeation();
-    draft.change({topic_id:t.id,topic:t.title,title:t.title,notes:t.notes.slice(0,300),source:'',outline:'',ideation,research:t.research??null,formula:t.formula??null});
-    if(t.origin==='article')toast('选题来自一篇文章：点「按文章生成文稿」把它改写成视频脚本',{variant:'info',duration:6000});
-  }
   const activePersona=personas.find(p=>p.id===activePersonaId)??null;
   const personaPayload=activePersona?{name:activePersona.name,audience_call:activePersona.audience_call,tone:activePersona.tone,catchphrases:activePersona.catchphrases,banned_words:activePersona.banned_words,ending_cta:activePersona.ending_cta,sample:activePersona.sample}:undefined;
   const blocked=busy||generating||draft.blocked;
@@ -263,15 +230,7 @@ export default function NewCourse(){
     {error && <p role="alert" className="error" style={{margin:'0 0 16px'}}><AlertCircle size={14}/> {error}</p>}
     <DraftNotice {...draft.notice} disabled={busy||generating}/>
     {draft.blocked && draft.notice.pending != null && <p className="hint" role="status">表单已暂时锁定。请先上方「恢复到表单」或「丢弃本机草稿」，再输入。</p>}
-    {chosen&&<div className="topic-bar" aria-label="当前选题">
-      <span className="review-kind">{ORIGIN_LABELS[chosen.origin]}</span>
-      <b>选题：{chosen.title}</b>
-      {chosen.angle&&<span className="hint">角度：{chosen.angle}</span>}
-      {!!chosen.sources.length&&<details><summary>来源 {chosen.sources.length} 条热点</summary>
-        <ul>{chosen.sources.map(s=><li key={s.id}><a href={s.url||undefined} target="_blank" rel="noreferrer noopener">{s.title}</a></li>)}</ul></details>}
-      {chosen.origin==='article'&&!draft.value.source.trim()&&<button type="button" className="btn-accent" disabled={blocked} onClick={()=>setArticleOpen(true)}>按文章生成文稿</button>}
-      <Link href="/studio" className="link-button topic-bar-change">换一个选题</Link>
-    </div>}
+    {chosen&&<TopicBar topic={chosen} canConvert={!draft.value.source.trim()} disabled={blocked} onConvert={()=>setArticleOpen(true)}/>}
 
     <form id="new-course-form" onSubmit={async e=>{e.preventDefault();if(blocked)return;setBusy(true);setError('');
       try{const style=isTeachingStyle(draft.value.teaching_style)?draft.value.teaching_style:'popular';
@@ -429,64 +388,9 @@ export default function NewCourse(){
       </fieldset>
     </form>
 
-    <Modal
-      open={settingsOpen}
-      onClose={()=>setSettingsOpen(false)}
-      title="更多设置"
-      maxWidth="680px"
-      footer={<button type="button" className="btn-modal-confirm primary" onClick={()=>setSettingsOpen(false)}>完成</button>}
-    >
-      <fieldset disabled={blocked} className="more-settings-modal-body" style={{border:0,padding:0,margin:0,minWidth:0}}>
-        <div className="more-settings-row">
-          <label>目标受众（可选）
-            <input maxLength={80} value={draft.value.audience??''} onChange={e=>draft.change({audience:e.target.value})} placeholder="例如：初学者 / 大学生"/>
-          </label>
-          <label>建议时长（可选）
-            <input maxLength={40} value={draft.value.duration_hint??''} onChange={e=>draft.change({duration_hint:e.target.value})} placeholder="例如：3分钟"/>
-          </label>
-        </div>
-        {themes.length>0&&<div>
-          <label style={{marginBottom:'6px'}}>画面主题</label>
-          <ThemePicker themes={themes} value={themeId??''} suggested={suggested} onChange={id=>draft.change({theme_id:id})}/>
-          {suggestion&&<p className="hint">推荐「{themes.find(t=>t.id===suggestion.id)?.name_zh}」：{suggestion.reason}{draft.value.theme_id&&draft.value.theme_id!==suggestion.id?'（你已另选）':''}。</p>}
-          <p className="hint">整门课使用同一个主题，之后可在工作台更换，已确认的章节不用重新生成。</p>
-        </div>}
-        <label>文稿格式
-          <select value={manuscriptFormat} onChange={e=>draft.change({manuscript_format:e.target.value as 'plain'|'markdown'})}>
-            <option value="markdown">Markdown · AI 联合生成口播与素材</option>
-            <option value="plain">纯文本 · 仅口播（兼容旧稿）</option>
-          </select>
-        </label>
-        <label>核心要点（直接生成时使用，可选）
-          <textarea maxLength={1000} rows={3} value={draft.value.outline??''} onChange={e=>draft.change({outline:e.target.value})} placeholder={outlinePlaceholder(isTeachingStyle(draft.value.teaching_style)?draft.value.teaching_style:'popular')}/>
-        </label>
-      </fieldset>
-    </Modal>
-
-
-
-    <Modal
-      open={hooksOpen}
-      onClose={()=>setHooksOpen(false)}
-      title="开场钩子 3 选 1（替换第 1 段口播）"
-      maxWidth="760px"
-      footer={<button type="button" className="btn-modal-cancel" onClick={()=>setHooksOpen(false)}>关闭</button>}
-    >
-      {hooksLoading?<p className="hint"><Spinner size={15} className="icon-spin"/> 正在为当前文稿定制 3 种风格的黄金前 10 秒开场…</p>
-        :<div className="hooks-grid">
-          {hooksList.map(h=><div key={h.type} className="hook-card">
-            <div className="research-item-meta">
-              <span className="research-plat-tag">{h.label}</span>
-              <span className="research-cover-badge">封面大字：{h.cover_line}</span>
-            </div>
-            <p className="hook-opening">「{h.opening}」</p>
-            <p className="hint" style={{margin:0}}>留存原理：{h.why}</p>
-            <div>
-              <button type="button" className="btn-accent research-pitch-use" onClick={()=>applyHook(h)}>替换第 1 段开场</button>
-            </div>
-          </div>)}
-        </div>}
-    </Modal>
+    <SettingsModal open={settingsOpen} onClose={()=>setSettingsOpen(false)} blocked={blocked} value={draft.value} change={draft.change} themes={themes}
+      themeId={themeId} suggested={suggested} suggestion={suggestion} manuscriptFormat={manuscriptFormat}/>
+    <HooksModal open={hooksOpen} onClose={()=>setHooksOpen(false)} loading={hooksLoading} hooks={hooksList} onApply={applyHook}/>
 
 
     <PersonaModal

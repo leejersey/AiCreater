@@ -86,18 +86,24 @@ def check_card(value):
 
 
 def check_formula(value):
+    """A formula within the shared limits (packages/contracts/limits.json); descriptive texts are cut, not refused."""
+    from services.contracts import FORMULA as F
     if not isinstance(value, dict): raise ValueError('object expected')
     steps = value.get('steps')
-    if not isinstance(steps, list) or not 3 <= len(steps) <= 8: raise ValueError('steps: 3–8')
+    low, high = F['steps']
+    if not isinstance(steps, list) or not low <= len(steps) <= high: raise ValueError(f'steps: {low}–{high}')
     out = []
     for s in steps:
-        if not isinstance(s, dict) or s.get('role') not in ROLES: raise ValueError('step.role: one of ' + '、'.join(ROLES))
-        if type(s.get('seconds')) is not int or not 3 <= s['seconds'] <= 60: raise ValueError('step.seconds: 3–60')
-        out.append({'role': s['role'], 'seconds': s['seconds'], 'does': _fit(s.get('does'), 50, 'step.does'), 'technique': _fit(s.get('technique'), 40, 'step.technique')})
-    return {'name': _text(value.get('name'), 20, 'name'), 'fits': _fit(value.get('fits'), 60, 'fits'), 'hook_pattern': _fit(value.get('hook_pattern'), 60, 'hook_pattern'),
-            'steps': out, 'rhythm': _fit(value.get('rhythm'), 60, 'rhythm'), 'visual_rules': _texts(value.get('visual_rules'), 2, 5, 40, 'visual_rules'),
-            'ending': _fit(value.get('ending'), 40, 'ending'), 'variations': _fit(value.get('variations'), 80, 'variations'),
-            'avoid': _texts(value.get('avoid'), 1, 4, 40, 'avoid')}
+        if not isinstance(s, dict) or s.get('role') not in F['roles']: raise ValueError('step.role: one of ' + '、'.join(F['roles']))
+        if type(s.get('seconds')) is not int or not F['step_seconds'][0] <= s['seconds'] <= F['step_seconds'][1]:
+            raise ValueError('step.seconds: {}–{}'.format(*F['step_seconds']))
+        out.append({'role': s['role'], 'seconds': s['seconds'], 'does': _fit(s.get('does'), F['step_does'], 'step.does'),
+                    'technique': _fit(s.get('technique'), F['step_technique'], 'step.technique')})
+    return {'name': _text(value.get('name'), F['name'], 'name'), 'fits': _fit(value.get('fits'), F['fits'], 'fits'),
+            'hook_pattern': _fit(value.get('hook_pattern'), F['hook_pattern'], 'hook_pattern'), 'steps': out,
+            'rhythm': _fit(value.get('rhythm'), F['rhythm'], 'rhythm'), 'visual_rules': _texts(value.get('visual_rules'), *F['visual_rules'], F['item'], 'visual_rules'),
+            'ending': _fit(value.get('ending'), F['ending'], 'ending'), 'variations': _fit(value.get('variations'), F['variations'], 'variations'),
+            'avoid': _texts(value.get('avoid'), *F['avoid'], F['item'], 'avoid')}
 
 
 def formula_lines(formula, markdown=True):

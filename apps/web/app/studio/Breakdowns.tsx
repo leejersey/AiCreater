@@ -3,6 +3,7 @@
 // to the next topic chosen on the 选题 page (onUseFormula).
 import {useEffect,useRef,useState} from 'react';
 import {request} from '../../lib/editor';
+import {useApi} from '../../lib/useApi';
 import {useConfirm} from '../ConfirmContext';
 import {useToast} from '../ToastContext';
 import {BREAKDOWN_STATE,breakdownError,formulaSeconds,pending,segmentBars,unseen,uploadVideo,type Breakdown,type Formula,type SavedFormula} from '../../lib/studio';
@@ -17,15 +18,14 @@ type Draft=SavedFormula&{edited?:boolean};
 
 export function Breakdowns({onUseFormula}:{onUseFormula:(formula:Formula)=>void}){
   const confirm=useConfirm(),toast=useToast();
-  const [data,setData]=useState<Listing|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState<number|null>(null);
+  // The list; while something is being broken down it is read again every few seconds.
+  const listing=useApi<Listing>('/api/studio/breakdowns',{poll:d=>pending(d.breakdowns)?4000:null}),data=listing.data;
+  const load=async()=>{await listing.reload();};
+  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState<number|null>(null);
   const [url,setUrl]=useState(''),[title,setTitle]=useState(''),[text,setText]=useState('');
   const [open,setOpen]=useState<string|null>(null),[detail,setDetail]=useState<Breakdown|null>(null),[picked,setPicked]=useState<string[]>([]);
   const [draft,setDraft]=useState<Draft|null>(null);
   const file=useRef<HTMLInputElement>(null);
-  const load=async()=>setData(await request<Listing>('/api/studio/breakdowns'));
-  useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:'读取失败'));},[]);
-  // While something is being broken down, look again every few seconds.
-  useEffect(()=>{if(!data||!pending(data.breakdowns))return;const t=setTimeout(()=>void load().catch(()=>{}),4000);return()=>clearTimeout(t);},[data]);
   // The open card's details: fetched when it opens or its state changes, not on every poll.
   const openState=data?.breakdowns.find(b=>b.id===open)?.state;
   useEffect(()=>{if(!open){setDetail(null);return;}void request<Breakdown>('/api/studio/breakdowns/'+open).then(setDetail).catch(()=>{});},[open,openState]);
@@ -70,7 +70,7 @@ export function Breakdowns({onUseFormula}:{onUseFormula:(formula:Formula)=>void}
   const list=(data?.breakdowns??[]).filter(b=>!hidden.includes(b.id));
   const formulas=(data?.formulas??[]).filter(f=>!hidden.includes(f.id));
   return <section className="studio-panel">
-    {error&&<p role="alert" className="error"><AlertCircle size={14}/> {error}</p>}
+    {(error||listing.error)&&<p role="alert" className="error"><AlertCircle size={14}/> {error||listing.error}</p>}
     <div className="bd-add">
       <div className="bd-add-col">
         <b>上传对标视频</b>

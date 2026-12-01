@@ -88,3 +88,16 @@ test('the combined view interleaves platform rankings, and batches read plainly'
  assert.deepEqual(interleave([[it('a')],[it('a')]]).length,1);
  assert.match(feedLabel({id:'f',day:'2026-11-30',trigger:'basket',keywords:[],cards:6,starred:2,first:null,created_at:'2026-11-30T06:20:00Z'}),/灵感篮发散 · 6 张 · ★2/);
 });
+
+test('the web checks read the same limits as the API',async()=>{
+ const {BRIEF,FORMULA}=await import('../lib/contracts');
+ const {isResearchBrief}=await import('../lib/research');
+ const {isFormula}=await import('../lib/studio');
+ const ok={facts:['事实'],hooks:[],pain_points:[],pacing:'节奏',viral_style:'balanced',sources:[]};
+ assert.ok(isResearchBrief(ok));                                              // hooks may be empty, as in the API
+ assert.ok(!isResearchBrief({...ok,facts:['字'.repeat(BRIEF.fact+1)]}));
+ const f={name:'三段式',fits:'',hook_pattern:'你以为A',rhythm:'快',ending:'收藏',variations:'无',visual_rules:['图示','大字'],avoid:['照搬'],
+  steps:[{role:'钩子',seconds:5,does:'抛出',technique:'打叉'},{role:'机制',seconds:40,does:'讲清',technique:'点亮'},{role:'总结',seconds:10,does:'结论',technique:'推进'}]};
+ assert.ok(isFormula(f));assert.ok(!isFormula({...f,name:'名'.repeat(FORMULA.name+1)}));
+ assert.ok(!isFormula({...f,steps:f.steps.map(s=>({...s,role:'花絮'}))}));
+});

@@ -196,38 +196,37 @@ def extract_url_content(url: str, *, client: httpx.Client, api_key: str | None =
 
 
 def check_brief(value) -> dict:
-    """Strictly validate a ResearchBrief before feeding it to ideation or manuscript generation."""
+    """Strictly validate a ResearchBrief (limits in packages/contracts/limits.json) before it feeds ideation or a manuscript.
+    Hooks and pain points may be empty: a topic typed in with a few hot items has facts but no ready-made hooks."""
+    from services.contracts import BRIEF as B
     if not isinstance(value, dict):
         raise ValueError('research: object expected')
-    facts = value.get('facts')
-    hooks = value.get('hooks')
-    pain_points = value.get('pain_points')
-    if not isinstance(facts, list) or not 1 <= len(facts) <= 8:
-        raise ValueError('research.facts: 1–8 items')
-    if not isinstance(hooks, list) or not 1 <= len(hooks) <= 6:
-        raise ValueError('research.hooks: 1–6 items')
-    if not isinstance(pain_points, list) or not 1 <= len(pain_points) <= 6:
-        raise ValueError('research.pain_points: 1–6 items')
+    def items(key):
+        got, (low, high) = value.get(key), B[key]
+        if got is None and low == 0: return []
+        if not isinstance(got, list) or not low <= len(got) <= high: raise ValueError(f'research.{key}: {low}–{high} items')
+        return got
+    facts, hooks, pain_points = items('facts'), items('hooks'), items('pain_points')
     viral_style = value.get('viral_style') or 'balanced'
-    if viral_style not in VIRAL_STYLES:
+    if viral_style not in B['viral_styles']:
         raise ValueError('research.viral_style: unknown')
     sources_in = value.get('sources') or []
-    if not isinstance(sources_in, list) or len(sources_in) > 5:
-        raise ValueError('research.sources: at most 5 items')
+    if not isinstance(sources_in, list) or len(sources_in) > B['sources'][1]:
+        raise ValueError(f"research.sources: at most {B['sources'][1]} items")
     sources = []
     for s in sources_in:
         if not isinstance(s, dict):
             raise ValueError('research.source: object expected')
         sources.append({
-            'title': _clean_text(s.get('title') or '参考素材', 160, 'source.title'),
-            'platform_label': _clean_text(s.get('platform_label') or '网页', 30, 'source.platform_label'),
-            'url': _clean_text(s.get('url') or '', 500, 'source.url', allow_empty=True),
+            'title': _clean_text(s.get('title') or '参考素材', B['source_title'], 'source.title'),
+            'platform_label': _clean_text(s.get('platform_label') or '网页', B['source_platform_label'], 'source.platform_label'),
+            'url': _clean_text(s.get('url') or '', B['source_url'], 'source.url', allow_empty=True),
         })
     return {
-        'facts': [_clean_text(f, 160, 'fact') for f in facts],
-        'hooks': [_clean_text(h, 120, 'hook') for h in hooks],
-        'pain_points': [_clean_text(p, 120, 'pain_point') for p in pain_points],
-        'pacing': _clean_text(value.get('pacing') or '', 300, 'pacing'),
+        'facts': [_clean_text(f, B['fact'], 'fact') for f in facts],
+        'hooks': [_clean_text(h, B['hook'], 'hook') for h in hooks],
+        'pain_points': [_clean_text(p, B['pain_point'], 'pain_point') for p in pain_points],
+        'pacing': _clean_text(value.get('pacing') or '', B['pacing'], 'pacing'),
         'viral_style': viral_style,
         'sources': sources,
     }

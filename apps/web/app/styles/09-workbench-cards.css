@@ -1,0 +1,191 @@
+/* 工作台卡片、整片进度、灯箱。 */
+/* ==========================================================================
+   Batch 2: Workbench Glass Cards, Course Progress Bar, Lightbox & Split Hint
+   ========================================================================== */
+.vw-card {
+  background: var(--panel-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  box-shadow: var(--shadow-sm);
+}
+.vw-content > section.vw-chapter-stage {
+  border-bottom: 0;
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.vw-chapter-stage > h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.vw-chapter-badge {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+}
+.vw-chapter-badge[data-status="confirmed"] { color: #3ecf8e; border-color: rgba(62, 207, 142, 0.4); background: rgba(62, 207, 142, 0.1); }
+.vw-chapter-badge[data-status="review"] { color: #f2bd64; border-color: rgba(242, 189, 100, 0.4); background: rgba(242, 189, 100, 0.1); }
+.vw-chapter-badge[data-status="running"] { color: #4dd2ff; border-color: rgba(77, 210, 255, 0.4); background: rgba(77, 210, 255, 0.1); }
+.vw-chapter-badge[data-status="needs_voice"] { color: #fb923c; border-color: rgba(251, 146, 60, 0.4); background: rgba(251, 146, 60, 0.1); }
+.vw-chapter-badge[data-status="needs_timing"] { color: #facc15; border-color: rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.1); }
+
+.vw-course-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 16px 0 20px;
+}
+.vw-course-bar-left {
+  flex: 1;
+  min-width: 220px;
+}
+.vw-progress-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vw-progress-text {
+  font-size: 13px;
+}
+.vw-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+  max-width: 420px;
+}
+.vw-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  transition: width 0.3s ease;
+}
+.vw-course-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.vw-batch-more {
+  position: relative;
+}
+.vw-batch-more > summary {
+  list-style: none;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+}
+.vw-batch-more > summary::-webkit-details-marker { display: none; }
+.vw-batch-more[open] > summary { color: var(--text-main); border-color: var(--accent); }
+.vw-batch-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 240px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: #141417;
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+}
+.vw-batch-popover button { width: 100%; justify-content: center; }
+
+.vw-step.vw-card {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.vw-chapter-editor.vw-card { margin: 0; }
+.vw-split-preview {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-light);
+  border: 1px solid var(--line-accent);
+  color: var(--accent-hover);
+  font-size: 12.5px;
+}
+
+.vw-frame-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #000;
+  cursor: zoom-in;
+  transition: border-color var(--transition-fast), transform var(--transition-fast);
+}
+.vw-frame-btn:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.vw-media-links {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+/* Lightbox Overlay */
+.vw-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(3, 6, 12, 0.88);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.vw-lightbox-body {
+  width: min(1200px, 96vw);
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #141417;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  box-shadow: var(--shadow-lg);
+}
+.vw-lightbox-body header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 0;
+}
+.vw-lightbox-body header::after { display: none; }
+.vw-lightbox-body img {
+  display: block;
+  width: 100%;
+  max-height: 76vh;
+  object-fit: contain;
+  background: #000;
+  border-radius: var(--radius-sm);
+}
+.vw-lightbox-nav {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}

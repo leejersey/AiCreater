@@ -1,0 +1,90 @@
+/* 账号与作品库页面。 */
+/* ==========================================================================
+   Account & Course Management Pages
+   ========================================================================== */
+.account-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 28px;
+  background: rgba(10, 15, 26, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.account-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.account-nav-brand {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none !important;
+}
+
+.account-nav-divider {
+  color: var(--line-strong);
+  font-size: 13px;
+  user-select: none;
+}
+
+.account-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  transition: color var(--transition-fast);
+  text-decoration: none !important;
+}
+
+.account-nav-link:hover {
+  color: #ffffff;
+}
+
+.account-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.account-nav-right span {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  padding: 4px 12px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-page {
+  max-width: 460px;
+  margin: 60px auto;
+  background: var(--panel-glass);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xl);
+  padding: 40px;
+  box-shadow: var(--shadow-lg), 0 0 60px rgba(0, 0, 0, 0.5);
+  position: relative;
+}
+
+.account-page::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 120px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+}

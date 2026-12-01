@@ -34,7 +34,7 @@ test('a failure offers the action that fixes it',async()=>{
  const {failureAction}=await import('../lib/visual-workbench');
  const {createElement}=await import('react');
  const {renderToStaticMarkup}=await import('react-dom/server');
- const {VisualTaskProgress}=await import('../app/VisualWorkbench');
+ const {VisualTaskProgress}=await import('../app/workbench/status');
  const failed=(error_code:string,llm='account')=>parseVisualJobs({jobs:[{id:'a1',project_id:'p',scene_id:'s1',kind:'agent',state:'failed',error:'失败',error_code,result:null,
   input_summary:{model:'m',max_turns:25,llm:{source:llm,model:'qwen-plus'}}}]},'p')[0];
  assert.equal(failureAction(failed('agent_provider_auth'))?.href,'/account');
@@ -59,7 +59,7 @@ test('a feedback note names the moment and the sentence narrated then',async()=>
 test('review mode plays the chapter waiting for confirmation with its actions and keys',async()=>{
  const {createElement}=await import('react');
  const {renderToStaticMarkup}=await import('react-dom/server');
- const {ReviewMode}=await import('../app/VisualWorkbench');
+ const {ReviewMode}=await import('../app/workbench/ReviewMode');
  const [job]=agent(passed);
  const html=renderToStaticMarkup(createElement(ReviewMode,{projectId:'p',items:[{index:2,row:scene('ready',true),job}],disabled:false,onAccept:async()=>{},onRevise(){},onClose(){}}));
  for(const text of ['连续审片 · 第 3 章（1/1）','确认此版本（Enter）','在当前画面提意见','按意见修改（付费）','跳过（J）','上一章（K）','autoPlay'.toLowerCase()])assert.ok(html.toLowerCase().includes(text.toLowerCase()),text);
@@ -81,7 +81,7 @@ test('the course pipeline confirmation lists what may be voiced and generated, a
 });
 
 test('costs read in yuan where prices are known and in tokens otherwise',async()=>{
- const {costSummary}=await import('../app/VisualWorkbench');
+ const {costSummary}=await import('../app/workbench/status');
  const {visualAgentAction}=await import('../lib/visual-workbench-actions');
  const base={voice:{characters:1000,cny:0.3},agent:{server:{input:80000,cached_input:60000,output:20000,cny:null},own_model:{input:0,output:0}},
   prices:{deepseek_configured:false},next_agent:{max_output_tokens:300000,max_output_cny:null}};
@@ -94,7 +94,7 @@ test('costs read in yuan where prices are known and in tokens otherwise',async()
 test('a picture that follows the voice-over says so after re-voicing, and offers its re-render',async()=>{
  const {createElement}=await import('react');
  const {renderToStaticMarkup}=await import('react-dom/server');
- const {ThemeNotice}=await import('../app/VisualWorkbench');
+ const {ThemeNotice}=await import('../app/workbench/AgentPanel');
  const {parseThemes}=await import('../lib/themes');
  const themes=parseThemes([{id:'blueprint',name:'b',name_zh:'蓝图',description_zh:'d',mood:[],best_for:[],dark:true,default:true,preview:{background:'#000000',surface:'#111111',foreground:'#ffffff',accent:'#00ffff'}}]);
  const [job]=parseVisualJobs({jobs:[{id:'a1',project_id:'p',scene_id:'s1',kind:'agent',current:true,input_summary:{model:'m',max_turns:25,theme_id:'blueprint',retimable:true,timing_current:false},...passed}]},'p');

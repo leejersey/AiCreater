@@ -43,7 +43,7 @@ test('a course draft keeps a valid theme choice',()=>{
 test('the Agent panel says when a version was drawn in an older theme, and offers a free re-render',async()=>{
  const {createElement}=await import('react');
  const {renderToStaticMarkup}=await import('react-dom/server');
- const {ThemeNotice}=await import('../app/VisualWorkbench');
+ const {ThemeNotice}=await import('../app/workbench/AgentPanel');
  const themes=parseThemes([theme('blueprint'),theme('chalk-garden'),theme('paper-press')]);
  const [agent]=parseVisualJobs({jobs:[{id:'a1',project_id:'p',scene_id:'s',kind:'agent',state:'succeeded',current:true,
   input_summary:{model:'deepseek-flash-thinking',max_turns:25,theme_id:'blueprint'},
@@ -74,7 +74,7 @@ test('the manuscript decides the suggestion when its words clearly point one way
 test('a version drawn with another accent is not the course look, and says which accent',async()=>{
  const {createElement}=await import('react');
  const {renderToStaticMarkup}=await import('react-dom/server');
- const {ThemeNotice}=await import('../app/VisualWorkbench');
+ const {ThemeNotice}=await import('../app/workbench/AgentPanel');
  const {sameLook}=await import('../lib/visual-workbench');
  const themes=parseThemes([theme('blueprint'),theme('paper-press')]);
  const [agent]=parseVisualJobs({jobs:[{id:'a1',project_id:'p',scene_id:'s',kind:'agent',state:'succeeded',current:true,

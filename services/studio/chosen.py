@@ -89,7 +89,7 @@ def card_to_plan(card, formula=None):
 def items_to_research(items, title):
     evidence = items_to_evidence(items)
     if not evidence: return None
-    return {'facts': [_cut(e['text'], 160) for e in evidence[:8]], 'hooks': [], 'pain_points': [],
+    return {'facts': [_cut(e['text'], 160) for e in evidence[:8]], 'hooks': [], 'pain_points': [],   # allowed empty by the shared limits
             'pacing': _cut(f'选题：{title}。依据挑选的热点展开。', 300), 'viral_style': 'balanced',
             'sources': [{'title': _cut(e['source'].get('title') or '参考素材', 160), 'platform_label': _cut(e['source'].get('platform_label') or '网页', 30),
                          'url': e['source'].get('url') or ''} for e in evidence[:5]]}

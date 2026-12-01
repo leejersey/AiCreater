@@ -1,0 +1,388 @@
+/* 三栏工作区。 */
+/* ==========================================================================
+   Three-Column Studio Workspace
+   ========================================================================== */
+
+aside, .editor {
+  background: var(--panel-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-panel);
+  min-width: 0;
+  transition: border-color var(--transition-normal);
+}
+
+aside {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+aside:hover, .editor:hover {
+  border-color: var(--line-strong);
+}
+
+aside > button {
+  width: 100%;
+  text-align: left;
+  margin-bottom: 8px;
+}
+
+/* Center Stage Area */
+.center {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Video Stage Viewport */
+
+.empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 32px;
+  color: var(--text-secondary);
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.03), transparent 60%);
+}
+
+.empty b {
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  letter-spacing: -0.01em;
+}
+
+.empty p {
+  max-width: 440px;
+  font-size: 13.5px;
+  margin: 4px 0 16px;
+  line-height: 1.6;
+}
+
+.empty pre {
+  text-align: left;
+  max-width: 100%;
+  max-height: 140px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+/* Toolbars & Action Sets */
+
+/* Buttons & Links System */
+button, a.primary-link, a[role="button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+  padding: 8px 15px;
+  cursor: pointer;
+  text-decoration: none !important;
+  transition: all var(--transition-fast);
+  box-shadow: var(--shadow-sm);
+  user-select: none;
+}
+
+button:hover, a.primary-link:hover, a[role="button"]:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--line-accent);
+  color: #ffffff;
+  transform: translateY(-1px);
+  text-decoration: none !important;
+}
+
+button:active, a.primary-link:active, a[role="button"]:active {
+  transform: translateY(0) scale(0.98);
+  text-decoration: none !important;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none !important;
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--line);
+}
+
+/* Primary High-Impact Buttons */
+.primary, .primary-link {
+  background: var(--primary-bg) !important;
+  border-color: rgba(56, 189, 248, 0.5) !important;
+  color: #09090b !important;  /* --primary-bg is near-white: white text was unreadable (继续制作, 下载整课 MP4) */
+  font-weight: 600;
+  box-shadow: 0 2px 12px rgba(56, 189, 248, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  text-decoration: none !important;
+}
+
+.primary:hover, .primary-link:hover {
+  background: var(--primary-hover) !important;
+  box-shadow: 0 4px 18px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  border-color: var(--accent) !important;
+  text-decoration: none !important;
+}
+
+/* Active State */
+.active {
+  background: rgba(56, 189, 248, 0.15) !important;
+  border-color: var(--accent) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+}
+
+/* General Link */
+a {
+  color: var(--accent);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+a:hover {
+  color: var(--accent-hover);
+  text-decoration: none;
+}
+
+/* 仅在纯文本段落内的行内链接保留悬停下划线 */
+p a:hover, .hint a:hover, .notice a:hover, .error a:hover {
+  text-decoration: underline;
+}
+
+/* Form Controls & Inputs */
+label {
+  display: block;
+  margin: 14px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #e5e7eb;
+}
+
+input, textarea, select {
+  width: 100%;
+  background: rgba(10, 15, 26, 0.75);
+  border: 1px solid var(--line-strong);
+  color: var(--text-main);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: 13.5px;
+  margin-top: 6px;
+  transition: all var(--transition-fast);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+input[type="search"] {
+  border-radius: 9999px;
+  padding-left: 16px;
+}
+
+input:hover, textarea:hover, select:hover {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: rgba(10, 15, 26, 0.95);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25), inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 80px;
+  line-height: 1.6;
+}
+
+/* Checkbox Style */
+
+/* Code & Preformatted Text */
+.code, pre {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  tab-size: 2;
+}
+
+pre {
+  background: #080c14;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 380px;
+  overflow: auto;
+}
+
+/* Fieldset & Details (Collapsibles) */
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  margin: 16px 0;
+  padding: 16px 20px;
+  min-width: 0;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+legend {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+details {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.02);
+  transition: all var(--transition-normal);
+}
+
+details[open] {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+summary {
+  cursor: pointer;
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 13.5px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: color var(--transition-fast);
+  user-select: none;
+}
+
+summary:hover {
+  color: var(--accent);
+}
+
+/* Icon & Indicator System */
+.icon-svg {
+  display: inline-block;
+  vertical-align: -0.125em;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast), color var(--transition-fast);
+}
+
+.icon-spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+button .icon-svg, a .icon-svg {
+  margin-right: 6px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  line-height: 1.2;
+}
+
+.status-pill.ready {
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.status-pill.needs_voice {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.status-pill.needs_timing {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.status-pill.running {
+  background: rgba(139, 92, 246, 0.15);
+  color: #c084fc;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+}
+
+.scene-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.scene-type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+/* Scene Items & Movement Controls */
+
+/* Background Jobs List */
+.job {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+
+/* Specific Course Details Section */
+
+li > button {
+  margin: 4px 8px;
+}
+
+/* Draft Preview Card */
+
+/* Line Options in Code Highlighting */

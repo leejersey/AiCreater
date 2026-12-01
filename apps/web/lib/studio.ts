@@ -1,6 +1,7 @@
 // 选题台 (services/studio/topics.py): the account's keywords, daily topic cards with their evidence, and handing a card to
 // the new-video page as a research brief, so its facts and sources reach the manuscript and the content review.
 import type {Evidence} from './review';
+import {FORMULA,within} from './contracts';
 import type {HotItem} from './hot';
 
 export const PLATFORM_LABELS: Record<string,string> = {bilibili:'B站',douyin:'抖音',xiaohongshu:'小红书',wechat:'公众号',youtube:'YouTube'};
@@ -39,10 +40,11 @@ export type Formula = {name:string;fits:string;hook_pattern:string;steps:Formula
 export type SavedFormula = {id:string;breakdown_ids:string[];formula:Formula;confirmed:boolean;created_at:string};
 /** A confirmed formula kept in the new-video draft (the API checks it again: services/studio/breakdowns.check_formula). */
 export function isFormula(v:unknown):v is Formula {
-  const f=v as Formula,str=(x:unknown,max:number)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
-  return !!f&&typeof f==='object'&&str(f.name,40)&&str(f.hook_pattern,120)&&Array.isArray(f.steps)&&f.steps.length>=3&&f.steps.length<=8&&
-    f.steps.every(s=>!!s&&str(s.role,10)&&Number.isInteger(s.seconds)&&str(s.does,100)&&str(s.technique,80))&&str(f.rhythm,120)&&str(f.ending,80)&&
-    Array.isArray(f.visual_rules)&&Array.isArray(f.avoid)&&typeof f.fits==='string'&&typeof f.variations==='string';
+  const f=v as Formula,F=FORMULA,str=(x:unknown,max:number)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
+  const list=(x:unknown,count:number[])=>Array.isArray(x)&&within(x.length,count)&&x.every(i=>str(i,F.item));
+  return !!f&&typeof f==='object'&&str(f.name,F.name)&&str(f.hook_pattern,F.hook_pattern)&&Array.isArray(f.steps)&&within(f.steps.length,F.steps)&&
+    f.steps.every(s=>!!s&&F.roles.includes(s.role)&&Number.isInteger(s.seconds)&&within(s.seconds,F.step_seconds)&&str(s.does,F.step_does)&&str(s.technique,F.step_technique))&&
+    str(f.rhythm,F.rhythm)&&str(f.ending,F.ending)&&list(f.visual_rules,F.visual_rules)&&list(f.avoid,F.avoid)&&typeof f.fits==='string'&&typeof f.variations==='string';
 }
 
 export const BREAKDOWN_STATE = {queued:'排队中',running:'拆解中',succeeded:'已完成',failed:'失败'} as const;

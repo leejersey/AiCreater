@@ -1,0 +1,17 @@
+{
+  "_comment": "One source for the limits both sides check: services/contracts.py (Python) and apps/web/lib/contracts.ts (TypeScript). Lengths are characters; [low, high] are counts.",
+  "formula": {
+    "name": 20, "fits": 60, "hook_pattern": 60, "rhythm": 60, "ending": 40, "variations": 80,
+    "steps": [3, 8], "step_does": 50, "step_technique": 40, "step_seconds": [3, 60],
+    "roles": ["钩子", "痛点", "冲突", "证据", "机制", "转折", "总结", "行动引导"],
+    "visual_rules": [2, 5], "avoid": [1, 4], "item": 40
+  },
+  "brief": {
+    "facts": [1, 8], "fact": 160,
+    "hooks": [0, 6], "hook": 120,
+    "pain_points": [0, 6], "pain_point": 120,
+    "pacing": 300,
+    "sources": [0, 5], "source_title": 160, "source_platform_label": 30, "source_url": 500,
+    "viral_styles": ["balanced", "short_video", "deep_article", "myth_bust"]
+  }
+}

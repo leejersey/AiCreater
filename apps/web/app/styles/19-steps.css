@@ -1,0 +1,20 @@
+/* 进度条（选题页、文稿页、工作台、作品库）。 */
+/* 课程进度条（工作台与作品库） */
+.course-steps { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.course-steps li { display: flex; align-items: center; }
+.course-steps li + li::before { content: ''; width: 14px; height: 1px; background: var(--line-strong); margin-right: 4px; }
+.course-steps button, .course-steps li > span { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 12.5px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-secondary); }
+.course-steps small { font-size: 11px; opacity: .8; }
+.course-step-dot { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; border: 1px solid var(--line-strong); }
+.course-steps li[data-state=done] .course-step-dot { background: var(--accent-light); border-color: var(--line-accent); color: var(--accent); }
+.course-steps li[data-state=current] button, .course-steps li[data-state=current] > span { border-color: var(--line-accent); color: var(--text-main); }
+.course-steps li[data-state=blocked] button, .course-steps li[data-state=blocked] > span { border-color: var(--warning-border); color: var(--text-main); }
+.course-card .course-steps { margin: 8px 0 0; }
+.course-card .course-steps li > span { padding: 2px 6px; font-size: 11.5px; }
+.course-card .course-steps li + li::before { width: 6px; }
+.topic-info { display: flex; flex-direction: column; gap: 6px; }
+.topic-info h3 { font-size: 13px; margin: 8px 0 0; color: var(--text-secondary); }
+.topic-info ul, .topic-info ol { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.topic-info-title { display: flex; gap: 8px; align-items: center; margin: 0; }
+.flow-bar { margin: 0; }
+.flow-bar li > span { padding: 3px 9px; font-size: 12px; }
