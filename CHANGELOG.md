@@ -4,6 +4,10 @@
 
 ---
 
+## 2026-12-14
+
+- **03:31** 设计文档：模版、编辑、复刻与 MCP（`docs/superpowers/specs/2026-12-14-templates-editing-recreate-mcp-design.md`）与开发计划（`docs/superpowers/plans/2026-12-14-templates-editing-recreate-mcp.md`），对标 openmotion。画面分两种：版式画面（手写参数化版式 + 模型填字段，便宜、可直接改）和定制画面（Scene Agent，文字放进 `content`，可直接改）；首批 16 个版式、12 套整片模版（结构 + 版式 + 视觉 + 节奏 + 本机渲染的样片）；工作台「编辑」视图（章节时间线、停留、转场、背景音乐、属性面板、上传图片）；复刻 = 拆解 → 镜头表 → 本视频专用模版 → 用自己的内容生成 → 3–4 个时刻并排对比，只复刻结构和风格；本地 stdio MCP（访问令牌、付费工具先估价再确认）。已确认：继续用 Remotion 自建，MCP 先做本地，顺序 模版 → 编辑 → 复刻 → MCP。尚未开发。
+
 ## 2026-11-30
 
 - **20:21** README 更新到当前状态：开头的流程从「选题」开始；文稿页按选题、讲法、按阶段的工具、按选题的本机草稿重写；检索列按需加载与检索次数；进度条三页共用并从「选题」开始；统一用「视频 / 文稿 / 整片 / 完整视频」的说法；去掉已删除的 `/api/research/*` 说明；快速开始改为「开始选题 → 定下选题 → 写文稿 → 创建视频」；目录结构补上 `services/studio/`、按领域拆分的 `services/api/`、`llm_client.py`、`packages/contracts/`、`apps/web/e2e/` 等。
