@@ -36,3 +36,32 @@ DROP TRIGGER IF EXISTS project_modified ON projects;
 CREATE TRIGGER project_modified BEFORE UPDATE OF revision ON projects
 FOR EACH ROW WHEN (OLD.revision IS DISTINCT FROM NEW.revision) EXECUTE FUNCTION touch_project_updated_at();
 CREATE INDEX IF NOT EXISTS projects_owner_idx ON projects(owner_id);
+-- 2026-12-14：访问令牌。personal：个人中心创建，给终端 / IDE 里的 Agent 连 MCP；session：网页启动的 Agent 会话，只能操作一个项目、短期有效。只存哈希。
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind text NOT NULL CHECK (kind IN ('personal', 'session')),
+    name text NOT NULL,
+    token_hash text NOT NULL UNIQUE CHECK (length(token_hash)=64),
+    project_id uuid REFERENCES projects(id) ON DELETE CASCADE,
+    paid boolean NOT NULL DEFAULT false,
+    expires_at timestamptz,
+    last_used_at timestamptz,
+    revoked_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS api_tokens_user_idx ON api_tokens(user_id, created_at DESC);
+-- 付费操作的确认：Agent 发起（带估价），人在网页上确认（或个人令牌开了付费权限时由 IDE 自己的工具确认把关），执行一次即作废。
+CREATE TABLE IF NOT EXISTS confirmations (
+    id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    project_id uuid REFERENCES projects(id) ON DELETE CASCADE,
+    action text NOT NULL,
+    params jsonb NOT NULL,
+    estimate jsonb NOT NULL,
+    state text NOT NULL CHECK (state IN ('pending', 'approved', 'rejected', 'used', 'expired')),
+    result jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    decided_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS confirmations_project_idx ON confirmations(project_id, created_at DESC);

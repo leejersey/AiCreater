@@ -1,7 +1,9 @@
 """Authentication routes and a single deny-by-default resource dependency."""
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+import re
 from services.accounts.auth import COOKIE, SESSION_SECONDS
+from services.accounts.tokens import Tokens
 from services.accounts.model_settings import ModelSettings
 from services.projects.store import StoreError
 
@@ -31,6 +33,26 @@ class Empty(BaseModel):
 
 COURSE_PATHS=('/api/projects/','/api/scenes/','/api/jobs/')
 
+# What an agent's bearer token may call: reads, free edits, local renders, exports and confirmations. Server-paid calls
+# (voice, the Agent, content-model calls, paid search) are not here: paid work runs only through a confirmation.
+_P='[^/]+'
+TOKEN_ROUTES=[(m,re.compile('^'+r+'$')) for m,r in [
+    ('GET',r'/api/auth/me'),('GET',r'/api/themes'),('GET',r'/api/templates(/.*)?'),('GET',r'/api/projects(/.*)?'),
+    ('GET',r'/api/jobs/'+_P),('GET',r'/api/studio/hot'),('GET',r'/api/confirmations/'+_P),
+    ('POST',r'/api/projects'),('POST',r'/api/projects/'+_P+r'/(script|template|review)'),
+    ('POST',r'/api/projects/'+_P+r'/visual/(prepare|layout|custom|check|export|layouts/render|layouts/chapters/'+_P+')'),
+    ('POST',r'/api/projects/'+_P+r'/visual/chapters/'+_P+r'/(split|merge-next|delete|restore)'),
+    ('POST',r'/api/projects/'+_P+r'/visual/'+_P+r'/(text|accept|restyle|cancel)'),
+    ('POST',r'/api/scenes/'+_P+r'/timing'),('POST',r'/api/confirmations'),('POST',r'/api/confirmations/'+_P+r'/(approve|execute)'),
+    ('PATCH',r'/api/projects/'+_P+r'/visual/chapters/'+_P),('PATCH',r'/api/projects/'+_P+r'/theme'),
+]]
+PAID_QUERY=('load','force')  # /api/studio/hot?load=1 or force=1 runs a paid search
+
+
+def token_allowed(method,path,query):
+    if method=='GET' and path=='/api/studio/hot' and any(k in query for k in PAID_QUERY): return False
+    return any(m==method and r.fullmatch(path) for m,r in TOKEN_ROUTES)
+
 
 def access(request:Request):
     if not request.app.state.authentication: return
@@ -40,7 +62,18 @@ def access(request:Request):
     if request.method not in ('GET','HEAD','OPTIONS') and kind!='application/json' and not upload:
         raise StoreError('content_type','写入请求必须为JSON')
     if request.url.path in ('/api/auth/register','/api/auth/login'): return
-    user=request.app.state.accounts.current(request.cookies.get(COOKIE))
+    bearer=request.headers.get('authorization','')
+    if bearer.startswith('Bearer '):
+        # An agent (MCP): allowlisted routes only, and a session token only for its own project.
+        found=Tokens(request.app.state.store).verify(bearer[7:].strip())
+        user=found['user'];request.state.token=found['token']
+        if not token_allowed(request.method,request.url.path,request.query_params):
+            raise StoreError('forbidden','这个操作不能由 Agent 直接调用；付费操作须经确认')
+        project=found['token']['project_id']
+        if project and request.url.path.startswith(COURSE_PATHS):request.app.state.accounts.authorize_project(project,request.path_params)
+    else:
+        user=request.app.state.accounts.current(request.cookies.get(COOKIE))
+        request.state.token=None
     request.state.user=user
     from services.workflow.usage_log import request_scope
     scope=request_scope.get()

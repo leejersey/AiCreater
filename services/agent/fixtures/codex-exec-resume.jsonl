@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a277f6-a1bf-7a11-8aa9-ce33bfb7393c"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"loading hooks from both /HOME/.codex/hooks.json and /HOME/.codex/config.toml; prefer a single representation for this layer"}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"hello"}}
+{"type":"turn.completed","usage":{"input_tokens":111527,"cached_input_tokens":91994,"cache_write_input_tokens":0,"output_tokens":89,"reasoning_output_tokens":0}}

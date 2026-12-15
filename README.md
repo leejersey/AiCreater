@@ -82,6 +82,13 @@ Markdown 使用固定格式：每段 `## [s1] 标题`（ID 唯一），依次包
 - **按版式出画面**：工作台「画面版式」里，一次内容模型调用（计费、几秒到几十秒）为每章挑版式并写出画面文字（套了模版时按模版每一步建议的版式）；每章的版式和文字都能手改；出画面在本机进行，**不调用模型、免费**，同样经过编译、几何审计、空白帧和另一套时间轴的检查。也可以「配音并按版式生成整片」：只有配音计费。
 - **改画面文字（免费）**：已通过检查的版本，版式画面按字段改，Agent 画面按它自己的 `content` 改（字段不变、文字可改），保存后本机重新检查并渲染；文字放不下会说明是哪项检查没过，原版本保留。
 
+### 🔌 MCP：让 Codex / Antigravity / Claude Code 来做视频
+
+- 本项目是一个 MCP 服务（`python -m services.mcp`，stdio），28 个工具：项目与文稿（建项目、读写整份分镜稿、改 / 拆 / 合 / 删章节）、模版与主题、版式（设版式和文字）、画面（`check_scene` 检查自己写的 `Scene.tsx` 并返回审计和关键帧、`render_chapter` 按版式或定制源码出画面、改画面文字、确认版本）、配音（付费，见下）、内容审核、导出与任务等待、免费热点源。
+- 连接：个人中心「连接 Agent」创建令牌，复制给出的命令（`codex mcp add …` / `agy mcp add …` / `claude mcp add …`）。令牌只能用一份白名单里的接口：读取、免费编辑、本机渲染和导出；服务端花钱的接口（配音、Agent、内容模型、付费检索）一律不可达。
+- 付费操作经确认：Agent 调用 `request_voice` 只会生成一条带估价的确认，网页顶部出现「Agent 请求：为第 x 章配音，约 ¥…」，你点确认后 Agent 再 `run_confirmed` 执行一次（30 分钟内有效）。创建令牌时勾选「允许它自己确认付费操作」后，由 Agent 客户端自己的工具确认来把关。
+- 网页里的 Agent 面板（左对话、右编辑）在开发中，见 [Agent 工作室计划](docs/superpowers/plans/2026-12-14-agent-studio.md)。
+
 ### 🤖 Scene Agent：分镜稿 + skill → 视频
 
 ```
@@ -280,8 +287,9 @@ packages/
   contracts/               前后端共用的数据限制（limits.json：爆款公式、参考简报）
 
 services/
-  api/                     FastAPI 后端：app.py（应用与课程）、manuscripts.py（文稿）、studio.py（选题与拆解）、templates.py（模版）、review.py（内容审核）、activity.py（任务与用量）、visual.py（画面）、accounts.py、common.py
-  accounts/                用户注册、认证与会话管理
+  mcp/                     MCP 服务（stdio）：Agent 用的工具，经 HTTP API 操作项目
+  api/                     FastAPI 后端：app.py（应用与课程）、agent_access.py（令牌与付费确认）、manuscripts.py（文稿）、studio.py（选题与拆解）、templates.py（模版）、review.py（内容审核）、activity.py（任务与用量）、visual.py（画面）、accounts.py、common.py
+  accounts/                用户注册、认证与会话、访问令牌（tokens.py）、付费确认（confirmations.py）
   projects/                项目、配音/对齐任务、统一任务表与租约（leases.py）、费用参考、TOS 存储（storage.py）与补传命令（sync_storage.py）
   visual/                  Agent / 版式 / 改字任务、完整视频导出与主题重渲染、章节编辑及执行逻辑；layouts.py（版式字段校验）、layout_fill.py（按版式填写）
   studio/                  选题：模版（templates.py）、热点墙（hotwall.py）、灵感篮 / 发散 / 已定选题（chosen.py）、每日选题（topics.py）、对标拆解（breakdowns.py、media.py）、后台队列（queue.py）
@@ -308,6 +316,7 @@ docs/                      Scene Agent 设计、本地运维、依赖许可，�
 | [Scene Agent 运行记录](packages/scene-agent/eval/runs.md) | 每次真实模型运行的结果、用量与问题 |
 | [本地运维](docs/local-operations.md) | 工作台启停、任务执行器、火山 TOS 配置 |
 | [依赖许可](docs/dependency-license-review.md) | 第三方依赖许可审查 |
+| [Agent 工作室](docs/superpowers/specs/2026-12-14-agent-studio-design.md) | 左边 Agent 对话、右边编辑，MCP 为核心；[开发计划](docs/superpowers/plans/2026-12-14-agent-studio.md)（第一期 MCP 与令牌已完成） |
 | [模版、编辑、复刻与 MCP](docs/superpowers/specs/2026-12-14-templates-editing-recreate-mcp-design.md) | 四期设计与[开发计划](docs/superpowers/plans/2026-12-14-templates-editing-recreate-mcp.md)（第一期模版与版式已完成） |
 | [设计记录](docs/superpowers/) | 账号、配音、对齐、存储、费用参考等功能的实现计划与设计 |
 

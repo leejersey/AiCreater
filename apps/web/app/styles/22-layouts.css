@@ -68,3 +68,13 @@
 .template-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .tpl-picker .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .tpl-picker .tpl-body { padding: 8px 10px 10px; }
+
+/* ---- agent tokens and confirmations ---- */
+.agent-token-form { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin: 12px 0; }
+.agent-token-form label { display: grid; gap: 4px; font-size: 13px; }
+.agent-token-made { border: 1px solid var(--line-accent); background: var(--accent-light); border-radius: var(--radius-md); padding: 10px 14px; display: grid; gap: 8px; }
+.agent-token-value { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
+.agent-token-cmd pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; margin: 4px 0; padding: 8px; border-radius: var(--radius-sm); background: var(--panel-glass); border: 1px solid var(--line); }
+.agent-token-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.agent-token-list li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.agent-confirm { border: 1px solid var(--warning-border); background: var(--warning-bg); border-radius: var(--radius-md); padding: 10px 14px; margin: 0 0 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

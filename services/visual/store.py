@@ -20,7 +20,8 @@ RESULT_FIELDS = frozenset({'sha256', 'requests_dispatched', 'frames', 'video', '
     'status', 'reason', 'turns', 'usage', 'model', 'finish_by', 'content', 'failed'})
 # Agent-kind jobs that run no model: a layout filled with content, or an earlier scene with edited words. They go
 # through the same gates and are confirmed, exported, restyled and re-timed like Agent versions; nothing is billed.
-FREE_MODELS = ('layout', 'edit')
+FREE_MODELS = ('layout', 'edit', 'custom')
+MAX_SOURCE = 200 * 1024
 FILE_NAME = re.compile(r'(?:source\.txt|kit\.txt|video\.mp4|video\.srt|stills/frame-\d+\.png)')
 HASH = re.compile(r'[a-f0-9]{64}')
 FAILURE = '视频生成未完成，程序已保存诊断和已有产物；未自动重试。'
@@ -89,6 +90,7 @@ class VisualJobs:
             summary['source'] = data['model']
             if data.get('layout'): summary['layout_id'] = data['layout'].get('id')
             if data.get('edit'): summary['edit_of'] = data['edit'].get('job_id')
+            if data.get('custom'): summary['source_sha256'] = data['custom'].get('sha256')
         elif row['kind'] == 'agent': summary['source'] = 'agent'
         if row['kind'] == 'restyle': summary['agent_id'] = data.get('agent_id')
         if row['kind'] == 'agent' and isinstance(data.get('revision'), dict):
@@ -227,6 +229,58 @@ class VisualJobs:
             self._remove(conn, project, row)
             conn.execute('UPDATE projects SET revision=revision+1 WHERE id=%s', [project['id']])
             return self.store._read(conn, project['id'])
+
+    def replace_script(self, project_id, expected_revision, markdown):
+        """A new storyboard manuscript for the whole video (what an agent writes): the chapters are rebuilt from its
+        sections. Old chapters, with their voice and videos, are removed (their jobs stay in the history)."""
+        from services.workflow.manuscript_document import narration_text, parse_document
+        from services.workflow.providers import ProviderError
+        if not isinstance(markdown, str) or not markdown.strip() or len(markdown) > 24000:
+            raise StoreError('validation', '文稿须为 1–24000 个字符的 Markdown 分镜')
+        try:
+            document = {'markdown': markdown, **parse_document(markdown)}
+            source = narration_text(document)
+        except ProviderError as problem: raise StoreError('validation', str(problem)) from None
+        parts = [part for section in document['sections'] for part in partition_narration(section['narration'])]
+        if len(parts) > MAX_CHAPTERS: raise StoreError('validation', f'最多 {MAX_CHAPTERS} 章')
+        unicode_valid([markdown, source])
+        with self.store.connection() as conn:
+            project = self.store._structure_project(conn, project_id, expected_revision)
+            if conn.execute("SELECT 1 FROM jobs WHERE project_id=%s AND state IN ('queued','running') LIMIT 1", [project['id']]).fetchone():
+                raise StoreError('not_ready', '项目内有任务进行中，结束后再改文稿')
+            for row in reversed(project['scenes']): self._remove(conn, project, row)
+            conn.execute("""UPDATE projects SET source_text=%s,config=jsonb_set(config,'{manuscript}',%s),revision=revision+1 WHERE id=%s""",
+                         [source, Jsonb(document), project['id']])
+            project = self.store._read(conn, project['id'])
+            for part in parts:
+                project = self.store._insert_scene(conn, project, chapters.chapter(part, None), len(project['scenes']), 'needs_voice')
+            return project
+
+    def set_template(self, project_id, expected_revision, template, theme=True):
+        """The video template a course follows (a snapshot), and its theme unless `theme` is False; None removes it."""
+        revision(expected_revision)
+        with self.store.connection() as conn:
+            project = self.store._structure_project(conn, project_id, expected_revision)
+            config = copy.deepcopy(project['config'])
+            if template is None: config.pop('template', None)
+            else:
+                config['template'] = template
+                if theme: config['theme_id'] = themes.require(template['theme'])
+            conn.execute('UPDATE projects SET config=%s,revision=revision+1 WHERE id=%s', [Jsonb(config), project['id']])
+            return self.store._read(conn, project['id'])
+
+    def custom(self, project_id, scene_id, expected_revision, source):
+        """A chapter drawn from scene source written by an agent (Codex, Gemini…): free, through the same gates."""
+        if not isinstance(source, str) or not source.strip() or len(source.encode('utf-8')) > MAX_SOURCE:
+            raise StoreError('validation', f'画面源码须为 1–{MAX_SOURCE // 1024} KB')
+        unicode_valid(source)
+        revision(expected_revision)
+        with self.store.connection() as conn:
+            project = self.store._read(conn, project_id, lock=True)
+            scene = self.store._scene(project, scene_id)
+            if project['revision'] != expected_revision: raise StoreError('conflict', 'Project revision changed')
+            return self._free(conn, project, scene, 'custom',
+                              {'custom': {'source': source, 'sha256': hashlib.sha256(source.encode('utf-8')).hexdigest()}})
 
     UNDO_SECONDS = 600
 

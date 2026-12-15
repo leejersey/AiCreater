@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import Field
 
+from services.projects.store import StoreError
 from services.api.common import Body, checked, evidence_pack, model, outbound, owner
 
 router = APIRouter()
@@ -44,6 +45,8 @@ def project_review_state(project_id: str, request: Request):
 
 @router.post('/api/projects/{project_id}/review')
 def project_review(project_id: str, body: ReviewRun, request: Request):
+    if body.ai and getattr(request.state, 'token', None):
+        raise StoreError('forbidden', 'AI 判断会调用模型（计费），不能由 Agent 直接发起')
     llm, user_id = model(request) if body.ai else (None, None)
     with outbound() as client:
         return request.app.state.reviews.run(project_id, ai=body.ai, llm=llm, client=client, user_id=user_id)

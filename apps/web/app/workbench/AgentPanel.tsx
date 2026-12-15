@@ -44,10 +44,10 @@ export function VisualAgentPanel({projectId,job,exported,now,updatedAt,disabled,
  return <div aria-label="Agent 视频" className="vw-current-video">
   <div className="vw-agent-head">
    <div className="vw-agent-title-row">
-    <h3>{job?.agent?.source==='layout'?'版式画面':job?.agent?.source==='edit'?'改过文字的画面':'Agent 视频'}</h3>
+    <h3>{job?.agent?.source==='layout'?'版式画面':job?.agent?.source==='edit'?'改过文字的画面':job?.agent?.source==='custom'?'定制画面（外部 Agent 编写）':'Agent 视频'}</h3>
     {job&&job.result?.accepted===true&&<span className="vw-accepted-pill"><Check size={12}/>已确认此版本 · 可用于完整视频导出</span>}
    </div>
-   {job&&job.state==='succeeded'&&job.result?.agent&&job.agent?.source!=='agent'&&<p className="vw-agent-stats">{job.agent?.source==='edit'?'按新文字重新渲染':'按版式和填写的文字渲染'}，已通过全部自动检查 · 未调用模型、免费</p>}
+   {job&&job.state==='succeeded'&&job.result?.agent&&job.agent?.source!=='agent'&&<p className="vw-agent-stats">{job.agent?.source==='edit'?'按新文字重新渲染':job.agent?.source==='custom'?'由外部 Agent 编写的画面代码渲染':'按版式和填写的文字渲染'}，已通过全部自动检查 · 未调用模型、免费</p>}
    {job&&job.state==='succeeded'&&job.result?.agent&&job.agent?.source==='agent'&&<p className="vw-agent-stats">{job.result.agent.finish_by==='model'?'Agent 已自检并通过检查':'Agent 未自行收尾，已采用最后一个通过检查的版本'} · {job.result.agent.turns} 轮 · 输出 {job.result.agent.output_tokens.toLocaleString('zh-CN')} token{job.agent?.llm?.source==='account'?` · 模型 ${job.agent.llm.model}（你的配置）`:''}</p>}
   </div>
   {!job&&<p className="hint">由 Agent 自行设计画面并检查，通过后直接生成本章视频（使用当前配音与字幕）。</p>}

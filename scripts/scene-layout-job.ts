@@ -1,8 +1,8 @@
-// Worker entry for a visual job of kind "agent" that runs no model (model "layout" or "edit"):
+// Worker entry for a visual job of kind "agent" that runs no model (model "layout", "edit" or "custom"):
 //   tsx scripts/scene-layout-job.ts <input.json> <new output dir>
 // Input: {brief, cues, scene, audio_file, theme?, model, layout?:{id, content}, edit?:{source_file, sha256, content}}.
 // "layout": the chapter scene is the layout source with this content. "edit": an earlier published scene with only its
-// `const content = {…}` replaced. Either way the scene goes through the Scene Agent's final gates (contract, type check,
+// `const content = {…}` replaced. "custom": scene source an agent (Codex, Gemini…) wrote. Either way the scene goes through the Scene Agent's final gates (contract, type check,
 // geometry, blank frames, another voice-over timing) and, if it passes, is published like an Agent scene. No paid calls.
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -33,6 +33,9 @@ async function main(){
   const base=await readFile(input.edit.source_file,'utf8');
   if(sourceSha256(base)!==input.edit.sha256)throw Error('the version to edit changed since it was published');
   source=replaceContent(base,input.edit.content);
+ }else if(input.model==='custom'){
+  source=input.custom.source;
+  if(sourceSha256(source)!==input.custom.sha256)throw Error('the custom source changed since it was submitted');
  }else throw Error(`unknown model ${input.model}`);
  const workspace=await createWorkspace(path.join(out,'workspace'),{brief,cues,skillDir:path.join(repositoryRoot,'packages/scene-agent/skill'),initialSource:source,theme});
  const renderer=new RemotionStillRenderer(workspace.brief,workspace.theme,workspace.cues,workspace.kit);

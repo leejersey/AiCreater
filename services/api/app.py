@@ -18,6 +18,7 @@ from services.api.manuscripts import router as manuscript_routes
 from services.api.review import router as review_routes
 from services.api.studio import router as studio_routes
 from services.api.templates import router as template_routes
+from services.api.agent_access import router as agent_access_routes
 from services.api.visual import router as visual_routes
 from services.visual.store import VisualJobs
 from services.visual.course_review import CourseReview
@@ -31,6 +32,17 @@ from services.projects.store import Store, StoreError
 from services.projects.storage import ObjectStore
 from services.workflow.providers import ProviderError
 from services.projects.store import ROOT
+
+
+class ScriptBody(Body):
+    expected_revision: int = Field(ge=1)
+    markdown: str = Field(min_length=1, max_length=24000)
+
+
+class TemplateChoice(Body):
+    expected_revision: int = Field(ge=1)
+    template_id: str | None = Field(default=None, max_length=40)  # None: no template
+    theme: bool = True  # also switch to the template's theme
 
 
 class CreateProject(Body):
@@ -110,7 +122,7 @@ def create_app(store=None, *, authentication=True):
     app = FastAPI(title='Teaching Projects', lifespan=lifespan, docs_url=None, redoc_url=None,
                   dependencies=[Depends(access)])
     app.state.authentication = authentication
-    for routes in (account_routes, visual_routes, manuscript_routes, studio_routes, template_routes, review_routes, activity_routes):
+    for routes in (account_routes, visual_routes, manuscript_routes, studio_routes, template_routes, agent_access_routes, review_routes, activity_routes):
         app.include_router(routes)
     app.add_middleware(CORSMiddleware, allow_origins=sorted(ORIGINS),
                        allow_methods=['GET', 'POST', 'PATCH'], allow_headers=['Content-Type'])
@@ -131,7 +143,7 @@ def create_app(store=None, *, authentication=True):
     async def store_error(request, error):
         status = {'not_found': 404, 'conflict': 409, 'not_ready': 409, 'validation': 422,
                   'assets': 422, 'timing_cache': 422, 'database': 503, 'storage': 503, 'invalid_profile': 503,
-                  'unauthorized': 401, 'rate_limit': 429, 'content_type': 415, 'review_required': 409}.get(error.code, 400)
+                  'unauthorized': 401, 'forbidden': 403, 'rate_limit': 429, 'content_type': 415, 'review_required': 409}.get(error.code, 400)
         response = {'code': error.code, 'message': str(error)}
         if error.code == 'validation':
             response['validation_errors'] = [
@@ -171,6 +183,19 @@ def create_app(store=None, *, authentication=True):
             **({'manuscript_format': 'markdown'} if body.manuscript_format == 'markdown' else {}))
         # Chapters right away (free, local): the workbench opens ready to voice.
         return request.app.state.visual.prepare(project['id'], project['revision'])
+
+    @app.post('/api/projects/{project_id}/script')
+    def replace_script(project_id: str, body: ScriptBody, request: Request):
+        # The whole storyboard manuscript at once (what an agent writes); chapters are rebuilt from its sections.
+        return request.app.state.visual.replace_script(project_id, body.expected_revision, body.markdown)
+
+    @app.post('/api/projects/{project_id}/template')
+    def apply_template(project_id: str, body: TemplateChoice, request: Request):
+        template = None
+        if body.template_id is not None:
+            from services.studio.templates import Templates
+            template = Templates(request.app.state.store).snapshot(owner(request), body.template_id)
+        return request.app.state.visual.set_template(project_id, body.expected_revision, template, theme=body.theme)
 
     @app.get('/api/projects/{project_id}')
     def get_project(project_id: str, request: Request):

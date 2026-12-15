@@ -24,6 +24,7 @@ import {ThemeNotice,VisualAgentPanel} from './workbench/AgentPanel';
 import {ChapterEditor} from './workbench/ChapterEditor';
 import {ReviewItem,ReviewMode} from './workbench/ReviewMode';
 import {VisualMedia} from './workbench/media';
+import {AgentConfirmations,type AgentConfirmation} from './workbench/AgentConfirmations';
 import {LayoutPlanModal,TextEditModal,summarize} from './workbench/LayoutPlan';
 import {layoutName,type Content,type LayoutPlan} from '../lib/layouts';
 import {CourseCosts,VisualHistoryEntry,VisualJobStatus,VisualTaskProgress,costSummary,kinds,states} from './workbench/status';
@@ -46,6 +47,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
   useEffect(()=>{if(!undo)return;const timer=setTimeout(()=>setUndo(null),Math.max(0,undo.until-Date.now()));return()=>clearTimeout(timer);},[undo]);
   const [llmSettings,setLlm]=useState<AgentModel|undefined>();
   const [costs,setCosts]=useState<CourseCosts|null>(null);
+  const [asks,setAsks]=useState<AgentConfirmation[]>([]);
   const [plan,setPlan]=useState<LayoutPlan|null>(null),[layoutOpen,setLayoutOpen]=useState(false),[textOpen,setTextOpen]=useState(false);
   const llm:AgentModel|undefined=llmSettings&&{...llmSettings,...(costs?{cap:{tokens:costs.next_agent.max_output_tokens,cny:costs.next_agent.max_output_cny}}:{})};
   useEffect(()=>{let live=true;request<unknown>('/api/auth/model-settings').then(v=>{if(live)setLlm(parseModelSettings(v));}).catch(()=>{});return()=>{live=false;};},[]);
@@ -73,6 +75,8 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     const voice=parseJobs(await request<unknown>(base+'/jobs'),routeProjectId);
     const spent=await request<CourseCosts>(base+'/visual/costs').catch(()=>null);
     const layouts=await request<LayoutPlan>(base+'/visual/layouts').catch(()=>null);
+    const pending=await request<{confirmations:AgentConfirmation[]}>(base+'/confirmations').catch(()=>null);
+    if(alive.current&&pending)setAsks(pending.confirmations);
     if(alive.current){setProject(p);setJobs(visual);setVoiceJobs(voice);setCosts(spent);if(layouts)setPlan(layouts);setUpdatedAt(Date.now());}
   },[base,routeProjectId]);
   useEffect(()=>{
@@ -216,6 +220,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
       <nav>{reviewItems.length>0&&<button className="vw-next-button" onClick={()=>setReviewing(true)}>连续审片（{reviewItems.length}）</button>}{project&&project.scenes.length>0&&<button className={`review-button tone-${reviewSummary(contentReview).tone}`} onClick={()=>setContentReviewOpen(true)}>{reviewSummary(contentReview).label}</button>}{project&&project.scenes.length>0&&plan&&<button onClick={()=>setLayoutOpen(true)} title="每章用哪个版式、画面上写什么">画面版式{plan.chapters.some(c=>c.layout)?` ${plan.chapters.filter(c=>c.layout).length}/${plan.chapters.length}`:''}</button>}{project&&project.scenes.length>0&&<button onClick={()=>setPublishKitOpen(true)}>发布套件</button>}{project&&<button aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(open=>!open)}>视频设置</button>}<button title="刷新项目与任务" aria-label="刷新项目与任务" disabled={busy} onClick={()=>void act(async()=>{await refresh();toast('已刷新状态',{variant:'info',duration:1800});})}><RefreshCw size={16}/></button></nav>
     </header>
     {error&&<p role="alert" className="vw-error">{error}</p>}
+    <AgentConfirmations items={asks} disabled={busy} act={act} confirm={confirm}/>
     {reviewing&&project&&<ReviewMode projectId={project.id} items={reviewItems} disabled={busy} onAccept={acceptInReview} onRevise={reviseInReview} onClose={()=>setReviewing(false)}/>}
     {pilot&&<div className={`vw-pilot vw-pilot-${pilot.state}`} role="status">
       {pilot.state==='running'?<>整片自动生成中 · 还有 {pilotLeft} 章在配音或生成{pilotTime?`（预计还要${pilotTime}）`:'（完成第一章后估算剩余时间）'}，完成的章节会出现在「连续审片」<button disabled={busy} onClick={stopAutopilot}>停止</button></>

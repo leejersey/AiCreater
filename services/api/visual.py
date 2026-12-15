@@ -77,6 +77,16 @@ class TextEdit(Revision):
     content:dict
 
 
+class SceneSource(Body):
+    scene_id:str=Field(min_length=1,max_length=80)
+    source:str=Field(min_length=1,max_length=204800)
+
+
+class CustomRun(Revision):
+    scene_id:str=Field(min_length=1,max_length=80)
+    source:str=Field(min_length=1,max_length=204800)
+
+
 @router.get('')
 def listing(project_id:str,request:Request):
     return JSONResponse({'jobs':request.app.state.visual.list(project_id)},headers={'Cache-Control':'no-store'})
@@ -184,6 +194,19 @@ def layouts_render(project_id:str,body:Revision,request:Request):
         job=request.app.state.visual.layout(project_id,scene['id'],body.expected_revision,entry['layout'],entry['content'])
         submitted.append(job['id'])
     return {'submitted':submitted,'skipped':skipped}
+
+
+@router.post('/check')
+def check_scene(project_id:str,body:SceneSource,request:Request):
+    """Runs the gates on scene source (free, local, about half a minute) without publishing: the audit and stills."""
+    from services.visual.scene_check import check
+    return check(request.app.state.store,project_id,body.scene_id,body.source)
+
+
+@router.post('/custom',status_code=202)
+def custom_scene(project_id:str,body:CustomRun,request:Request):
+    """Draws a voiced chapter from scene source an agent wrote (free): gated, rendered and published like any version."""
+    return request.app.state.visual.custom(project_id,body.scene_id,body.expected_revision,body.source)
 
 
 @router.post('/{visual_id}/text',status_code=202)

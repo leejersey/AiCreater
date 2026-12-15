@@ -6,7 +6,7 @@ export type VisualJob = {
   theme_id?:string; theme_accent?:string; restyle_of?:string;
   agent?:{model:string;max_turns:number;revision?:{of:string;feedback:string};llm?:{source:'account'|'env';model:string};
    /** source: who drew it — the Agent (paid), a layout filled with content, or an earlier version with edited words (both free). */
-   source:'agent'|'layout'|'edit';layoutId?:string;editOf?:string;
+   source:'agent'|'layout'|'edit'|'custom';layoutId?:string;editOf?:string;
    /** retimable: follows a new recording; timingCurrent false: its own video is on an older recording of the same words. */
    retimable?:boolean;timingCurrent?:boolean};
   state:'queued'|'running'|'succeeded'|'failed'|'cancelled';
@@ -50,14 +50,14 @@ export function parseVisualJobs(value:unknown,projectId:string):VisualJob[] {
     if(v.kind==='agent'){
       // Any configured model name; a strict value here would hide the whole job list when the default changes.
       const source=summary.source===undefined?'agent':summary.source;
-      if(!['agent','layout','edit'].includes(source as string))throw invalid();
+      if(!['agent','layout','edit','custom'].includes(source as string))throw invalid();
       const free=source!=='agent';
       if(typeof summary.model!=='string'||!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(summary.model)||!Number.isInteger(summary.max_turns)||Number(summary.max_turns)<(free?0:1)||Number(summary.max_turns)>(free?0:AGENT_MAX_TURNS))throw invalid();
       if((summary.layout_id!==undefined&&!(typeof summary.layout_id==='string'&&/^[a-z][a-z0-9-]{1,40}$/.test(summary.layout_id)))||(summary.edit_of!==undefined&&!identifier(summary.edit_of)))throw invalid();
       if((summary.revision_of!==undefined||summary.feedback!==undefined)&&(!identifier(summary.revision_of)||typeof summary.feedback!=='string'||!summary.feedback.trim()||summary.feedback.length>MAX_FEEDBACK))throw invalid();
       const llm=summary.llm as Record<string,unknown>|undefined;
       if(llm!==undefined&&(!object(llm)||!['account','env'].includes(llm.source as string)||typeof llm.model!=='string'||!/^[\x21-\x7e]{1,200}$/.test(llm.model)))throw invalid();
-      agent={model:summary.model,max_turns:Number(summary.max_turns),source:source as 'agent'|'layout'|'edit',
+      agent={model:summary.model,max_turns:Number(summary.max_turns),source:source as 'agent'|'layout'|'edit'|'custom',
         ...(typeof summary.layout_id==='string'?{layoutId:summary.layout_id}:{}),...(typeof summary.edit_of==='string'?{editOf:summary.edit_of}:{}),...(summary.revision_of!==undefined?{revision:{of:summary.revision_of as string,feedback:summary.feedback as string}}:{}),
         ...(llm?{llm:{source:llm.source as 'account'|'env',model:llm.model as string}}:{}),
         ...(summary.retimable===true?{retimable:true}:{}),...(typeof summary.timing_current==='boolean'?{timingCurrent:summary.timing_current}:{})};

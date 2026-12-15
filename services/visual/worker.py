@@ -183,6 +183,7 @@ def command_input(jobs,job):
         command={'brief':data['brief'],'cues':data['cues'],'scene':data['scene'],'audio_file':str(audio),'model':data['model'],
                  **({'theme':data['theme']} if data.get('theme') else {})}
         if data['model']=='layout':command['layout']=data['layout']
+        elif data['model']=='custom':command['custom']={'source':data['custom']['source'],'sha256':data['custom']['sha256']}
         else:
             base=jobs.get_raw(job['project_id'],data['edit']['job_id'])
             source=local_file(jobs.store.objects,base,'source.txt')

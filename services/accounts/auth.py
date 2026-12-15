@@ -127,6 +127,17 @@ class Accounts:
                     query=f'SELECT 1 FROM {table} r JOIN projects p ON p.id=r.{column} WHERE r.id=%s AND p.owner_id=%s'
                 if not conn.execute(query,[value,user_id]).fetchone(): raise StoreError('not_found','资源不存在')
 
+    def authorize_project(self, project_id, params):
+        """A session token's limit: the project, scene or job in the path belongs to its one project."""
+        tables = {'project_id': None, 'scene_id': 'scenes', 'job_id': 'jobs'}
+        with self.store.connection() as conn:
+            for key, table in tables.items():
+                if key not in params: continue
+                try: value = identifier(params[key])
+                except StoreError: raise StoreError('not_found','资源不存在') from None
+                owner = value if table is None else (conn.execute(f'SELECT project_id FROM {table} WHERE id=%s', [value]).fetchone() or {}).get('project_id')
+                if str(owner) != str(project_id): raise StoreError('not_found','资源不存在')
+
     def claim(self, name, project_ids):
         name=username(name)
         if not project_ids or len(set(project_ids))!=len(project_ids): raise ValueError('Explicit unique project IDs required')
