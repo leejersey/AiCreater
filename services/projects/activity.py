@@ -38,7 +38,7 @@ def tasks(store, owner_id):
             ORDER BY created_at DESC LIMIT 10''', args + [f'{RECENT_MINUTES} minutes']).fetchall()
     out = [{'id': str(j['id']), 'kind': j['kind'], 'state': j['state'],
             'label': JOB_LABELS.get(j['kind'], j['kind']) + (f' · 第 {j["chapter"]} 章' if j['scene_id'] and j['chapter'] else ''),
-            'title': j['title'], 'href': f'/courses/{j["project_id"]}', 'created_at': _iso(j['created_at']),
+            'title': j['title'], 'href': f'/p/{j["project_id"]}', 'created_at': _iso(j['created_at']),
             'started_at': _iso(j['started_at']), 'ended_at': _iso(j['ended_at'])} for j in jobs]
     out += [{'id': str(b['id']), 'kind': 'breakdown', 'state': b['state'], 'label': '拆解对标', 'title': b['source'].get('title') or '未命名',
              'href': '/studio?tab=breakdowns', 'created_at': _iso(b['created_at']), 'started_at': _iso(b['started_at']),

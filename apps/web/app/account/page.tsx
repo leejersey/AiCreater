@@ -224,9 +224,8 @@ function AccountPanel() {
   return (
     <>
       <AccountNav />
-      <div className="account-wrapper">
-        <div className="account-glow-bg" />
-        <main className="account-main-content">
+      <div className="account-wrapper dk-account-wrapper">
+        <main className="account-main-content dk-account-main">
           {/* 顶部个人信息与概览横幅 */}
           <div className="account-hero-card">
             <div className="account-hero-left">

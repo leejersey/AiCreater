@@ -29,6 +29,10 @@ class SkillWrite(Body):
     markdown: str = Field(min_length=1, max_length=32768)
 
 
+class MemoryWrite(Body):
+    markdown: str = Field(default='', max_length=32768)
+
+
 class PermissionAnswer(Body):
     option_id: str | None = Field(default=None, max_length=200)  # None refuses
 
@@ -39,8 +43,8 @@ def _agents(request):
 
 
 @router.get('/api/agent/available')
-def available(request: Request):
-    return JSONResponse(_agents(request).available(), headers=NO_STORE)
+def available(request: Request, refresh: bool = False):
+    return JSONResponse(_agents(request).available(refresh=refresh), headers=NO_STORE)
 
 
 @router.get('/api/projects/{project_id}/agent/sessions')
@@ -88,7 +92,7 @@ async def events(session_id: str, request: Request, after: int = 0, stream: bool
             if quiet and quiet % 30 == 0: yield ': keep-alive\n\n'
             await asyncio.sleep(0.5)
             page = await asyncio.to_thread(agents.events, user, session_id, last)
-    return StreamingResponse(feed(), media_type='text/event-stream', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+    return StreamingResponse(feed(), media_type='text/event-stream', headers={'Cache-Control': 'no-cache, no-store, no-transform', 'X-Accel-Buffering': 'no'})
 
 
 def _owned(request, project_id):
@@ -123,3 +127,19 @@ def delete_skill(project_id: str, name: str, request: Request):
     try: return delete(project_id, name)
     except ValueError as problem: raise StoreError('validation', str(problem)) from None
     except FileNotFoundError: raise StoreError('not_found', '没有这个 skill') from None
+
+
+@router.get('/api/projects/{project_id}/agent/memory')
+def read_memory(project_id: str, request: Request):
+    from services.agent.workdir import read_context, read_memory as load_memory
+    _owned(request, project_id)
+    data = load_memory(project_id)
+    return JSONResponse({**data, 'context': read_context(project_id)}, headers=NO_STORE)
+
+
+@router.put('/api/projects/{project_id}/agent/memory')
+def update_memory(project_id: str, body: MemoryWrite, request: Request):
+    from services.agent.workdir import write_memory as save_memory
+    _owned(request, project_id)
+    try: return JSONResponse(save_memory(project_id, body.markdown), headers=NO_STORE)
+    except ValueError as problem: raise StoreError('validation', str(problem)) from None

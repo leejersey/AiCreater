@@ -1,4 +1,5 @@
 export default {
+  compress: false,
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
   // Video uploads for the breakdown library go through this proxy: up to 200 MB, and slow links need more than 30 s.
   experimental: {proxyClientMaxBodySize: '210mb', proxyTimeout: 600_000},

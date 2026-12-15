@@ -7,17 +7,10 @@ import {DraftShelf} from '../LocalDraft';
 import {useRouter} from 'next/navigation';
 import {useConfirm} from '../ConfirmContext';
 import {useToast} from '../ToastContext';
-import {courseSteps,visualFileUrl} from '../../lib/visual-workbench';
 import {SAMPLE_SOURCE,SAMPLE_TITLE} from '../../lib/sample';
-import {CourseSteps} from '../CourseSteps';
 import {parseThemes,type ThemeSummary} from '../../lib/themes';
-import {Plus, Search, RefreshCw, BookOpen, Clock, AlertCircle, Mic, CheckCircle, Spinner, ChevronRight, Trash2} from '../Icons';
-
-/** Where a course is on the way to an exported video, for the list filters. */
-function projectStage(p:ProjectSummary):'needs_voice'|'to_confirm'|'done'{
-  if(!p.scene_count||p.needs_voice||p.needs_timing)return 'needs_voice';
-  return (p.confirmed_count??0)>=p.scene_count?'done':'to_confirm';
-}
+import {ProjectCard,projectStage} from '../ProjectCard';
+import {Plus,Search,RefreshCw,AlertCircle,Film,Sparkles,Trash2} from '../Icons';
 
 export default function Courses(){
   const [themes,setThemes]=useState<ThemeSummary[]>([]);
@@ -26,6 +19,7 @@ export default function Courses(){
   const [statusFilter,setStatusFilter]=useState<'all'|'running'|'needs_voice'|'to_confirm'|'done'>('all');
   const router=useRouter();const confirmDialog=useConfirm();const toast=useToast();
   const [creatingSample,setCreatingSample]=useState(false);
+
   async function createSample(){
     setCreatingSample(true);setError('');
     try{const p=await request<{id:string}>('/api/projects',{title:SAMPLE_TITLE,source_text:SAMPLE_SOURCE,mode:'script',teaching_style:'popular',manuscript_format:'markdown'});router.push('/p/'+p.id);}
@@ -33,6 +27,7 @@ export default function Courses(){
   }
   async function load(){setLoading(true);setError('');try{setProjects(parseProjectSummaries(await request('/api/projects')));}catch(e){setError(e instanceof Error?e.message:'读取课程失败');}finally{setLoading(false);}}
   useEffect(()=>{void load();},[]);
+
   async function deleteProject(p: ProjectSummary){
     if(deletingId||loading||p.revision==null)return;
     const ok=await confirmDialog({
@@ -65,106 +60,106 @@ export default function Courses(){
   const count = (stage: ReturnType<typeof projectStage>) => projects.filter(p => projectStage(p) === stage).length;
   const countNeeds = count('needs_voice'), countToConfirm = count('to_confirm'), countDone = count('done');
 
-  return <main className="courses-page">
-    <div className="studio-topbar">
-      <div className="studio-title-group">
-        <h1 style={{fontSize:'22px',margin:0}}>我的视频</h1>
-        <span className="studio-badge">共 {projects.length} 个作品</span>
+  const filters:Array<{key:typeof statusFilter;label:string;n:number}> = [
+    {key:'all',label:'全部',n:projects.length},
+    {key:'running',label:'进行中',n:countRunning},
+    {key:'needs_voice',label:'待配音',n:countNeeds},
+    {key:'to_confirm',label:'待确认',n:countToConfirm},
+    {key:'done',label:'可导出',n:countDone},
+  ];
+
+  return <main className="courses-page dk-library">
+    <header className="dk-lib-head">
+      <div className="dk-lib-title-row">
+        <h1>我的视频</h1>
+        <span className="dk-count-tag">{projects.length}</span>
       </div>
-      <div>
-        <Link className="primary-link btn-accent" href="/">
-          <Plus size={16} /> 新选题
+      <div className="dk-lib-head-actions">
+        <Link className="dk-btn-primary" href="/">
+          <Plus size={14}/><span>新建视频</span>
         </Link>
       </div>
-    </div>
+    </header>
 
-    <DraftShelf busy={loading} onOpen={scope=>router.push(scope.kind==='course'?'/courses/new'+(scope.sceneId?'?topic='+scope.sceneId:''):'/courses/'+scope.projectId+(scope.sceneId?'?scene='+scope.sceneId:''))}/>
+    <DraftShelf busy={loading} onOpen={scope=>router.push(scope.projectId?'/p/'+scope.projectId:'/studio')}/>
 
-    <div className="list-toolbar" style={{marginTop:'20px'}}>
-      <div className="course-filter-bar">
-        <button type="button" className={`course-filter-pill ${statusFilter==='all'?'active':''}`} onClick={()=>setStatusFilter('all')}>
-          全部 ({projects.length})
-        </button>
-        <button type="button" className={`course-filter-pill ${statusFilter==='running'?'active':''}`} onClick={()=>setStatusFilter('running')}>
-          进行中 {countRunning > 0 ? `(${countRunning})` : ''}
-        </button>
-        <button type="button" className={`course-filter-pill ${statusFilter==='needs_voice'?'active':''}`} onClick={()=>setStatusFilter('needs_voice')}>
-          待配音 {countNeeds > 0 ? `(${countNeeds})` : ''}
-        </button>
-        <button type="button" className={`course-filter-pill ${statusFilter==='to_confirm'?'active':''}`} onClick={()=>setStatusFilter('to_confirm')}>
-          待生成/确认 {countToConfirm > 0 ? `(${countToConfirm})` : ''}
-        </button>
-        <button type="button" className={`course-filter-pill ${statusFilter==='done'?'active':''}`} onClick={()=>setStatusFilter('done')}>
-          可导出 {countDone > 0 ? `(${countDone})` : ''}
-        </button>
+    <div className="dk-lib-toolbar">
+      <div className="dk-segmented" role="tablist" aria-label="状态筛选">
+        {filters.map(f=><button
+          key={f.key}
+          type="button"
+          role="tab"
+          aria-selected={statusFilter===f.key}
+          className={`dk-seg-btn${statusFilter===f.key?' is-active':''}`}
+          onClick={()=>setStatusFilter(f.key)}
+        >
+          <span>{f.label}</span>
+          {(f.key==='all'||f.n>0)&&<span className="dk-seg-num">{f.n}</span>}
+        </button>)}
       </div>
 
-      <div className="list-actions">
-        <div className="search-input-wrapper">
-          <Search size={14} className="search-input-icon" />
+      <div className="dk-lib-controls">
+        <div className="dk-search">
+          <Search size={13} className="dk-search-icon"/>
           <input
             type="search"
             aria-label="搜索视频标题"
-            placeholder="搜索视频标题…"
+            placeholder="搜索项目…"
             value={query}
             onChange={e=>setQuery(e.target.value)}
           />
         </div>
-        <button type="button" className="btn-refresh" disabled={loading} onClick={()=>void load()}>
-          <RefreshCw size={13} className={loading?'icon-spin':''} /> 刷新
+        <button type="button" className="dk-icon-btn dk-refresh-btn" disabled={loading} onClick={()=>void load()} title="刷新列表" aria-label="刷新列表">
+          <RefreshCw size={13} className={loading?'icon-spin':''}/>
         </button>
       </div>
     </div>
 
-    {loading&&!projects.length&&<div className="course-grid" aria-label="正在读取课程" role="status">
-      {[0,1,2].map(i=><article key={i} className="course-skeleton" aria-hidden="true">
+    {loading&&!projects.length&&<div className="dk-grid dk-grid-3" aria-label="正在读取课程" role="status">
+      {[0,1,2,3,4,5].map(i=><article key={i} className="dk-card-skeleton" aria-hidden="true">
         <div className="skeleton-box skeleton-thumb"/>
-        <div className="skeleton-box skeleton-title"/>
-        <div className="skeleton-box skeleton-meta"/>
-        <div className="skeleton-box skeleton-foot"/>
+        <div className="dk-card-skeleton-body">
+          <div className="skeleton-box skeleton-title"/>
+          <div className="skeleton-box skeleton-meta"/>
+        </div>
       </article>)}
     </div>}
-    {error&&<p role="alert"><AlertCircle size={16} /> {error} 可点击刷新重试，已有列表保留。</p>}
-    {!loading&&!error&&!projects.length&&<section className="empty"><h2><BookOpen size={24} /> 还没有视频</h2>
-      <ol className="empty-steps">
-        <li><b>找选题</b>：在「选题」看各平台的热点，收进灵感篮发散成选题卡，定下一个；也可以直接写下自己的选题。</li>
-        <li><b>写文稿</b>：新建视频里生成或填写讲稿（可以先发散方向、排大纲），配音前做一次内容审核。</li>
-        <li><b>出视频</b>：工作台里配音，Agent 逐章生成画面，确认后导出完整视频 MP4。</li>
-      </ol>
-      <div className="empty-actions">
-        <Link href="/"><Plus size={16} />新建视频</Link>
-        <button type="button" disabled={creatingSample} onClick={()=>void createSample()}>{creatingSample?'正在创建…':'用示例文稿创建一门课（免费）'}</button>
-      </div>
-      <p className="hint">示例课只创建草稿和章节，不调用模型；配音和生成画面时才计费。</p></section>}
-    {!loading&&projects.length>0&&!visible.length&&<p className="muted" style={{textAlign:'center',padding:'32px'}}>没有符合当前条件的视频项目。</p>}
-    <div className="course-grid">{visible.map(p=>{const job=activeJobLabel(p);const theme=themes.find(t=>t.id===p.theme_id);return <article key={p.id} className="course-card">
-      <Link href={'/p/'+p.id} className="course-card-main">
-        <div className="course-thumb" style={theme?{background:theme.preview.background}:undefined}>
-         {p.thumbnail?<img alt="" loading="lazy" src={visualFileUrl(p.id,p.thumbnail.job_id,p.thumbnail.file)}/>
-          :theme&&<span aria-hidden="true"><i style={{background:theme.preview.surface}}/><i style={{background:theme.preview.accent}}/></span>}
-         {theme&&<small>{theme.name_zh}</small>}
-        </div>
-        <h2>{p.title}</h2>
-      </Link>
-      <div className="scene-meta">
-        {job?<span className="status-pill running"><Spinner size={12} className="icon-spin" />{job}</span>:
-         p.scene_count===0?<span className="status-pill"><AlertCircle size={12} />待整理章节</span>:
-         p.needs_voice?<span className="status-pill needs_voice"><Mic size={12} />待配音</span>:
-         p.needs_timing?<span className="status-pill needs_timing"><Clock size={12} />待对齐</span>:
-         projectStage(p)==='done'?<span className="status-pill ready"><CheckCircle size={12} />已全部确认</span>:
-         <span className="status-pill">已确认 {p.confirmed_count??0}/{p.scene_count}</span>}
-        <span className="scene-type-badge" title={p.revision!=null?`版本 r${p.revision}`:undefined}><BookOpen size={12} /> {p.scene_count??'—'}章</span>
-      </div>
-      {!!p.scene_count&&<CourseSteps steps={courseSteps({chapters:p.scene_count,voiced:p.scene_count-(p.needs_voice??0)-(p.needs_timing??0),confirmed:p.confirmed_count??0,exported:!!p.exported})}/>}
-      {p.active_job_state==='queued'&&<p className="hint">任务在排队。未启动 Worker 时会一直等待；可进课程查看进度或取消。</p>}
-      <p className="hint" style={{marginTop:'8px'}}><Clock size={12} /> 最近修改：{p.updated_at?new Date(p.updated_at).toLocaleString('zh-CN'):'旧项目时间未知'}</p>
-      <div className="course-card-actions">
-        <Link href={'/p/'+p.id} className="primary-link" style={{fontSize:'12.5px',padding:'6px 12px'}}>继续制作 <ChevronRight size={14} /></Link>
-        <button type="button" className="course-delete-btn" disabled={loading||deletingId===p.id||p.revision==null} onClick={()=>void deleteProject(p)} aria-label={'删除 '+p.title}>
-          {deletingId===p.id?<Spinner size={13} className="icon-spin"/>:<Trash2 size={13}/>} 删除
+
+    {error&&<div role="alert" className="dk-alert-bar">
+      <AlertCircle size={14}/>
+      <span>{error} · 可点击刷新重试，已有列表保留。</span>
+    </div>}
+
+    {!loading&&!error&&!projects.length&&<section className="dk-empty-state">
+      <div className="dk-empty-icon"><Film size={22}/></div>
+      <h2>还没有视频项目</h2>
+      <p>输入一句话启动 Agent 生成或填写讲稿，或创建一份免费示例课体验配音、画面与时间轴工作台。</p>
+      <div className="dk-empty-actions">
+        <Link href="/" className="dk-btn-primary"><Plus size={14}/><span>新建视频</span></Link>
+        <button type="button" className="dk-btn-secondary" disabled={creatingSample} onClick={()=>void createSample()}>
+          <Sparkles size={13}/><span>{creatingSample?'正在创建…':'用示例文稿创建一门课（免费）'}</span>
         </button>
-      </div></article>;})}</div>
-    <p className="hint" style={{marginTop:'24px',textAlign:'center'}}>最多读取 100 门课程 · 草稿暂存于本机浏览器</p>
+      </div>
+      <p className="dk-empty-hint">示例课仅创建草稿与章节，不调用付费模型或配音。</p>
+    </section>}
+
+    {!loading&&projects.length>0&&!visible.length&&<div className="dk-empty-filter">
+      <p>没有符合当前筛选条件的视频项目</p>
+      {(statusFilter!=='all'||query)&&<button type="button" className="dk-btn-ghost" onClick={()=>{setStatusFilter('all');setQuery('');}}>清除筛选</button>}
+    </div>}
+
+    {visible.length>0&&<div className="course-grid dk-grid dk-grid-3">
+      {visible.map(p=><ProjectCard
+        key={p.id}
+        project={p}
+        theme={themes.find(t=>t.id===p.theme_id)}
+        busy={loading}
+        deleting={deletingId===p.id}
+        deleteIcon={<Trash2 size={13}/>}
+        onDelete={deleteProject}
+      />)}
+    </div>}
+
+    {projects.length>0&&<p className="dk-lib-foot">显示最近 {projects.length} 个项目（上限 100）· 本地未保存草稿暂存于当前浏览器</p>}
   </main>;
 }
-

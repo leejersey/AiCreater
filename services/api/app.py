@@ -119,6 +119,7 @@ def create_app(store=None, *, authentication=True):
         from services.api.local import API_PORT
         app.state.agents = AgentSessions(configured, api=f'http://127.0.0.1:{API_PORT}')
         app.state.agents.recover()
+        if not os.environ.get('TEST_DATABASE_URL'): app.state.agents.warm_available()
         from services.workflow import usage_log
         usage_log.install(configured)
         try: yield
@@ -243,7 +244,7 @@ def create_app(store=None, *, authentication=True):
                     if quiet % 15 == 0: yield ': keep-alive\n\n'
                 await asyncio.sleep(1)
         return StreamingResponse(stream(), media_type='text/event-stream',
-                                 headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+                                 headers={'Cache-Control': 'no-cache, no-store, no-transform', 'X-Accel-Buffering': 'no'})
 
     @app.get('/api/projects/{project_id}/jobs')
     def project_jobs(project_id: str, request: Request):

@@ -19,7 +19,6 @@ class ApiTests(ProjectFixture, unittest.TestCase):
         self.client = stack.enter_context(TestClient(create_app(self.store, authentication=False), base_url='http://127.0.0.1:8000', client=('127.0.0.1', 50000)))
 
     def test_markdown_routes_validate_and_separate_spoken_text(self):
-        from unittest.mock import patch
         from services.workflow.manuscript_document import format_document
         from services.tests.test_manuscript_document import SECTIONS
         markdown = format_document({'sections':SECTIONS})
@@ -30,39 +29,9 @@ class ApiTests(ProjectFixture, unittest.TestCase):
         self.assertEqual(response.json()['config']['manuscript']['markdown'],markdown)
         self.assertEqual(self.client.post('/api/projects',json={**body,'source_text':'plain text'}).status_code,422)
         self.assertEqual(self.client.post('/api/projects',json={**body,'manuscript_format':'html'}).status_code,422)
-        with patch('services.accounts.model_settings.resolve_llm',return_value=None), \
-             patch('services.workflow.manuscript.generate_manuscript',return_value=markdown) as generate:
-            generated = self.client.post('/api/manuscripts/generate',json={'title':'uv','manuscript_format':'markdown'})
-        self.assertEqual(generated.status_code,200)
-        self.assertEqual(generated.json()['text'],markdown)
-        self.assertEqual(generate.call_args.kwargs['manuscript_format'],'markdown')
 
-    def test_ideation_routes_check_input_and_a_project_keeps_its_origin(self):
-        from unittest.mock import patch
+    def test_a_project_keeps_its_origin(self):
         from services.tests.test_ideation import FOUR, outline
-        base = {'topic':'RAG','notes':'讲给客服同事'}
-        with patch('services.accounts.model_settings.resolve_llm',return_value=None), \
-             patch('services.workflow.ideation.generate_angles',return_value=FOUR) as angles, \
-             patch('services.workflow.ideation.generate_outline',return_value=outline()) as made:
-            response = self.client.post('/api/ideas/angles',json={**base,'exclude':['什么是 RAG']})
-            self.assertEqual((response.status_code,len(response.json()['angles'])),(200,4))
-            self.assertEqual((angles.call_args.kwargs['notes'],angles.call_args.kwargs['exclude']),('讲给客服同事',['什么是 RAG']))
-            self.assertEqual(self.client.post('/api/ideas/angles',json={**base,'avoid_structures':['howto','story']}).status_code,200)
-            self.assertEqual(angles.call_args.kwargs['avoid_structures'],['howto','story'])
-            self.assertEqual(self.client.post('/api/ideas/angles',json={**base,'avoid_structures':['poem']}).status_code,422)
-            for bad in [{'scope':'series'},{'count':7},{'merge':[FOUR[0]]},{'merge':[FOUR[0],{**FOUR[1],'structure':'poem'}]},
-                        {'custom':'x','merge':FOUR[:2]},{'topic':''},{'notes':'x'*301},{'surprise':1}]:
-                self.assertEqual(self.client.post('/api/ideas/angles',json={**base,**bad}).status_code,422,bad)
-            self.assertEqual(self.client.post('/api/ideas/angles',json={**base,'merge':FOUR[:2]}).status_code,200)
-            self.assertEqual(self.client.post('/api/ideas/outline',json={**base,'angle':FOUR[0]}).status_code,200)
-            revised = self.client.post('/api/ideas/outline',json={**base,'angle':FOUR[0],'previous':outline(),'feedback':'加个例子'})
-            self.assertEqual((revised.status_code,made.call_args.kwargs['feedback']),(200,'加个例子'))
-            for bad in [{'feedback':'加个例子'},{'previous':outline()},{'previous':outline(500),'feedback':'x'},{'angle':{**FOUR[0],'chapters':[]}}]:
-                self.assertEqual(self.client.post('/api/ideas/outline',json={**base,'angle':FOUR[0],**bad}).status_code,422,bad)
-        with patch('services.accounts.model_settings.resolve_llm',return_value=None), patch('services.workflow.manuscript.generate_manuscript',return_value='口播。') as generate:
-            plan = {'angle':FOUR[0],'outline':outline()}
-            self.assertEqual(self.client.post('/api/manuscripts/generate',json={'title':'RAG','plan':plan}).status_code,200)
-            self.assertEqual(generate.call_args.kwargs['plan'],plan)
         origin = {'topic':'RAG','notes':'讲给客服同事','angle':FOUR[0],'outline':outline()}
         created = self.client.post('/api/projects',json={'title':'为什么会胡说','source_text':'大模型会编造答案。','origin':origin})
         self.assertEqual(created.status_code,201,created.text)

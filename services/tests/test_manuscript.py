@@ -101,47 +101,36 @@ class ManuscriptHelperTests(unittest.TestCase):
 
 
 class ManuscriptApiOfflineTests(unittest.TestCase):
-    def test_route_validates_and_maps_errors(self):
+    def test_publish_kit_route_validates_and_maps_errors(self):
         from fastapi.testclient import TestClient
         from services.api.app import create_app
         from unittest.mock import patch, MagicMock
         from services.workflow.providers import ProviderError
         store = MagicMock()
         app = create_app(store, authentication=False)
-        app.state.jobs = MagicMock(); app.state.store = store  # no lifespan here; resolve_llm is patched below
+        app.state.jobs = MagicMock(); app.state.store = store
         client = TestClient(app, base_url='http://127.0.0.1:8000', client=('127.0.0.1', 50000))
-        bad = client.post('/api/manuscripts/generate', json={'title': ''})
+        bad = client.post('/api/manuscripts/publish-kit', json={'source_text': ''})
         self.assertIn(bad.status_code, (400, 422))
         offline = Settings('sk', 'deepseek-flash', 'tts', '', '', 'seed-tts-2.0', 'speaker')
+        sample_kit = {'platform': 'general', 'platform_label': '通用', 'titles': ['t'], 'cover_main': 'm', 'cover_sub': '', 'summary': 's', 'tags': ['a'], 'pinned_comment': 'p'}
         with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
-                patch('services.workflow.manuscript.generate_manuscript', return_value='讲稿正文') as gen:
-            ok = client.post('/api/manuscripts/generate', json={
-                'title': '蒸发', 'audience': '初中', 'duration_hint': '3分钟', 'outline': '定义'})
+                patch('services.workflow.manuscript.generate_publish_kit', return_value=sample_kit) as gen:
+            ok = client.post('/api/manuscripts/publish-kit', json={'title': '蒸发', 'source_text': '讲稿正文'})
             self.assertEqual(ok.status_code, 200)
-            self.assertEqual(ok.json(), {'text': '讲稿正文'})
+            self.assertEqual(ok.json(), {'kit': sample_kit})
             gen.assert_called_once()
-            self.assertEqual(gen.call_args.args[0], '蒸发')
-            self.assertEqual(gen.call_args.kwargs['audience'], '初中')
-            self.assertEqual(gen.call_args.kwargs['duration_hint'], '3分钟')
-            self.assertEqual(gen.call_args.kwargs['outline'], '定义')
         with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
-                patch('services.workflow.manuscript.generate_manuscript', side_effect=ProviderError('manuscript', 'output_limit', 'too long')):
-            over = client.post('/api/manuscripts/generate', json={'title': '蒸发'})
-            self.assertEqual(over.status_code, 422)
-            self.assertEqual(over.json()['code'], 'output_limit')
-        with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
-                patch('services.workflow.manuscript.generate_manuscript', side_effect=ProviderError('config', 'missing_setting', 'DEEPSEEK_API_KEY')):
-            missing = client.post('/api/manuscripts/generate', json={'title': '蒸发'})
+                patch('services.workflow.manuscript.generate_publish_kit', side_effect=ProviderError('config', 'missing_setting', 'DEEPSEEK_API_KEY')):
+            missing = client.post('/api/manuscripts/publish-kit', json={'title': '蒸发', 'source_text': '讲稿正文'})
             self.assertEqual(missing.status_code, 503)
             self.assertEqual(missing.json()['code'], 'missing_setting')
         with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
-                patch('services.workflow.manuscript.generate_manuscript', side_effect=ProviderError('manuscript', 'transport_error', 'down')):
-            down = client.post('/api/manuscripts/generate', json={'title': '蒸发'})
+                patch('services.workflow.manuscript.generate_publish_kit', side_effect=ProviderError('manuscript', 'transport_error', 'down')):
+            down = client.post('/api/manuscripts/publish-kit', json={'title': '蒸发', 'source_text': '讲稿正文'})
             self.assertEqual(down.status_code, 502)
             self.assertEqual(down.json()['code'], 'transport_error')
         store.create_project.assert_not_called()
-        if hasattr(app.state.jobs, 'submit_generate'):
-            app.state.jobs.submit_generate.assert_not_called()
 
 
 class DocumentRetryTests(unittest.TestCase):
@@ -181,9 +170,9 @@ class DocumentRetryTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         from services.api.app import create_app
         with patch('services.accounts.model_settings.resolve_llm', return_value=self.llm()), \
-             patch('services.workflow.manuscript.convert_article_to_manuscript', side_effect=ctx.exception):
+             patch('services.workflow.manuscript.generate_publish_kit', side_effect=ctx.exception):
             with TestClient(create_app(MagicMock(), authentication=False), base_url='http://127.0.0.1:8000', client=('127.0.0.1', 50000)) as api:
-                response = api.post('/api/manuscripts/from-article', json={'article_text': '一篇足够长的文章内容，至少要有二十个字符才行。'})
+                response = api.post('/api/manuscripts/publish-kit', json={'source_text': '一篇足够长的文章内容，至少要有二十个字符才行。'})
         self.assertEqual((response.status_code, response.json()['code']), (502, 'invalid_response'))
 
     def test_far_too_long_a_script_is_asked_once_to_compress_and_the_second_reply_is_kept(self):

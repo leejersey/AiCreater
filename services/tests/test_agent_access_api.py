@@ -65,7 +65,7 @@ class AgentAccessTests(unittest.TestCase):
         for method, path, body in [('post', '/api/tokens', {'name': 'x'}), ('get', '/api/tokens', None),
                                    ('post', '/api/auth/password', {'current_password': 'a' * 6, 'new_password': 'b' * 6}),
                                    ('post', f'/api/projects/{self.pid}/visual/agent', {}), ('post', f'/api/projects/{self.pid}/visual/layouts/fill', {'confirmed': True}),
-                                   ('post', '/api/manuscripts/generate', {}), ('get', '/api/studio/hot?source=x&load=true', None)]:
+                                   ('post', '/api/manuscripts/publish-kit', {'source_text': 'x'}), ('get', '/api/studio/hot?source=x&load=true', None)]:
             r = getattr(self.client, method)(path, headers=h, **({'json': body} if body is not None else {}))
             self.assertEqual(r.status_code, 403, (path, r.text))
         scene = self.client.get('/api/projects/' + self.pid).json()['scenes'][0]

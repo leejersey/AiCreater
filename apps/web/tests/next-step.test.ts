@@ -56,55 +56,17 @@ test('a feedback note names the moment and the sentence narrated then',async()=>
  assert.equal(momentNote(1,undefined),'【00:01 处】');
 });
 
-test('review mode plays the chapter waiting for confirmation with its actions and keys',async()=>{
- const {createElement}=await import('react');
- const {renderToStaticMarkup}=await import('react-dom/server');
- const {ReviewMode}=await import('../app/workbench/ReviewMode');
- const [job]=agent(passed);
- const html=renderToStaticMarkup(createElement(ReviewMode,{projectId:'p',items:[{index:2,row:scene('ready',true),job}],disabled:false,onAccept:async()=>{},onRevise(){},onClose(){}}));
- for(const text of ['连续审片 · 第 3 章（1/1）','确认此版本（Enter）','在当前画面提意见','按意见修改（付费）','跳过（J）','上一章（K）','autoPlay'.toLowerCase()])assert.ok(html.toLowerCase().includes(text.toLowerCase()),text);
- assert.match(html,/src="\/api\/projects\/p\/visual\/a1\/files\/video.mp4"/);
- assert.match(renderToStaticMarkup(createElement(ReviewMode,{projectId:'p',items:[],disabled:false,onAccept:async()=>{},onRevise(){},onClose(){}})),/没有待确认的章节/);
-});
-
-test('the course pipeline confirmation lists what may be voiced and generated, and the cost',async()=>{
- const {autopilotConfirmation}=await import('../lib/visual-workbench-actions');
- const plan={revision:4,chapters:[{scene_id:'a',index:0,steps:['agent']},{scene_id:'b',index:1,steps:['voice','agent']}],
-  voice:{status:'estimated',maximum_cny:0.01,quantity:{characters:20}},agent:{chapters:2,max_turns_each:25,max_turns_total:50},llm:{source:'env',model:'deepseek-flash'}} as any;
- const c=autopilotConfirmation(plan);
- assert.equal(c.title,'整片自动生成 2 章（付费）');
- const m=String(c.message);
- assert.match(m,/配音 1 章（第 2 章）：约 ¥0.01（火山 TTS 公开价，20 字）/);
- assert.match(m,/生成视频 2 章：每章最多 25 轮模型调用，合计最多 50 轮（服务端 DeepSeek，开启思考）/);
- assert.match(m,/失败的章节不重试/);
- assert.match(String(autopilotConfirmation({...plan,chapters:[plan.chapters[0]],voice:null}).message),/无需配音/);
-});
-
 test('costs read in yuan where prices are known and in tokens otherwise',async()=>{
  const {costSummary}=await import('../app/workbench/status');
- const {visualAgentAction}=await import('../lib/visual-workbench-actions');
  const base={voice:{characters:1000,cny:0.3},agent:{server:{input:80000,cached_input:60000,output:20000,cny:null},own_model:{input:0,output:0}},
   prices:{deepseek_configured:false},next_agent:{max_output_tokens:300000,max_output_cny:null}};
  assert.equal(costSummary(base as any),'已用：配音 ¥0.30 · Agent 输入 8.0 万（缓存 6.0 万）/ 输出 2.0 万 token');
  assert.match(costSummary({...base,agent:{...base.agent,server:{...base.agent.server,cny:0.23}}} as any),/（约 ¥0.23）$/);
- assert.match(String(visualAgentAction('s',1,{configured:false,model:'m',cap:{tokens:300000,cny:2.4}}).confirmation.message),/输出最多 30 万 token（输出部分最多约 ¥2.4，输入按实际用量另计）/);
- assert.match(String(visualAgentAction('s',1,{configured:true,model:'qwen',cap:{tokens:300000,cny:2.4}}).confirmation.message),/输出最多 30 万 token，按你的服务商计费/);
 });
 
-test('a picture that follows the voice-over says so after re-voicing, and offers its re-render',async()=>{
- const {createElement}=await import('react');
- const {renderToStaticMarkup}=await import('react-dom/server');
- const {ThemeNotice}=await import('../app/workbench/AgentPanel');
- const {parseThemes}=await import('../lib/themes');
- const themes=parseThemes([{id:'blueprint',name:'b',name_zh:'蓝图',description_zh:'d',mood:[],best_for:[],dark:true,default:true,preview:{background:'#000000',surface:'#111111',foreground:'#ffffff',accent:'#00ffff'}}]);
+test('a picture that follows the voice-over records retimable and timingCurrent flags',async()=>{
  const [job]=parseVisualJobs({jobs:[{id:'a1',project_id:'p',scene_id:'s1',kind:'agent',current:true,input_summary:{model:'m',max_turns:25,theme_id:'blueprint',retimable:true,timing_current:false},...passed}]},'p');
  assert.equal(job.agent?.retimable,true);assert.equal(job.agent?.timingCurrent,false);
- const html=renderToStaticMarkup(createElement(ThemeNotice,{projectId:'p',job,themes,courseTheme:'blueprint',now:0,updatedAt:0,disabled:false,onRestyle(){},onRefresh(){},onCancel(){}} as never));
- assert.match(html,/本章已重新配音：这个画面会跟随新配音（不用重新生成），确认仍然有效/);
- assert.match(html,/按新配音重渲染（免费）/);
- assert.doesNotMatch(html,/主题渲染，课程现在是/);
- const [same]=parseVisualJobs({jobs:[{id:'a2',project_id:'p',scene_id:'s1',kind:'agent',current:true,input_summary:{model:'m',max_turns:25,theme_id:'blueprint',retimable:true,timing_current:true},...passed}]},'p');
- assert.equal(renderToStaticMarkup(createElement(ThemeNotice,{projectId:'p',job:same,themes,courseTheme:'blueprint',now:0,updatedAt:0,disabled:false,onRestyle(){},onRefresh(){},onCancel(){}} as never)),'');
 });
 
 test('the course steps: the first unfinished one is current, a failing review blocks',async()=>{

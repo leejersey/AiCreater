@@ -88,65 +88,65 @@ button, a.primary-link, a[role="button"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
   border-radius: var(--radius-md);
-  border: 1px solid var(--line-strong);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
   color: var(--text-main);
-  padding: 8px 15px;
+  padding: 7px 14px;
   cursor: pointer;
-  text-decoration: none !important;
-  transition: all var(--transition-fast);
-  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  box-shadow: none;
   user-select: none;
 }
 
 button:hover, a.primary-link:hover, a[role="button"]:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: var(--line-accent);
+  background: var(--surface-3);
+  border-color: var(--line-strong);
   color: #ffffff;
-  transform: translateY(-1px);
-  text-decoration: none !important;
+  text-decoration: none;
 }
 
 button:active, a.primary-link:active, a[role="button"]:active {
-  transform: translateY(0) scale(0.98);
-  text-decoration: none !important;
+  background: var(--surface-2);
+  text-decoration: none;
 }
 
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
-  transform: none !important;
-  background: rgba(255, 255, 255, 0.03);
-  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  border-color: var(--line-subtle);
 }
 
 /* Primary High-Impact Buttons */
 .primary, .primary-link {
-  background: var(--primary-bg) !important;
-  border-color: rgba(56, 189, 248, 0.5) !important;
-  color: #09090b !important;  /* --primary-bg is near-white: white text was unreadable (继续制作, 下载整课 MP4) */
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: #09090b;
   font-weight: 600;
-  box-shadow: 0 2px 12px rgba(56, 189, 248, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  text-decoration: none !important;
+  box-shadow: none;
+  text-decoration: none;
 }
 
 .primary:hover, .primary-link:hover {
-  background: var(--primary-hover) !important;
-  box-shadow: 0 4px 18px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
-  border-color: var(--accent) !important;
-  text-decoration: none !important;
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: #09090b;
+  box-shadow: none;
+  text-decoration: none;
 }
 
 /* Active State */
 .active {
-  background: rgba(56, 189, 248, 0.15) !important;
-  border-color: var(--accent) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+  background: var(--surface-3);
+  border-color: var(--line-hover);
+  color: #ffffff;
+  box-shadow: none;
 }
 
 /* General Link */
@@ -177,36 +177,36 @@ label {
 
 input, textarea, select {
   width: 100%;
-  background: rgba(10, 15, 26, 0.75);
-  border: 1px solid var(--line-strong);
+  background: #0d0d10;
+  border: 1px solid var(--line);
   color: var(--text-main);
   border-radius: var(--radius-md);
-  padding: 10px 14px;
+  padding: 9px 12px;
   font-family: inherit;
   font-size: 13.5px;
   margin-top: 6px;
-  transition: all var(--transition-fast);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+  transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+  box-shadow: none;
 }
 
 input[type="search"] {
-  border-radius: 9999px;
-  padding-left: 16px;
+  border-radius: var(--radius-md);
+  padding-left: 12px;
 }
 
 input:hover, textarea:hover, select:hover {
-  border-color: rgba(255, 255, 255, 0.25);
+  border-color: var(--line-strong);
 }
 
 input:focus, textarea:focus, select:focus {
   outline: none;
-  border-color: var(--accent);
-  background: rgba(10, 15, 26, 0.95);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25), inset 0 1px 2px rgba(0, 0, 0, 0.3);
+  border-color: rgba(255, 255, 255, 0.28);
+  background: #111114;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.06);
 }
 
 button:focus-visible, a:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 1.5px solid rgba(255, 255, 255, 0.35);
   outline-offset: 2px;
 }
 
@@ -307,7 +307,7 @@ summary:hover {
 }
 
 button .icon-svg, a .icon-svg {
-  margin-right: 6px;
+  margin-right: 0;
 }
 
 .status-pill {

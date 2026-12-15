@@ -59,7 +59,8 @@ def access(request:Request):
     if request.url.path=='/health': return
     kind=request.headers.get('content-type','').split(';')[0]
     upload=request.method=='POST' and ((request.url.path=='/api/studio/breakdowns/upload' and (kind.startswith('video/') or kind=='application/octet-stream'))
-        or (re.fullmatch(r'/api/projects/[^/]+/visual/music',request.url.path) is not None and kind.startswith('audio/')))
+        or (re.fullmatch(r'/api/projects/[^/]+/visual/music',request.url.path) is not None and kind.startswith('audio/'))
+        or (re.fullmatch(r'/api/projects/[^/]+/visual/overlay-media',request.url.path) is not None and (kind.startswith('image/') or kind.startswith('audio/'))))
     if request.method not in ('GET','HEAD','OPTIONS') and kind!='application/json' and not upload:
         raise StoreError('content_type','写入请求必须为JSON')
     if request.url.path in ('/api/auth/register','/api/auth/login'): return

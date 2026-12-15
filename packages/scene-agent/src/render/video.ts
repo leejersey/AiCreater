@@ -42,16 +42,19 @@ export function courseManifest(inputs:AgentVideoInput[],editValue?:VideoEdit):Wo
  let from=0;
  const chapters=inputs.map((input,i)=>{
   const scene=chapterScene(input);
+  const chEdit=edit.chapters?.[i];
+  const finalScene=chEdit?.captions?{...scene,captions:chEdit.captions.filter(c=>c.end_frame<=scene.duration_frames)}:scene;
   // The scene animates from these cue frames: the current voice-over's, whichever voice-over it was generated on.
-  const chapter={artifact:`chapter-${i}/Scene.tsx`,sha256:sourceSha256(input.source),design_sha256:'',audio:`chapter-${i}/audio${path.extname(input.audioFile).toLowerCase()}`,from,scene,
+  const chapter={artifact:`chapter-${i}/Scene.tsx`,sha256:sourceSha256(input.source),design_sha256:'',audio:`chapter-${i}/audio${path.extname(input.audioFile).toLowerCase()}`,from,scene:finalScene,
    timing:sceneTiming(scene.duration_frames,input.cues),
-   ...(edit.chapters?{hold:edit.chapters[i].hold,transition:edit.chapters[i].transition}:{})};
-  from+=scene.duration_frames+(edit.chapters?.[i].hold??0);
+   ...(chEdit?{hold:chEdit.hold,transition:chEdit.transition,...(chEdit.voice_volume!==undefined?{voiceVolume:chEdit.voice_volume}:{})}:{})};
+  from+=scene.duration_frames+(chEdit?.hold??0);
   return chapter;
  });
  return{durationInFrames:from,chapters,
   ...(edit.bgm?{bgm:{audio:`music${path.extname(edit.bgm.file).toLowerCase()}`,volume:edit.bgm.volume,duck:edit.bgm.duck,fade:edit.bgm.fade??45}}:{}),
-  ...(edit.caption?{caption:edit.caption}:{})};
+  ...(edit.caption?{caption:edit.caption}:{}),
+  ...(edit.overlays?.length?{overlays:edit.overlays.map((o,idx)=>o.file?{...o,file:`overlays/ov-${idx}${path.extname(o.file).toLowerCase()}`}:o)}:{})};
 }
 export const agentChapter=(input:AgentVideoInput)=>courseManifest([input]);
 
@@ -78,6 +81,14 @@ async function bundleCourse(inputs:AgentVideoInput[],theme:SceneTheme,edit?:Vide
   if(manifest.bgm&&edit?.bgm){
    if(!AUDIO.test(edit.bgm.file))throw Error('agent video: unsupported music file');
    await copyFile(edit.bgm.file,path.join(publicDir,manifest.bgm.audio));
+  }
+  if(manifest.overlays?.length&&edit?.overlays?.length){
+   await mkdir(path.join(publicDir,'overlays'),{recursive:true});
+   for(const [idx,raw] of edit.overlays.entries()){
+    if(!raw.file)continue;
+    const dst=manifest.overlays[idx]?.file;
+    if(dst)await copyFile(raw.file,path.join(publicDir,dst));
+   }
   }
   const host=path.join(repositoryRoot,'packages/custom-scenes/src/workbench-video').split(path.sep).join('/');
   const names=inputs.map((_,i)=>`Scene${i}`);

@@ -26,18 +26,49 @@ export function topicAsk(topic:{title:string;angle?:string;notes?:string;formula
     topic.article?.text?`\n\n这个选题来自下面这篇文章，请把它改写成视频文稿（不照抄原文）：\n${topic.article.text.slice(0,6000)}`:''].join('');
 }
 
+const PROMPTS=[
+  {label:'三个误区拆解',text:'做一个 2 分钟的视频，讲为什么 AI 写代码会半途而废，用「三个误区」的结构'},
+  {label:'原理流程讲解',text:'做一个 90 秒原理拆解视频，用分步流程图讲清楚 RAG 检索增强为什么会答非所问'},
+  {label:'工程实战复盘',text:'挑一个最近高价值的 AI Agent 工程实践，用「反常识结论 + 拆解」结构做成 2 分钟视频'},
+];
+
 export function QuickStart(){
   const router=useRouter();
   const [idea,setIdea]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  return <form className="quick-start" onSubmit={async e=>{e.preventDefault();if(!idea.trim())return;setBusy(true);setError('');
+  return <form className="quick-start dk-composer" onSubmit={async e=>{e.preventDefault();if(!idea.trim())return;setBusy(true);setError('');
     try{router.push(await startVideo(idea));}catch(err){setError(err instanceof Error?err.message:'创建失败');setBusy(false);}}}>
-    <label htmlFor="quick-start-idea">想做一支什么样的视频？</label>
-    <div className="quick-start-row">
-      <input id="quick-start-idea" value={idea} maxLength={500} disabled={busy} onChange={e=>setIdea(e.target.value)}
-        placeholder="例如：做一个 2 分钟的视频，讲为什么 AI 写代码会半途而废，用「三个误区」的结构"/>
-      <button type="submit" className="home-primary-btn" disabled={busy||!idea.trim()}>{busy?<Spinner size={16} className="icon-spin"/>:<Sparkles size={16}/>} 开始</button>
+    <label htmlFor="quick-start-idea" className="dk-sr-only">想做一支什么样的视频？</label>
+    <div className="dk-composer-box">
+      <div className="quick-start-row dk-composer-input-row">
+        <input
+          id="quick-start-idea"
+          className="dk-composer-input"
+          value={idea}
+          maxLength={500}
+          disabled={busy}
+          onChange={e=>setIdea(e.target.value)}
+          placeholder="描述你想做的视频主题、时长或结构……例如：做一个 2 分钟视频，用三个误区讲清 RAG"
+        />
+      </div>
+      <div className="dk-composer-bar">
+        <div className="dk-composer-presets" aria-label="快捷灵感">
+          {PROMPTS.map(p=><button
+            key={p.label}
+            type="button"
+            className="dk-preset-chip"
+            disabled={busy}
+            onClick={()=>setIdea(p.text)}
+          >{p.label}</button>)}
+        </div>
+        <div className="dk-composer-submit-wrap">
+          {idea.length>0&&<span className="dk-composer-count">{idea.length}/500</span>}
+          <button type="submit" className="dk-btn-primary dk-composer-submit" disabled={busy||!idea.trim()}>
+            {busy?<Spinner size={14} className="icon-spin"/>:<Sparkles size={14}/>}
+            <span>{busy?'创建中…':'开始'}</span>
+          </button>
+        </div>
+      </div>
     </div>
-    {error&&<p role="alert" className="error">{error}{/登录|unauthorized/i.test(error)&&<> · <Link href="/login">去登录</Link></>}</p>}
-    <p className="hint">打开后左边是 Agent（你本机的 Codex 或 Antigravity），右边是视频。也可以先看看 <Link href="/templates">模版</Link> 或 <Link href="/studio">热点</Link>。</p>
+    {error&&<p role="alert" className="dk-inline-error">{error}{/登录|unauthorized/i.test(error)&&<> · <Link href="/login">去登录</Link></>}</p>}
   </form>;
 }

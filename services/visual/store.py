@@ -282,16 +282,92 @@ class VisualJobs:
             return self._free(conn, project, scene, 'custom',
                               {'custom': {'source': source, 'sha256': hashlib.sha256(source.encode('utf-8')).hexdigest()}})
 
-    # The video edit (projects.config.edit): per chapter hold and transition, background music, caption style. A change
-    # is a new revision, so an export made before it is no longer current.
+    @staticmethod
+    def _clean_overlays(raw):
+        import re as _re
+        if not isinstance(raw, list) or len(raw) > 60:
+            raise StoreError('validation', '叠加轨最多 60 个元素')
+        seen, cleaned = set(), []
+        file_re = _re.compile(r'^(media|sfx)-[a-f0-9]{12}\.(png|jpg|webp|gif|mp3|wav|m4a|aac|ogg)$')
+        for idx, item in enumerate(raw):
+            if not isinstance(item, dict): raise StoreError('validation', f'叠加项 #{idx + 1} 格式无效')
+            oid = item.get('id')
+            if not isinstance(oid, str) or not _re.fullmatch(r'[a-zA-Z0-9_-]{2,40}', oid) or oid in seen:
+                raise StoreError('validation', f'叠加项 #{idx + 1} id 无效或重复')
+            seen.add(oid)
+            kind = item.get('kind')
+            if kind not in ('text', 'callout', 'image', 'sfx'):
+                raise StoreError('validation', f'叠加项 {oid} 类型只能是 text/callout/image/sfx')
+            frm, dur = item.get('from'), item.get('duration')
+            if type(frm) is not int or type(dur) is not int or frm < 0 or frm > 360000 or dur < 6 or dur > 360000:
+                raise StoreError('validation', f'叠加项 {oid} 时间范围无效')
+            def _num(key, default, lo, hi, ndigits=2):
+                v = item.get(key, default)
+                if type(v) not in (int, float) or not lo <= v <= hi:
+                    raise StoreError('validation', f'叠加项 {oid} 的 {key} 须为 {lo}–{hi}')
+                return round(float(v), ndigits)
+            out = {
+                'id': oid, 'kind': kind, 'track': int(_num('track', 0, 0, 4, 0)), 'from': frm, 'duration': dur,
+                'x': _num('x', 50, 0, 100, 1), 'y': _num('y', 24, 0, 100, 1), 'width': _num('width', 30, 4, 100, 1),
+                'scale': _num('scale', 1, 0.1, 4, 2), 'rotation': _num('rotation', 0, -360, 360, 1),
+                'opacity': _num('opacity', 1, 0, 1, 2),
+                'enter': item.get('enter', 'fade') if item.get('enter', 'fade') in ('none', 'fade', 'pop', 'slide-up') else 'fade',
+            }
+            if item.get('height') is not None: out['height'] = _num('height', 20, 4, 100, 1)
+            if item.get('text') is not None:
+                if not isinstance(item['text'], str) or len(item['text']) > 200:
+                    raise StoreError('validation', f'叠加项 {oid} 文字最多 200 字')
+                out['text'] = item['text']
+            for ckey, limit in (('color', 40), ('bg', 60)):
+                if item.get(ckey) is not None:
+                    if not isinstance(item[ckey], str) or len(item[ckey]) > limit:
+                        raise StoreError('validation', f'叠加项 {oid} {ckey} 无效')
+                    out[ckey] = item[ckey]
+            if item.get('fontSize') is not None: out['fontSize'] = int(_num('fontSize', 42, 18, 96, 0))
+            if item.get('shape') is not None:
+                if item['shape'] not in ('box', 'arrow-right', 'arrow-down', 'badge'):
+                    raise StoreError('validation', f'叠加项 {oid} shape 无效')
+                out['shape'] = item['shape']
+            if item.get('file') is not None:
+                if not isinstance(item['file'], str) or not file_re.fullmatch(item['file']):
+                    raise StoreError('validation', f'叠加项 {oid} 素材文件名无效')
+                out['file'] = item['file']
+            if item.get('sha256') is not None:
+                if not isinstance(item['sha256'], str) or not _re.fullmatch(r'[a-f0-9]{64}', item['sha256']):
+                    raise StoreError('validation', f'叠加项 {oid} sha256 无效')
+                out['sha256'] = item['sha256']
+            if item.get('volume') is not None: out['volume'] = _num('volume', 0.85, 0, 1, 2)
+            if item.get('keyframes') is not None:
+                kfs = item['keyframes']
+                if not isinstance(kfs, list) or len(kfs) > 12:
+                    raise StoreError('validation', f'叠加项 {oid} 最多 12 个关键帧')
+                clean_kfs = []
+                for kf in kfs:
+                    if not isinstance(kf, dict) or type(kf.get('frame')) is not int or not 0 <= kf['frame'] <= dur:
+                        raise StoreError('validation', f'叠加项 {oid} 关键帧时间无效')
+                    ck = {'frame': kf['frame']}
+                    for kname, lo, hi, nd in (('x', 0, 100, 1), ('y', 0, 100, 1), ('scale', 0.1, 4, 2), ('rotation', -360, 360, 1), ('opacity', 0, 1, 2)):
+                        if kf.get(kname) is not None:
+                            kv = kf[kname]
+                            if type(kv) not in (int, float) or not lo <= kv <= hi:
+                                raise StoreError('validation', f'叠加项 {oid} 关键帧 {kname} 超出范围')
+                            ck[kname] = round(float(kv), nd)
+                    clean_kfs.append(ck)
+                clean_kfs.sort(key=lambda x: x['frame'])
+                if clean_kfs: out['keyframes'] = clean_kfs
+            cleaned.append(out)
+        return cleaned
+
+    # The video edit (projects.config.edit): per chapter hold and transition, background music, caption style, overlays.
     def set_edit(self, project_id, expected_revision, patch):
-        if not isinstance(patch, dict) or set(patch) - {'chapters', 'bgm', 'caption'}: raise StoreError('validation', '只能改 chapters、bgm、caption')
+        if not isinstance(patch, dict) or set(patch) - {'chapters', 'bgm', 'caption', 'overlays'}: raise StoreError('validation', '只能改 chapters、bgm、caption、overlays')
         with self.store.connection() as conn:
             project = self.store._structure_project(conn, project_id, expected_revision)
             edit = copy.deepcopy(project['config'].get('edit') or {})
-            ids = {s['id'] for s in project['scenes']}
+            scenes_by_id = {s['id']: s for s in project['scenes']}
             for scene_id, change in (patch.get('chapters') or {}).items():
-                if scene_id not in ids or not isinstance(change, dict) or set(change) - {'hold_seconds', 'transition'}: raise StoreError('validation', '章节编辑无效')
+                if scene_id not in scenes_by_id or not isinstance(change, dict) or set(change) - {'hold_seconds', 'transition', 'captions', 'voice_volume'}:
+                    raise StoreError('validation', '章节编辑无效')
                 entry = edit.setdefault('chapters', {}).setdefault(scene_id, {})
                 if 'hold_seconds' in change:
                     hold = change['hold_seconds']
@@ -300,21 +376,57 @@ class VisualJobs:
                 if 'transition' in change:
                     if change['transition'] not in ('crossfade', 'cut'): raise StoreError('validation', '转场只能是 crossfade 或 cut')
                     entry['transition'] = change['transition']
+                if 'voice_volume' in change:
+                    vol = change['voice_volume']
+                    if vol is None: entry.pop('voice_volume', None)
+                    elif type(vol) not in (int, float) or not 0 <= vol <= 1: raise StoreError('validation', '配音音量须为 0–1')
+                    else: entry['voice_volume'] = round(vol, 2)
+                if 'captions' in change:
+                    caps = change['captions']
+                    if caps is None:
+                        entry.pop('captions', None)
+                    else:
+                        if not isinstance(caps, list) or not 1 <= len(caps) <= 400:
+                            raise StoreError('validation', '字幕列表须为 1–400 条')
+                        dur = (scenes_by_id[scene_id].get('scene') or {}).get('duration_frames')
+                        prev_end, cleaned = 0, []
+                        for c in caps:
+                            if not isinstance(c, dict) or set(c) - {'text', 'start_frame', 'end_frame'}:
+                                raise StoreError('validation', '字幕条目格式无效')
+                            text = c.get('text')
+                            sf, ef = c.get('start_frame'), c.get('end_frame')
+                            if not isinstance(text, str) or not text.strip() or len(text) > 200:
+                                raise StoreError('validation', '每条字幕文字须为 1–200 字')
+                            if type(sf) is not int or type(ef) is not int or sf < prev_end or ef <= sf:
+                                raise StoreError('validation', '字幕时间范围无效或重叠')
+                            if isinstance(dur, int) and dur > 0 and ef > dur:
+                                raise StoreError('validation', '字幕结束帧不能超过章节时长')
+                            cleaned.append({'text': text.strip(), 'start_frame': sf, 'end_frame': ef})
+                            prev_end = ef
+                        entry['captions'] = cleaned
             if 'bgm' in patch:
                 bgm = patch['bgm']
                 if bgm is None: edit.pop('bgm', None)
                 else:
                     if not edit.get('bgm'): raise StoreError('not_ready', '先上传背景音乐')
-                    if not isinstance(bgm, dict) or set(bgm) - {'volume', 'duck'}: raise StoreError('validation', '背景音乐只能改 volume、duck')
-                    for key in bgm:
-                        if type(bgm[key]) not in (int, float) or not 0 <= bgm[key] <= 1: raise StoreError('validation', f'{key} 须为 0–1')
-                        edit['bgm'][key] = round(bgm[key], 2)
+                    if not isinstance(bgm, dict) or set(bgm) - {'volume', 'duck', 'fade'}: raise StoreError('validation', '背景音乐只能改 volume、duck、fade')
+                    for key in ('volume', 'duck'):
+                        if key in bgm:
+                            if type(bgm[key]) not in (int, float) or not 0 <= bgm[key] <= 1: raise StoreError('validation', f'{key} 须为 0–1')
+                            edit['bgm'][key] = round(bgm[key], 2)
+                    if 'fade' in bgm:
+                        if type(bgm['fade']) not in (int, float) or not 0 <= bgm['fade'] <= 5: raise StoreError('validation', '淡入淡出须为 0–5 秒')
+                        edit['bgm']['fade'] = round(bgm['fade'], 1)
             if 'caption' in patch:
                 cap = patch['caption']
                 if cap is None: edit.pop('caption', None)
                 elif not isinstance(cap, dict) or cap.get('position') not in ('bottom', 'raised') or type(cap.get('size')) is not int or not 22 <= cap['size'] <= 44 or set(cap) - {'position', 'size'}:
                     raise StoreError('validation', '字幕样式：position 为 bottom / raised，size 为 22–44')
                 else: edit['caption'] = cap
+            if 'overlays' in patch:
+                ov = patch['overlays']
+                if ov is None or ov == []: edit.pop('overlays', None)
+                else: edit['overlays'] = self._clean_overlays(ov)
             conn.execute("UPDATE projects SET config=jsonb_set(config,'{edit}',%s),revision=revision+1 WHERE id=%s", [Jsonb(edit), project['id']])
             return self.store._read(conn, project['id'])
 
@@ -344,13 +456,24 @@ class VisualJobs:
         """The edit as the export job takes it: per chapter in order (frames), the music file, the caption style."""
         from services.visual.scene_check import CHECK_ROOT
         edit = project['config'].get('edit') or {}
-        chapters = [{'hold': int(round((edit.get('chapters', {}).get(s['id'], {}).get('hold_seconds') or 0) * 30)),
-                     'transition': edit.get('chapters', {}).get(s['id'], {}).get('transition', 'crossfade')} for s in project['scenes']]
+        chapters = []
+        for s in project['scenes']:
+            ch_edit = edit.get('chapters', {}).get(s['id'], {})
+            item = {'hold': int(round((ch_edit.get('hold_seconds') or 0) * 30)),
+                    'transition': ch_edit.get('transition', 'crossfade')}
+            if ch_edit.get('captions'): item['captions'] = ch_edit['captions']
+            if ch_edit.get('voice_volume') is not None: item['voice_volume'] = ch_edit['voice_volume']
+            chapters.append(item)
         out = {'chapters': chapters}
         if edit.get('bgm'):
-            out['bgm'] = {'file': str(CHECK_ROOT / project['id'] / edit['bgm']['file']), 'sha256': edit['bgm']['sha256'],
-                          'volume': edit['bgm']['volume'], 'duck': edit['bgm']['duck']}
+            bgm_e = edit['bgm']
+            out['bgm'] = {'file': str(CHECK_ROOT / project['id'] / bgm_e['file']), 'sha256': bgm_e['sha256'],
+                          'volume': bgm_e['volume'], 'duck': bgm_e['duck'],
+                          **({'fade': int(round(bgm_e['fade'] * 30))} if bgm_e.get('fade') is not None else {})}
         if edit.get('caption'): out['caption'] = edit['caption']
+        if edit.get('overlays'):
+            out['overlays'] = [{**o, **({'file': str(CHECK_ROOT / project['id'] / o['file'])} if o.get('file') else {})}
+                               for o in edit['overlays']]
         return out
 
     UNDO_SECONDS = 600

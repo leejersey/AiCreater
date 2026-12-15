@@ -12,7 +12,7 @@ ORIGINS = {f'http://localhost:{WEB_PORT}', f'http://127.0.0.1:{WEB_PORT}',
 MAX_BODY = 512 * 1024
 # Video uploads stream straight to the route, which writes them to disk with its own size and time limits.
 STREAMED = {('POST', '/api/studio/breakdowns/upload')}
-STREAMED_MUSIC = re.compile(r'/api/projects/[^/]+/visual/music')  # background music, streamed by its route (20 MB cap)
+STREAMED_MUSIC = re.compile(r'/api/projects/[^/]+/visual/(music|overlay-media)')  # music & overlay media, streamed by route (20 MB cap)
 BODY_TIMEOUT = 15
 
 

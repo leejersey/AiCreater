@@ -14,8 +14,8 @@ import {Modal} from '../Modal';
 import {ThemeSettings} from '../ThemeSettings';
 import {VoiceSettings} from '../VoiceSettings';
 import {ContentReviewModal} from '../ContentReviewModal';
-import {PublishKitModal} from '../courses/new/CreatorToolsModals';
-import {ArrowLeft} from '../Icons';
+import {PublishKitModal} from './PublishKitModal';
+import {ArrowLeft,Sliders,Spinner} from '../Icons';
 import type {AgentConfirmation} from '../workbench/AgentConfirmations';
 import type {CourseCosts} from '../workbench/status';
 import {ChatPanel} from './ChatPanel';
@@ -34,7 +34,7 @@ export default function AgentStudio({id}:{id:string}){
   const [costs,setCosts]=useState<CourseCosts|null>(null),[asks,setAsks]=useState<AgentConfirmation[]>([]),[themes,setThemes]=useState<ThemeSummary[]>([]);
   const [review,setReview]=useState<ReviewState|null>(null),[reviewOpen,setReviewOpen]=useState(false),[publishOpen,setPublishOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
   const [tab,setTab]=useState<Tab>('edit'),[selected,setSelected]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [split,setSplit]=useState(38),[inject,setInject]=useState<{text:string;at:number}|null>(null),[initialAsk,setInitialAsk]=useState<string|null>(null);
+  const [split,setSplit]=useState(32),[inject,setInject]=useState<{text:string;at:number}|null>(null),[initialAsk,setInitialAsk]=useState<string|null>(null);
   const alive=useRef(true),lock=useRef(false);
   const refresh=useCallback(async()=>{
     const [p,visual,layouts,spent,pending]=await Promise.all([request<Project>(base),request<unknown>(base+'/visual'),request<LayoutPlan>(base+'/visual/layouts').catch(()=>null),
@@ -65,32 +65,40 @@ export default function AgentStudio({id}:{id:string}){
   const active=jobs.some(j=>['queued','running'].includes(j.state));
   function drag(e:React.PointerEvent){
     const startX=e.clientX,startSplit=split,width=window.innerWidth;
-    const move=(ev:PointerEvent)=>setSplit(Math.min(60,Math.max(25,startSplit+((ev.clientX-startX)/width)*100)));
+    const move=(ev:PointerEvent)=>setSplit(Math.min(54,Math.max(24,startSplit+((ev.clientX-startX)/width)*100)));
     const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);setSplit(s=>{localStorage.setItem(SPLIT,String(Math.round(s)));return s;});};
     window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
   }
-  if(!project)return <main className="studio-shell"><p role="status">{error||'正在读取项目…'}</p></main>;
-  return <main className="studio-shell">
-    <header className="studio-head">
-      <Link href="/courses" className="studio-back-link"><ArrowLeft size={14}/> 我的视频</Link>
-      <h1>{project.title}</h1>
-      <span className="hint">{project.scenes.length} 章{(project.config as {template?:{name:string}})?.template?` · 模版「${(project.config as {template:{name:string}}).template.name}」`:''}</span>
-      <nav>
-        {project.scenes.length>0&&<button type="button" className={`review-button tone-${reviewSummary(review).tone}`} onClick={()=>setReviewOpen(true)}>{reviewSummary(review).label}</button>}
-        <button type="button" onClick={()=>setSettingsOpen(true)}>主题与音色</button>
-        <Link href={`/courses/${project.id}`} className="link-button" title="原来的分步工作台">经典工作台</Link>
+  if(!project)return <main className="studio-shell dk-studio"><p className="dk-studio-loading" role="status">{error||'正在读取项目…'}</p></main>;
+  const tplName=(project.config as {template?:{name:string}})?.template?.name;
+  return <main className="studio-shell dk-studio">
+    <header className="studio-head dk-studio-head">
+      <div className="dk-studio-head-left">
+        <Link href="/courses" className="dk-studio-back" title="返回我的视频" aria-label="我的视频">
+          <ArrowLeft size={14}/>
+        </Link>
+        <h1 title={project.title}>{project.title}</h1>
+        <span className="dk-studio-meta">{project.scenes.length} 章{tplName?` · ${tplName}`:''}</span>
+      </div>
+
+      <div className="studio-tabs dk-studio-tabs" role="tablist" aria-label="工作区视图">
+        {TABS.map(t=><button key={t.id} type="button" role="tab" aria-selected={tab===t.id} className={`studio-tab dk-studio-tab${tab===t.id?' active':''}`} onClick={()=>setTab(t.id)}>{t.label}</button>)}
+      </div>
+
+      <nav className="dk-studio-head-right" aria-label="项目操作">
+        {active&&<span className="dk-studio-busy" role="status"><Spinner size={12} className="icon-spin"/><span>处理中</span></span>}
+        {project.scenes.length>0&&<button type="button" className={`dk-studio-btn review-button tone-${reviewSummary(review).tone}`} onClick={()=>setReviewOpen(true)}>{reviewSummary(review).label}</button>}
+        <button type="button" className="dk-studio-btn" onClick={()=>setSettingsOpen(true)}><Sliders size={12}/><span>主题与音色</span></button>
       </nav>
     </header>
-    {error&&<p role="alert" className="vw-error">{error}</p>}
-    <div className="studio-split" style={{gridTemplateColumns:`${split}% 6px 1fr`}}>
+    {error&&<p role="alert" className="dk-studio-error">{error}</p>}
+    <div className="studio-split dk-studio-split" style={{gridTemplateColumns:`${split}% 6px minmax(0,1fr)`}}>
       <ChatPanel projectId={project.id} chapters={project.scenes.map(s=>s.scene.narration.text)} confirmations={asks} act={act} confirm={confirm}
         onChanged={()=>void refresh().catch(()=>{})} initialAsk={initialAsk} inject={inject}/>
-      <div className="studio-divider" role="separator" aria-orientation="vertical" aria-label="拖动调整宽度" onPointerDown={drag}/>
-      <section className="studio-right" aria-label="视频">
-        <div className="studio-tabs" role="tablist">{TABS.map(t=><button key={t.id} type="button" role="tab" aria-selected={tab===t.id} className={`studio-tab${tab===t.id?' active':''}`} onClick={()=>setTab(t.id)}>{t.label}</button>)}
-          {active&&<span className="hint studio-busy">有任务在进行…</span>}</div>
-        <div className="studio-tab-body">
-          {tab==='edit'&&<EditorPanel project={project} jobs={jobs} plan={plan} selected={Math.min(selected,Math.max(0,project.scenes.length-1))} onSelect={setSelected}
+      <div className="studio-divider dk-studio-divider" role="separator" aria-orientation="vertical" aria-label="拖动调整宽度" onPointerDown={drag}/>
+      <section className="studio-right dk-studio-right" aria-label="视频">
+        <div className={`studio-tab-body dk-studio-body${tab==='edit'?' is-edit':''}`}>
+          {tab==='edit'&&<EditorPanel project={project} jobs={jobs} plan={plan} themes={themes} selected={Math.min(selected,Math.max(0,project.scenes.length-1))} onSelect={setSelected}
             disabled={busy} act={act} confirm={confirm} onProject={setProject} toast={toast}/>}
           {tab==='script'&&<ScriptTab project={project} disabled={busy||active} act={act} confirm={confirm} onProject={setProject}/>}
           {tab==='ideas'&&<IdeasTab onSend={text=>setInject({text,at:Date.now()})}/>}

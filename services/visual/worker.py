@@ -217,6 +217,15 @@ def command_input(jobs,job):
         music=Path(edit['bgm']['file'])
         if not music.is_file() or _hash(music)!=edit['bgm']['sha256']:raise StoreError('assets','背景音乐文件已改变或丢失，请重新上传')
         edit={**edit,'bgm':{k:v for k,v in edit['bgm'].items() if k!='sha256'}}
+    if edit and edit.get('overlays'):
+        verified=[]
+        for o in edit['overlays']:
+            if o.get('file'):
+                media=Path(o['file'])
+                if not media.is_file() or (o.get('sha256') and _hash(media)!=o['sha256']):
+                    raise StoreError('assets','叠加素材文件已改变或丢失，请重新上传')
+            verified.append({k:v for k,v in o.items() if k!='sha256'})
+        edit={**edit,'overlays':verified}
     return {'chapters':[_agent_chapter(jobs,job['project_id'],chapter) for chapter in data['chapters']],**({'theme':data['theme']} if data.get('theme') else {}),
             **({'edit':edit} if edit else {})}
 

@@ -1,11 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createElement} from 'react';
-import {renderToStaticMarkup} from 'react-dom/server';
 import {parseVisualJobs,latestAgentJob,visualAgentBody,videoTaskStatus} from '../lib/visual-workbench';
-import {visualAgentAction} from '../lib/visual-workbench-actions';
-import {VisualAgentPanel} from '../app/workbench/AgentPanel';
-import {ChapterEditor} from '../app/workbench/ChapterEditor';
 import * as visual from '../lib/visual-workbench';
 
 const passed={id:'a1',project_id:'p',scene_id:'s',kind:'agent',state:'succeeded',current:true,
@@ -44,50 +39,21 @@ test('agent responses that break the contract are rejected',()=>{
  assert.throws(()=>parseVisualJobs({jobs:[{...generate,result:null,input_summary:{max_turns:25}}]},'p'),/视觉任务响应无效/);
 });
 
-test('the agent action asks for a capped, paid confirmation',()=>{
+test('the agent request body validates scene id and turn budget',()=>{
  assert.deepEqual(visualAgentBody('s',3),{scene_id:'s',expected_revision:3,confirmed:true,max_turns:25});
  assert.throws(()=>visualAgentBody('bad id',3));
- const action=visualAgentAction('s',3);
- assert.equal(action.path,'/agent');
- assert.equal(action.confirmation.variant,'warning');
- assert.match(String(action.confirmation.message),/最多 25 轮模型调用/);
- assert.match(action.confirmation.confirmText??'',/确认最多 25 轮付费调用/);
-});
-
-test('the agent panel shows the result, the media and a re-run button',()=>{
  const [job]=parseVisualJobs({jobs:[passed]},'p');
  assert.equal(latestAgentJob([job])?.id,'a1');
- const html=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){}}));
- assert.match(html,/Agent 已自检并通过检查 · 6 轮/);
- assert.match(html,/<video[^>]+src="\/api\/projects\/p\/visual\/a1\/files\/video.mp4"/);
- assert.match(html,/Agent 重新生成（付费）/);
- const blocked=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',now:0,updatedAt:0,disabled:false,blockedReason:'先完成第 1 步：添加配音。',onStart(){},onRefresh(){},onCancel(){}}));
- assert.match(blocked,/先完成第 1 步：添加配音。/);
- assert.match(blocked,/disabled=""/);
-});
-
-test('a passed agent video can be accepted once, and the panel says when it is',()=>{
- const [job]=parseVisualJobs({jobs:[passed]},'p');
  assert.ok(visual.canAcceptAgent(job));
- const open=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){},onAccept(){}}));
- assert.match(open,/确认此版本/);
- const [accepted]=parseVisualJobs({jobs:[{...passed,result:{...passed.result,accepted:true}}]},'p');
- const done=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job:accepted,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){},onAccept(){}}));
- assert.match(done,/已确认此版本 · 可用于完整视频导出/);
- assert.doesNotMatch(done,/<button[^>]*>.*确认此版本<\/button>/);
  assert.ok(!visual.canAcceptAgent({...job,current:false}));
 });
 
-test('another configured model parses, and the panel names the version export will use',()=>{
+test('another configured model parses, and exportedVersion selects latest accepted',()=>{
  const [other]=parseVisualJobs({jobs:[{...passed,input_summary:{...passed.input_summary,model:'claude-sonnet'}}]},'p');
  assert.equal(other.agent?.model,'claude-sonnet');
  const [older]=parseVisualJobs({jobs:[{...passed,id:'old',created_at:'2026-11-01T10:00:00Z',result:{...passed.result,accepted:true}}]},'p');
  const [newer]=parseVisualJobs({jobs:[{...passed,id:'new',state:'failed',created_at:'2026-11-01T11:00:00Z',result:{requests_dispatched:3}}]},'p');
  assert.equal(visual.exportedVersion([newer,older])?.id,'old');
- const html=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job:newer,exported:older,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){}}));
- assert.match(html,/完整视频导出将使用：更早确认的版本/);
- const none=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job:newer,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){}}));
- assert.match(none,/完整视频导出将使用：暂无已确认的版本/);
 });
 
 const row=(id:string,state:string,ready:boolean)=>({id,state,revision:1,scene:{narration:{text:'x',...(ready?{audio_asset_id:'a'}:{})},duration_frames:ready?60:undefined,captions:ready?[{text:'x',start_frame:0,end_frame:60}]:undefined}}) as any;
@@ -150,45 +116,17 @@ test('chapter length is estimated at about 5 characters a second, and caret offs
  assert.equal(visual.codePointOffset('a😀b',3),2); // the emoji is two UTF-16 units but one character
 });
 
-test('the chapter editor offers split, merge and delete only when they can work',()=>{
- const row={id:'s',revision:2,state:'ready',scene:{narration:{text:'先读代码。再修改文件。',audio_asset_id:'a'}}} as any;
- const html=(props:Record<string,unknown>)=>renderToStaticMarkup(createElement(ChapterEditor,{row,isLast:false,isOnly:false,voiced:true,disabled:false,onSave(){},onSplit(){},onMergeNext(){},onDelete(){},...props}));
- const open=html({});
- assert.match(open,/口播稿 · 11 字 · 预计约 2 秒/);
- assert.match(open,/本章需要重新配音（付费）/);
- assert.match(open,/<button[^>]*disabled=""[^>]*>保存口播/); // nothing changed yet
- assert.match(open,/<button[^>]*disabled=""[^>]*title="先在文本框里把光标放到要拆开的位置"[^>]*>从光标处拆分/);
- assert.match(html({isLast:true}),/<button[^>]*disabled=""[^>]*>与下一章合并/);
- assert.match(html({isOnly:true}),/<button[^>]*disabled=""[^>]*>删除本章/);
- const long=html({row:{...row,scene:{narration:{text:'字'.repeat(560)}}}});
- assert.match(long,/偏长，建议拆分/);assert.match(long,/<details[^>]*open=""/);
- assert.match(html({blockedReason:'项目内有任务进行中，结束后再修改章节。'}),/项目内有任务进行中/);
-});
-
-test('a passed version can be revised with feedback: body, confirmation, parsing and panel',async()=>{
- const {visualAgentReviseAction}=await import('../lib/visual-workbench-actions');
+test('a passed version can be revised with feedback: body and parsing',()=>{
  assert.deepEqual(visualAgentBody('s',3,{job:'a1',feedback:' 放大流程图 '}),{scene_id:'s',expected_revision:3,confirmed:true,max_turns:25,revise:'a1',feedback:'放大流程图'});
  for(const bad of [{job:'bad id',feedback:'x'},{job:'a1',feedback:'  '},{job:'a1',feedback:'x'.repeat(2001)}])assert.throws(()=>visualAgentBody('s',3,bad));
- const action=visualAgentReviseAction('s',3,'a1','放大流程图');
- assert.match(String(action.confirmation.message),/只按你的意见修改[\s\S]*最多 25 轮/);
- assert.equal(action.confirmation.detail,'修改意见：放大流程图');
  const [revised]=parseVisualJobs({jobs:[{...passed,input_summary:{...passed.input_summary,revision_of:'a0',feedback:'放大流程图'}}]},'p');
  assert.deepEqual(revised.agent?.revision,{of:'a0',feedback:'放大流程图'});
  for(const summary of [{revision_of:'a0'},{feedback:'x'},{revision_of:'bad id',feedback:'x'}])
   assert.throws(()=>parseVisualJobs({jobs:[{...passed,input_summary:{...passed.input_summary,...summary}}]},'p'),/视觉任务响应无效/);
- const panel=(job:any,onRevise?:(t:string)=>void)=>renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job,now:0,updatedAt:0,disabled:false,onStart(){},onRefresh(){},onCancel(){},onRevise}));
- assert.match(panel(revised,()=>{}),/按意见修改自上一版：「放大流程图」/);
- assert.match(panel(revised,()=>{}),/<button[^>]*disabled=""[^>]*>按意见修改（付费）/); // no feedback typed yet
- const [failed]=parseVisualJobs({jobs:[{...passed,state:'failed',result:{requests_dispatched:3}}]},'p');
- assert.doesNotMatch(panel(failed,()=>{}),/按意见修改（付费）/); // only a passed version can be revised
 });
 
-test('a video not yet backed up to object storage says so',async()=>{
- const {VisualMedia}=await import('../app/workbench/media');
+test('export backup status is validated strictly',()=>{
  const [job]=parseVisualJobs({jobs:[{id:'e1',project_id:'p',scene_id:null,kind:'export',state:'succeeded',result:{video:'video.mp4',srt:'video.srt',backup:'pending'}}]},'p');
  assert.equal(job.result?.backup,'pending');
- assert.match(renderToStaticMarkup(createElement(VisualMedia,{projectId:'p',job})),/尚未备份到 TOS/);
- const [stored]=parseVisualJobs({jobs:[{id:'e2',project_id:'p',scene_id:null,kind:'export',state:'succeeded',result:{video:'video.mp4',srt:'video.srt'}}]},'p');
- assert.doesNotMatch(renderToStaticMarkup(createElement(VisualMedia,{projectId:'p',job:stored})),/尚未备份/);
  assert.throws(()=>parseVisualJobs({jobs:[{id:'e3',project_id:'p',scene_id:null,kind:'export',state:'succeeded',result:{video:'video.mp4',backup:'maybe'}}]},'p'));
 });

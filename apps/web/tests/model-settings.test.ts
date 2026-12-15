@@ -20,13 +20,8 @@ test('personal model settings renders the three fields, DeepSeek defaults and no
   for(const text of ['sk-','GPT Image','生图'])assert.ok(!html.includes(text),text);
 });
 
-test('the Agent confirm names the model the job will freeze, and jobs show it back',async()=>{
-  const {visualAgentAction}=await import('../lib/visual-workbench-actions');
+test('agent jobs record the model frozen at submission time',async()=>{
   const {parseVisualJobs}=await import('../lib/visual-workbench');
-  assert.match(String(visualAgentAction('s',1).confirmation.message),/服务端 DeepSeek/);
-  const own=String(visualAgentAction('s',1,{configured:true,model:'qwen-plus'}).confirmation.message);
-  assert.match(own,/你在个人中心配置的 qwen-plus，费用由你的服务商收取/);
-  assert.match(own,/提交后再修改模型配置，这个任务会停止/);
   const base={id:'a1',project_id:'p',scene_id:'s',kind:'agent',state:'queued',result:null};
   const [job]=parseVisualJobs({jobs:[{...base,input_summary:{model:'deepseek-flash-thinking',max_turns:25,llm:{source:'account',model:'qwen-plus'}}}]},'p');
   assert.deepEqual(job.agent?.llm,{source:'account',model:'qwen-plus'});

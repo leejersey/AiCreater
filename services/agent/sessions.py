@@ -2,6 +2,7 @@
 events (the person's messages, the agent's messages and thinking, tool calls, permission requests, errors, the end of a
 turn) are stored as they happen and streamed to the page. Processes live in this API process: a restart ends a running
 turn (it is said so in the stream) and the next message continues the conversation (Codex resume, ACP session/load)."""
+import concurrent.futures
 import os
 import shutil
 import signal
@@ -29,12 +30,15 @@ class AgentSessions:
         self.live = {}       # session id -> {'thread', 'process' (codex), 'acp' (agy)}
         self.questions = {}  # permission id -> {'event', 'answer', 'session'}
         self._available = (0, None)
+        self._avail_lock = threading.Lock()
+        self._avail_refreshing = False
 
     # -- rows and events -----------------------------------------------------------------------------------------
     @staticmethod
     def _public(row):
         return {'id': str(row['id']), 'project_id': str(row['project_id']), 'agent': row['agent'], 'model': row['model'],
-                'state': row['state'], 'title': row['title'], 'created_at': row['created_at'].isoformat()}
+                'state': row['state'], 'title': row['title'], 'created_at': row['created_at'].isoformat(),
+                'updated_at': (row.get('updated_at') or row['created_at']).isoformat()}
 
     def _row(self, conn, user_id, session_id):
         try: key = identifier(session_id)
@@ -60,27 +64,84 @@ class AgentSessions:
         for r in rows: self.emit(str(r['id']), 'notice', {'message': '服务重启，上一轮已中断；发一条消息即可接着对话。'})
 
     # -- availability ---------------------------------------------------------------------------------------------
-    def available(self):
-        """Which agent CLIs are installed and signed in on this machine (checked at most once a minute)."""
-        at, value = self._available
-        if value and time.monotonic() - at < 60: return value
+    def _probe_available(self):
         def run(argv):
             try: done = subprocess.run(argv, capture_output=True, text=True, timeout=20); return done.returncode, (done.stdout + done.stderr).strip()
             except (OSError, subprocess.TimeoutExpired): return 1, ''
-        out = {}
-        for name, version, login in (('codex', ['codex', '--version'], ['codex', 'login', 'status']), ('agy', ['agy', '--version'], ['agy', 'usage'])):
-            installed = shutil.which(name) is not None
+
+        def probe_codex():
+            installed = shutil.which('codex') is not None
             entry = {'installed': installed, 'version': None, 'signed_in': False,
-                     'login_hint': f'在终端运行 `{name} login`' if installed else ('安装 Codex CLI：npm i -g @openai/codex' if name == 'codex' else '安装 Antigravity 并启用它的命令行 agy')}
+                     'login_hint': '在终端运行 `codex login`' if installed else '安装 Codex CLI：npm i -g @openai/codex'}
             if installed:
-                code, text = run(version); entry['version'] = text.splitlines()[-1][:60] if code == 0 and text else None
-                code, text = run(login); entry['signed_in'] = code == 0 and 'not logged in' not in text.lower() and 'login' not in text.lower()[:20]
-            out[name] = entry
-        if out['agy']['signed_in']:
-            code, text = run(['agy', 'models'])
-            out['agy']['models'] = [{'id': l.split('\t')[0], 'name': l.split('\t')[1]} for l in text.splitlines() if '\t' in l][:20]
-        self._available = (time.monotonic(), out)
-        return out
+                code, text = run(['codex', '--version'])
+                entry['version'] = text.splitlines()[-1][:60] if code == 0 and text else None
+                code, text = run(['codex', 'login', 'status'])
+                entry['signed_in'] = code == 0 and 'not logged in' not in text.lower() and 'login' not in text.lower()[:20]
+                if entry['signed_in']:
+                    from services.agent import codex as codex_adapter
+                    entry['models'] = codex_adapter.available_models()
+                    entry['default_model'] = codex_adapter.default_model()
+                    entry['default_effort'] = codex_adapter.default_reasoning_effort()
+            return entry
+
+        def probe_agy():
+            installed = shutil.which('agy') is not None
+            entry = {'installed': installed, 'version': None, 'signed_in': False,
+                     'login_hint': '在终端运行 `agy login`' if installed else '安装 Antigravity 并启用它的命令行 agy'}
+            if installed:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as sub:
+                    ver_f = sub.submit(run, ['agy', '--version'])
+                    mod_f = sub.submit(run, ['agy', 'models'])
+                    vcode, vtext = ver_f.result()
+                    mcode, mtext = mod_f.result()
+                entry['version'] = vtext.splitlines()[-1][:60] if vcode == 0 and vtext else None
+                models = [{'id': l.split('\t')[0].strip(), 'name': l.split('\t')[1].strip()}
+                          for l in mtext.splitlines() if '\t' in l and l.split('\t')[0].strip()][:40] if mcode == 0 else []
+                if models:
+                    entry['signed_in'] = True
+                    entry['models'] = models
+                else:
+                    ucode, utext = run(['agy', 'usage'])
+                    entry['signed_in'] = ucode == 0 and 'not logged in' not in utext.lower() and 'login' not in utext.lower()[:20]
+            return entry
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            cf = pool.submit(probe_codex)
+            af = pool.submit(probe_agy)
+            return {'codex': cf.result(), 'agy': af.result()}
+
+    def warm_available(self):
+        """Background warm-up at server start so the first web request returns models immediately."""
+        def work():
+            try: self.available(refresh=True)
+            except Exception: pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def available(self, refresh=False):
+        """Which agent CLIs are installed and signed in on this machine (cached 10 min; stale-while-revalidate after 5 min)."""
+        now = time.monotonic()
+        at, value = self._available
+        if value and not refresh:
+            if now - at < 300: return value
+            if now - at < 600:
+                if not self._avail_refreshing:
+                    self._avail_refreshing = True
+                    threading.Thread(target=self._refresh_bg, daemon=True).start()
+                return value
+        with self._avail_lock:
+            at, value = self._available
+            if value and not refresh and time.monotonic() - at < 300: return value
+            out = self._probe_available()
+            self._available = (time.monotonic(), out)
+            return out
+
+    def _refresh_bg(self):
+        try:
+            with self._avail_lock:
+                self._available = (time.monotonic(), self._probe_available())
+        finally:
+            self._avail_refreshing = False
 
     # -- sessions -------------------------------------------------------------------------------------------------
     def create(self, user_id, project_id, agent, model=None):
@@ -95,7 +156,7 @@ class AgentSessions:
 
     def list(self, user_id, project_id):
         with self.store.connection() as conn:
-            rows = conn.execute('SELECT * FROM agent_sessions WHERE user_id=%s AND project_id=%s ORDER BY created_at DESC LIMIT 20',
+            rows = conn.execute('SELECT * FROM agent_sessions WHERE user_id=%s AND project_id=%s ORDER BY updated_at DESC, created_at DESC LIMIT 20',
                                 [user_id, identifier(project_id)]).fetchall()
         return [self._public(r) for r in rows]
 
@@ -114,6 +175,59 @@ class AgentSessions:
                 'env': {'AICREATER_TOKEN': token, 'AICREATER_API': self.api, 'AICREATER_PROJECT': project_id,
                         'AICREATER_WORKDIR': str(workdir), 'PYTHONPATH': str(ROOT)}}
 
+    def _recent_context(self, project_id, skip_event_id=None, max_messages=12, max_chars=5000):
+        """Compact recent user/assistant transcript across sessions of this project, for CONTEXT.md and handoff."""
+        with self.store.connection() as conn:
+            rows = conn.execute("""SELECT e.id, e.session_id, e.kind, e.payload
+                                   FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
+                                   WHERE s.project_id = %s AND e.kind IN ('user', 'message', 'message_delta')
+                                   ORDER BY e.id DESC LIMIT 400""", [identifier(project_id)]).fetchall()
+        rows.reverse()
+        turns = []
+        for r in rows:
+            if skip_event_id is not None and r['id'] == skip_event_id: continue
+            p = r['payload'] or {}
+            text = str(p.get('text') or '')
+            if not text: continue
+            if r['kind'] == 'user':
+                turns.append({'role': '用户', 'session': r['session_id'], 'mid': None, 'text': text.strip()})
+            elif r['kind'] == 'message':
+                turns.append({'role': '助手', 'session': r['session_id'], 'mid': p.get('id'), 'text': text.strip()})
+            elif r['kind'] == 'message_delta':
+                mid = p.get('id')
+                if turns and turns[-1]['role'] == '助手' and turns[-1]['session'] == r['session_id'] and turns[-1]['mid'] == mid:
+                    turns[-1]['text'] += text
+                else:
+                    turns.append({'role': '助手', 'session': r['session_id'], 'mid': mid, 'text': text})
+        kept = [t for t in turns if t['text'].strip()][-max_messages:]
+        if not kept: return ''
+        lines = []
+        for t in kept:
+            body = t['text'].strip()
+            if len(body) > 700: body = body[:700] + '…'
+            lines.append(f"- **{t['role']}**：{body}")
+        out = '\n'.join(lines)
+        return out[-max_chars:] if len(out) > max_chars else out
+
+    def _sync_context(self, project_id, skip_event_id=None):
+        from services.agent.workdir import write_context
+        summary = self._recent_context(project_id, skip_event_id=skip_event_id)
+        write_context(project_id, f'# 最近对话上下文\n\n{summary}' if summary else '')
+        return summary
+
+    def _compose_prompt(self, project_id, text, has_native_context, skip_event_id=None):
+        """Attach saved project memory and recent conversation handoff on the first turn of a fresh session."""
+        if has_native_context: return text
+        from services.agent.workdir import read_memory
+        memory = (read_memory(project_id).get('markdown') or '').strip()
+        recent = self._sync_context(project_id, skip_event_id=skip_event_id)
+        if not memory and not recent: return text
+        parts = ['以下是本项目已保存的记忆与最近对话上下文，请在此基础上继续（不要复述背景，直接回应用户）：']
+        if memory: parts.append(f'## 项目记忆（MEMORY.md）\n{memory[:3000]}')
+        if recent: parts.append(f'## 最近对话上下文\n{recent[:3000]}')
+        parts.append(f'## 用户当前消息\n{text}')
+        return '\n\n'.join(parts)
+
     def send(self, user_id, session_id, text):
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE: raise StoreError('validation', f'消息须为 1–{MAX_MESSAGE} 个字')
         from services.agent.workdir import sync
@@ -123,28 +237,35 @@ class AgentSessions:
             if row['state'] == 'running': raise StoreError('conflict', 'Agent 正在处理上一条消息，可以先停止')
             conn.execute("UPDATE agent_sessions SET state='running',updated_at=now() WHERE id=%s", [row['id']])
         sid, project_id = str(row['id']), str(row['project_id'])
-        self.emit(sid, 'user', {'text': text.strip()})
+        with self.store.connection() as conn:
+            ev_id = conn.execute('INSERT INTO agent_events (session_id,kind,payload) VALUES (%s,%s,%s) RETURNING id',
+                                 [sid, 'user', Jsonb({'text': text.strip()})]).fetchone()['id']
         workdir = sync(project_id)
-        thread = threading.Thread(target=self._turn, args=(row, workdir, text.strip(), user_id), daemon=True)
+        thread = threading.Thread(target=self._turn, args=(row, workdir, text.strip(), user_id, ev_id), daemon=True)
         self.live.setdefault(sid, {})['thread'] = thread
         thread.start()
         return {'state': 'running'}
 
-    def _turn(self, row, workdir, text, user_id):
+    def _turn(self, row, workdir, text, user_id, user_event_id=None):
         sid, project_id, emit = str(row['id']), str(row['project_id']), (lambda kind, payload: self.emit(str(row['id']), kind, payload))
         external = row['external_id']
         try:
             if row['agent'] == 'codex':
-                external = self.runners['codex'](text, str(workdir), self._mcp(user_id, project_id, workdir), emit, thread_id=row['external_id'],
+                prompt = self._compose_prompt(project_id, text, has_native_context=bool(external), skip_event_id=user_event_id)
+                external = self.runners['codex'](prompt, str(workdir), self._mcp(user_id, project_id, workdir), emit, thread_id=row['external_id'],
                                                  model=row['model'], on_process=lambda p: self.live.setdefault(sid, {}).__setitem__('process', p))
             else:
                 session = self.live.get(sid, {}).get('acp')
-                if session is None or (getattr(session, 'process', None) and session.process.poll() is not None):
+                has_live = session is not None and not (getattr(session, 'process', None) and session.process.poll() is not None)
+                if not has_live:
                     session = self.runners['agy'](str(workdir), self._mcp(user_id, project_id, workdir), emit,
                                                   lambda question: self._ask(sid, question), model=row['model'], external_id=row['external_id'])
                     external = session.start()
+                    self._state(sid, 'running', external)
                     self.live.setdefault(sid, {})['acp'] = session
-                session.prompt(text)
+                has_native = has_live or bool(getattr(session, 'resumed', False))
+                prompt = self._compose_prompt(project_id, text, has_native_context=has_native, skip_event_id=user_event_id)
+                session.prompt(prompt)
         except Exception as problem:  # the panel says what went wrong; the session stays usable
             emit('error', {'message': f'{type(problem).__name__}: {problem}'[:1500]})
         finally:
@@ -152,6 +273,8 @@ class AgentSessions:
                 stopped = conn.execute('SELECT state FROM agent_sessions WHERE id=%s', [sid]).fetchone()['state'] == 'stopped'
             self._state(sid, 'stopped' if stopped else 'idle', external)
             self.live.get(sid, {}).pop('process', None)
+            try: self._sync_context(project_id)
+            except Exception: pass
 
     def stop(self, user_id, session_id):
         with self.store.connection() as conn:

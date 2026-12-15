@@ -6,10 +6,8 @@ import {readFileSync,readdirSync} from 'node:fs';
 import path from 'node:path';
 import {blankContent,cleanContent,contentProblem,migrateContent,recommended,type Layout,type Template} from '../lib/layouts';
 import {parseVisualJobs,videoProgress} from '../lib/visual-workbench';
-import {layoutAutopilotConfirmation} from '../lib/visual-workbench-actions';
 import {LayoutFields,ContentFields} from '../app/workbench/LayoutFields';
 import {summarize} from '../app/workbench/LayoutPlan';
-import {VisualAgentPanel} from '../app/workbench/AgentPanel';
 
 const dir=path.join(import.meta.dirname,'../../../packages/scene-layouts/layouts');
 const layouts:Layout[]=readdirSync(dir).filter(n=>n.endsWith('.json')).map(n=>JSON.parse(readFileSync(path.join(dir,n),'utf8')));
@@ -57,8 +55,6 @@ test('free layout and edit versions parse with no turns, their words and failed 
  assert.throws(()=>parseVisualJobs({jobs:[{...base,state:'queued',input_summary:{model:'layout',max_turns:0,source:'magic'}}]},'p'));
  const [running]=parseVisualJobs({jobs:[{...base,state:'running',input_summary:{model:'layout',max_turns:0,source:'layout'}}]},'p');
  assert.equal(videoProgress(running).label,'检查并渲染版式画面');
- const html=renderToStaticMarkup(createElement(VisualAgentPanel,{projectId:'p',job,now:0,updatedAt:0,disabled:false,onStart:()=>{},onRefresh:()=>{},onCancel:()=>{}}));
- assert.match(html,/版式画面/);assert.match(html,/未调用模型、免费/);assert.doesNotMatch(html,/轮 · 输出/);
 });
 
 test('field forms show counters, limits and the shape of an Agent scene',()=>{
@@ -67,10 +63,4 @@ test('field forms show counters, limits and the shape of an Agent scene',()=>{
  const shape=renderToStaticMarkup(createElement(ContentFields,{value:{title:'旧',items:[{n:1}]},original:{title:'旧',items:[{n:1}]},onChange:()=>{}}));
  assert.match(shape,/title/);assert.match(shape,/type="number"/);
  assert.equal(summarize({title:'三步',steps:[{label:'一'},{label:'二',note:'说明'}]}),'三步 · 一 · 二 · 说明');
-});
-
-test('the layout pipeline confirmation prices only the voice',()=>{
- const c=layoutAutopilotConfirmation({revision:1,chapters:[{scene_id:'a',index:0,steps:['voice','agent'],layout:'steps'},{scene_id:'b',index:1,steps:['agent'],layout:'quote'}],
-  voice:{status:'ok',maximum_cny:0.12,quantity:{characters:100}},agent:{chapters:2,max_turns_each:25,max_turns_total:50},llm:{source:'env',model:'deepseek-flash'}});
- const m=String(c.message);assert.match(m,/配音 1 章/);assert.match(m,/免费，不调用模型/);assert.doesNotMatch(m,/轮/);
 });

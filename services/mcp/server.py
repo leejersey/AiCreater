@@ -318,6 +318,23 @@ def set_captions(position: str = 'bottom', size: int = 30, project_id: str | Non
     return {'caption': (done['config'].get('edit') or {}).get('caption')}
 
 
+@server.tool()
+def list_overlays(project_id: str | None = None) -> dict:
+    """List the project's timeline overlay items (text stickers, callouts/arrows, images, SFX, and their keyframes)."""
+    p = _project(project_id)
+    return {'overlays': (p['config'].get('edit') or {}).get('overlays') or []}
+
+
+@server.tool()
+def set_overlays(overlays: list[dict], project_id: str | None = None) -> dict:
+    """Replace the project's timeline overlay tracks (text, callout, image, sfx) with optional keyframes.
+    Each item needs id, kind ('text'|'callout'|'image'|'sfx'), from (frame), duration (frames >=6), x/y (0..100%), width (4..100%)."""
+    p = _project(project_id)
+    body = {'expected_revision': p['revision'], **({'clear': ['overlays']} if not overlays else {'overlays': overlays})}
+    done = _post(f'/api/projects/{p["id"]}/visual/edit', body)
+    return {'overlays': (done['config'].get('edit') or {}).get('overlays') or []}
+
+
 # ---- voice (paid) --------------------------------------------------------------------------------------------------
 
 @server.tool()

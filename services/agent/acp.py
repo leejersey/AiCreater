@@ -51,6 +51,7 @@ class AcpSession:
     def __init__(self, workdir, mcp, emit, ask, model=None, external_id=None):
         self.workdir, self.mcp, self.emit, self.ask, self.model = workdir, mcp, emit, ask, model
         self.external_id = external_id
+        self.resumed = False
         self.process = None
         self._next, self._waiting, self._results, self._lock = 0, {}, {}, threading.Lock()
 
@@ -96,17 +97,24 @@ class AcpSession:
 
     # -- session -------------------------------------------------------------------------------------------------
     def start(self):
-        self.process = subprocess.Popen(['agy', 'acp'], cwd=self.workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, text=True, bufsize=1, env={**os.environ}, start_new_session=True)
+        # Isolate from unrelated global plugins/MCPs (same as codex.py), and run in auto mode so workspace edits and
+        # safe read/list commands proceed without constant permission popups while destructive actions still ask.
+        self.process = subprocess.Popen(['agy', 'acp', '--include-default-customizations=false'], cwd=self.workdir, stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1, env={**os.environ}, start_new_session=True)
         threading.Thread(target=self._reader, daemon=True).start()
         self._call('initialize', {'protocolVersion': 1, 'clientCapabilities': {'fs': {'readTextFile': False, 'writeTextFile': False}, 'terminal': False}}, 60)
         servers = [{'name': 'aicreater', 'command': self.mcp['command'], 'args': self.mcp['args'],
                     'env': [{'name': k, 'value': v} for k, v in self.mcp['env'].items()]}]
+        self.resumed = False
         if self.external_id:
-            try: self._call('session/load', {'sessionId': self.external_id, 'cwd': str(self.workdir), 'mcpServers': servers}, 120)
+            try:
+                self._call('session/load', {'sessionId': self.external_id, 'cwd': str(self.workdir), 'mcpServers': servers}, 120)
+                self.resumed = True
             except (RuntimeError, TimeoutError): self.external_id = None  # gone: start a fresh conversation
         if not self.external_id:
             self.external_id = self._call('session/new', {'cwd': str(self.workdir), 'mcpServers': servers}, 120)['sessionId']
+        try: self._call('session/set_mode', {'sessionId': self.external_id, 'modeId': 'auto'}, 30)
+        except (RuntimeError, TimeoutError): pass
         if self.model:
             try: self._call('session/set_model', {'sessionId': self.external_id, 'modelId': self.model}, 30)
             except (RuntimeError, TimeoutError): self.emit('notice', {'message': f'无法切换到模型 {self.model}，使用默认模型'})

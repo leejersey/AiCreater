@@ -49,6 +49,51 @@ class CodexAdapterTests(unittest.TestCase):
         self.assertNotIn('dangerously', flat)
         self.assertEqual(again[:4], ['codex', 'exec', 'resume', 'th1'])
 
+    def test_available_models_reads_visible_entries_ordered_by_priority_and_includes_configured_default(self):
+        from services.agent import codex
+        with tempfile.TemporaryDirectory() as home:
+            config = Path(home) / 'config.toml'
+            cache = Path(home) / 'models_cache.json'
+            config.write_text('model = "custom-model"\nmodel_reasoning_effort = "high"\n', encoding='utf-8')
+            cache.write_text(json.dumps({'models': [
+                {'slug': 'hidden-m', 'display_name': 'Hidden', 'visibility': 'hide', 'priority': 0},
+                {'slug': 'm-two', 'display_name': 'Model Two', 'visibility': 'list', 'priority': 2,
+                 'default_reasoning_level': 'low', 'supported_reasoning_levels': [{'effort': 'low'}, {'effort': 'high'}]},
+                {'slug': 'm-one', 'display_name': 'Model One', 'visibility': 'list', 'priority': 1,
+                 'default_reasoning_level': 'medium', 'supported_reasoning_levels': [{'effort': 'low'}, {'effort': 'medium'}]},
+            ]}), encoding='utf-8')
+            with patch.object(codex, 'HOME_CONFIG', config), patch.object(codex, 'HOME_MODELS_CACHE', cache):
+                self.assertEqual(codex.default_model(), 'custom-model')
+                self.assertEqual(codex.default_reasoning_effort(), 'high')
+                self.assertEqual(codex.available_models(), [
+                    {'id': 'custom-model', 'name': 'custom-model', 'default_effort': 'high'},
+                    {'id': 'm-one', 'name': 'Model One', 'efforts': ['low', 'medium'], 'default_effort': 'medium'},
+                    {'id': 'm-two', 'name': 'Model Two', 'efforts': ['low', 'high'], 'default_effort': 'high'},
+                ])
+                mcp = {'command': '/py', 'args': ['-m', 'services.mcp'], 'env': {'AICREATER_TOKEN': 'acr_t'}}
+                with_effort = ' '.join(codex.command('做个视频', '/w', mcp, model='m-two@high'))
+                self.assertIn('model="m-two"', with_effort)
+                self.assertIn('model_reasoning_effort="high"', with_effort)
+
+    def test_run_turn_finishes_promptly_after_turn_completed_even_if_child_holds_stdout(self):
+        import sys, time
+        from services.agent import codex
+        script = (
+            'import sys, time; '
+            'print(\'{"type":"thread.started","thread_id":"th-99"}\', flush=True); '
+            'print(\'{"type":"item.completed","item":{"id":"m1","type":"agent_message","text":"OK"}}\', flush=True); '
+            'print(\'{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":2}}\', flush=True); '
+            'time.sleep(30)'
+        )
+        emitted = []
+        with patch.object(codex, 'command', return_value=[sys.executable, '-c', script]):
+            t0 = time.monotonic()
+            tid = codex.run_turn('hi', '/tmp', {'command': '/py', 'args': [], 'env': {}}, lambda k, p: emitted.append((k, p)))
+            elapsed = time.monotonic() - t0
+        self.assertEqual(tid, 'th-99')
+        self.assertEqual([k for k, _ in emitted], ['message', 'done'])
+        self.assertLess(elapsed, 6)
+
 
 class AcpAdapterTests(unittest.TestCase):
     def recorded(self):
@@ -79,3 +124,18 @@ class AcpAdapterTests(unittest.TestCase):
         ours = {**asked[0], 'args': {**asked[0]['args'], 'ServerName': 'aicreater'}}
         self.assertTrue(is_ours(ours))
         self.assertFalse(is_ours({'name': 'run_command', 'args': {'CommandLine': 'rm -rf /'}}))
+
+    def test_start_isolates_global_customizations_and_enables_auto_mode(self):
+        from services.agent import acp
+        calls = []
+        class FakeProc:
+            stdin = None
+            stdout = iter([])
+            def poll(self): return None
+        with patch.object(acp.subprocess, 'Popen', return_value=FakeProc()) as popen, \
+             patch.object(acp.AcpSession, '_call', side_effect=lambda m, p, t=None: (calls.append((m, p)), {'sessionId': 's1'} if m == 'session/new' else {})[1]):
+            s = acp.AcpSession('/w', {'command': '/py', 'args': ['-m', 'services.mcp'], 'env': {}}, lambda *_: None, lambda *_: None, model='gemini-4-neon-high')
+            self.assertEqual(s.start(), 's1')
+        self.assertEqual(popen.call_args.args[0], ['agy', 'acp', '--include-default-customizations=false'])
+        self.assertIn(('session/set_mode', {'sessionId': 's1', 'modeId': 'auto'}), calls)
+        self.assertIn(('session/set_model', {'sessionId': 's1', 'modelId': 'gemini-4-neon-high'}), calls)

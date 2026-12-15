@@ -3,7 +3,6 @@
 import React,{useState} from 'react';
 import {videoTaskStatus,videoProgress,failureAction,type VisualJob} from '../../lib/visual-workbench';
 import {RefreshCw,X} from '../Icons';
-import {LiveFrames} from './media';
 
 export function VisualJobStatus({job}:{job:VisualJob}) {
   return <>{job.stage&&<p>执行阶段：{job.stage}</p>}{job.state==='failed'&&<p role="alert">{job.error||'任务未完成，请检查当前项目与任务状态。'} 未自动重试。</p>}</>;
@@ -39,7 +38,6 @@ export function VisualTaskProgress({job,now,updatedAt,disabled,onCancel,onRefres
   <p role={job.state==='failed'?'alert':'status'}><strong>{progress.label}</strong></p>
   <ol className="vw-progress-steps" aria-label="视频制作阶段">{['排队','生成与检查','渲染视频','视频就绪'].map((label,i)=><li key={label} aria-current={progress.step===i+1?'step':undefined} data-complete={progress.step>i+1}><span>{i+1}</span>{label}</li>)}</ol>
   {progress.active&&<progress aria-label={progress.label}/>}
-  {job.kind==='agent'&&job.state==='running'&&<LiveFrames job={job} updatedAt={updatedAt}/>}
   <p>{progress.detail}</p>
   <div className="vw-task-meta" aria-live="off">{progress.elapsed&&<span>{progress.elapsed}</span>}{updatedAt>0&&<span>最近更新 {new Date(updatedAt).toLocaleTimeString('zh-CN',{hour12:false})}</span>}{progress.active&&now-updatedAt>15000&&updatedAt>0&&<span className="vw-warning">状态超过15秒未更新，请刷新检查</span>}</div>
   {fix&&<div className="vw-toolbar vw-fix">{fix.href?<a className="primary-link" href={fix.href}>{fix.label}</a>

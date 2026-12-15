@@ -40,25 +40,6 @@ test('a course draft keeps a valid theme choice',()=>{
  assert.equal(readDraft(raw('../x'),scope),null);
 });
 
-test('the Agent panel says when a version was drawn in an older theme, and offers a free re-render',async()=>{
- const {createElement}=await import('react');
- const {renderToStaticMarkup}=await import('react-dom/server');
- const {ThemeNotice}=await import('../app/workbench/AgentPanel');
- const themes=parseThemes([theme('blueprint'),theme('chalk-garden'),theme('paper-press')]);
- const [agent]=parseVisualJobs({jobs:[{id:'a1',project_id:'p',scene_id:'s',kind:'agent',state:'succeeded',current:true,
-  input_summary:{model:'deepseek-flash-thinking',max_turns:25,theme_id:'blueprint'},
-  result:{status:'passed',turns:6,requests_dispatched:6,finish_by:'model',usage:{outputTokens:1},sha256:'a'.repeat(64),video:'video.mp4',srt:'video.srt',frames:['stills/frame-1.png']}}]},'p');
- const html=(props:Record<string,unknown>)=>renderToStaticMarkup(createElement(ThemeNotice,{projectId:'p',job:agent,themes,courseTheme:'paper-press',now:0,updatedAt:0,disabled:false,
-  onRestyle(){},onRefresh(){},onCancel(){},...props} as never));
- assert.equal(html({courseTheme:'blueprint'}),'');
- assert.match(html({}),/这个版本按「蓝图」主题渲染，课程现在是「纸刊」/);
- assert.match(html({}),/按「纸刊」重渲染预览（免费）/);
- const [done]=parseVisualJobs({jobs:[{id:'r1',project_id:'p',scene_id:'s',kind:'restyle',state:'succeeded',current:true,input_summary:{agent_id:'a1',theme_id:'paper-press'},result:{video:'video.mp4',srt:'video.srt'}}]},'p');
- const shown=html({restyle:done});
- assert.match(shown,/<video[^>]+\/visual\/r1\/files\/video\.mp4/);
- assert.doesNotMatch(shown,/重渲染预览（免费）/);
-});
-
 test('the manuscript decides the suggestion when its words clearly point one way',async()=>{
  const {suggestTheme}=await import('../lib/themes');
  const ids=['blueprint','chalk-garden','paper-press','terminal-green','swiss-ikb','warm-keynote'].map(id=>theme(id));
@@ -71,18 +52,12 @@ test('the manuscript decides the suggestion when its words clearly point one way
  assert.equal(suggestTheme(themes,'technical','').id,'blueprint');
 });
 
-test('a version drawn with another accent is not the course look, and says which accent',async()=>{
- const {createElement}=await import('react');
- const {renderToStaticMarkup}=await import('react-dom/server');
- const {ThemeNotice}=await import('../app/workbench/AgentPanel');
+test('a version drawn with another accent is not the course look',async()=>{
  const {sameLook}=await import('../lib/visual-workbench');
- const themes=parseThemes([theme('blueprint'),theme('paper-press')]);
  const [agent]=parseVisualJobs({jobs:[{id:'a1',project_id:'p',scene_id:'s',kind:'agent',state:'succeeded',current:true,
   input_summary:{model:'deepseek-flash-thinking',max_turns:25,theme_id:'paper-press'},
   result:{status:'passed',turns:6,requests_dispatched:6,finish_by:'model',usage:{outputTokens:1},sha256:'a'.repeat(64),video:'video.mp4',srt:'video.srt',frames:['stills/frame-1.png']}}]},'p');
  assert.equal(sameLook(agent,'blueprint','paper-press',null),true);
  assert.equal(sameLook(agent,'blueprint','paper-press','#1f4e9c'),false);
- const html=renderToStaticMarkup(createElement(ThemeNotice,{projectId:'p',job:agent,themes,courseTheme:'paper-press',courseAccent:'#1f4e9c',now:0,updatedAt:0,disabled:false,onRestyle(){},onRefresh(){},onCancel(){}} as never));
- assert.match(html,/这个版本按「纸刊」主题渲染，课程现在是「纸刊 · 强调色 #1f4e9c」/);
  assert.throws(()=>parseVisualJobs({jobs:[{id:'x',project_id:'p',scene_id:'s',kind:'restyle',state:'queued',input_summary:{agent_id:'a1',theme_id:'paper-press',theme_accent:'red'}}]},'p'));
 });

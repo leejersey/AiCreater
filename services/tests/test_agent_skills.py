@@ -42,3 +42,17 @@ class AgentSkillTests(unittest.TestCase):
             workdir.delete_skill('p1', '我的风格')
             self.assertNotIn('我的风格', {s['name'] for s in workdir.skills('p1')})
             with self.assertRaises(FileNotFoundError): workdir.delete_skill('p1', '我的风格')
+
+    def test_project_memory_and_context_survive_workdir_sync(self):
+        from services.agent import workdir
+        with tempfile.TemporaryDirectory() as d, patch.object(workdir, 'AGENT_ROOT', Path(d)):
+            self.assertEqual(workdir.read_memory('p1')['markdown'], '')
+            saved = workdir.write_memory('p1', '- 受众：开发者\n- 风格：克制硬核')
+            self.assertIn('克制硬核', saved['markdown'])
+            workdir.write_context('p1', '# 最近对话上下文\n\n- **用户**：目前什么进度')
+            workdir.sync('p1')
+            self.assertIn('克制硬核', workdir.read_memory('p1')['markdown'])
+            self.assertIn('目前什么进度', workdir.read_context('p1'))
+            self.assertIn('MEMORY.md', (Path(d) / 'p1' / 'AGENTS.md').read_text(encoding='utf-8'))
+            cleared = workdir.write_memory('p1', '   ')
+            self.assertEqual(cleared['markdown'], '')

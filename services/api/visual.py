@@ -81,7 +81,8 @@ class EditPatch(Revision):
     chapters:dict|None=None
     bgm:dict|None=Field(default=None)
     caption:dict|None=None
-    clear:list[str]=Field(default_factory=list,max_length=2)  # 'bgm' / 'caption' to remove
+    overlays:list[dict]|None=None
+    clear:list[str]=Field(default_factory=list,max_length=3)  # 'bgm' / 'caption' / 'overlays' to remove
 
 
 class ChapterMove(Revision):
@@ -209,10 +210,10 @@ def layouts_render(project_id:str,body:Revision,request:Request):
 
 @router.post('/edit')
 def edit(project_id:str,body:EditPatch,request:Request):
-    """Holds, transitions, music volume and caption style (a new revision: earlier exports are no longer current)."""
-    patch={k:v for k,v in (('chapters',body.chapters),('bgm',body.bgm),('caption',body.caption)) if v is not None}
+    """Holds, transitions, music volume, caption style, and overlay tracks (a new revision: earlier exports are no longer current)."""
+    patch={k:v for k,v in (('chapters',body.chapters),('bgm',body.bgm),('caption',body.caption),('overlays',body.overlays)) if v is not None}
     for key in body.clear:
-        if key not in ('bgm','caption'):raise StoreError('validation','clear 只能是 bgm 或 caption')
+        if key not in ('bgm','caption','overlays'):raise StoreError('validation','clear 只能是 bgm、caption 或 overlays')
         patch[key]=None
     return request.app.state.visual.set_edit(project_id,body.expected_revision,patch)
 
@@ -223,7 +224,71 @@ def move_chapter(project_id:str,scene_id:str,body:ChapterMove,request:Request):
 
 
 MUSIC_TYPES={'audio/mpeg':'.mp3','audio/mp3':'.mp3','audio/wav':'.wav','audio/x-wav':'.wav','audio/mp4':'.m4a','audio/x-m4a':'.m4a','audio/aac':'.aac','audio/ogg':'.ogg'}
+MUSIC_MIMES={'.mp3':'audio/mpeg','.wav':'audio/wav','.m4a':'audio/mp4','.aac':'audio/aac','.ogg':'audio/ogg'}
+IMAGE_TYPES={'image/png':'.png','image/jpeg':'.jpg','image/jpg':'.jpg','image/webp':'.webp','image/gif':'.gif'}
+OVERLAY_MIMES={**MUSIC_MIMES,'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif'}
+OVERLAY_FILE_RE=re.compile(r'^(media|sfx)-[a-f0-9]{12}\.(png|jpg|webp|gif|mp3|wav|m4a|aac|ogg)$')
 MAX_MUSIC=20*1024*1024
+
+
+@router.post('/overlay-media')
+async def upload_overlay_media(project_id:str,request:Request):
+    """Uploads an image sticker/B-roll or SFX audio file (<=20MB) for the project's overlay tracks."""
+    from services.visual.scene_check import CHECK_ROOT
+    ctype=request.headers.get('content-type','').split(';')[0].strip().lower()
+    if ctype in IMAGE_TYPES:
+        ext,prefix,kind=IMAGE_TYPES[ctype],'media','image'
+    elif ctype in MUSIC_TYPES:
+        ext,prefix,kind=MUSIC_TYPES[ctype],'sfx','sfx'
+    else:
+        raise StoreError('content_type','只支持 png/jpg/webp/gif 图片或 mp3/wav/m4a/aac/ogg 音效')
+    request.app.state.store.get_project(project_id)
+    folder=CHECK_ROOT/project_id;folder.mkdir(parents=True,exist_ok=True)
+    temp=folder/f'.upload-ov-{hashlib.sha256(f"{project_id}-{ctype}".encode()).hexdigest()[:8]}{ext}'
+    digest,size=hashlib.sha256(),0
+    try:
+        with temp.open('wb') as out:
+            async for chunk in request.stream():
+                size+=len(chunk)
+                if size>MAX_MUSIC:raise StoreError('validation','叠加素材不能超过 20MB')
+                digest.update(chunk);out.write(chunk)
+        if size==0:raise StoreError('validation','没有收到文件内容')
+        sha=digest.hexdigest()
+        name=f'{prefix}-{sha[:12]}{ext}'
+        temp.replace(folder/name)
+        return {'file':name,'sha256':sha,'kind':kind,'url':f'/api/projects/{project_id}/visual/overlay-media/{name}'}
+    finally:temp.unlink(missing_ok=True)
+
+
+@router.get('/overlay-media/{filename}')
+def get_overlay_media(project_id:str,filename:str,request:Request):
+    """Serves an uploaded overlay image or SFX audio file for live preview."""
+    from services.visual.scene_check import CHECK_ROOT
+    if not OVERLAY_FILE_RE.fullmatch(filename):raise StoreError('not_found','素材不存在')
+    request.app.state.store.get_project(project_id)
+    folder=(CHECK_ROOT/project_id).resolve()
+    path=(folder/filename).resolve()
+    if path.parent!=folder or not path.is_file() or path.is_symlink():raise StoreError('not_found','素材不存在')
+    return FileResponse(path,media_type=OVERLAY_MIMES.get(path.suffix.lower(),'application/octet-stream'),
+                        headers={'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'})
+
+
+@router.get('/music')
+def get_music(project_id:str,request:Request):
+    """Serves the project's uploaded background music for live timeline preview."""
+    from services.visual.scene_check import CHECK_ROOT
+    project=request.app.state.store.get_project(project_id)
+    bgm=(project['config'].get('edit') or {}).get('bgm')
+    if not bgm or not isinstance(bgm.get('file'),str):raise StoreError('not_found','还没有上传背景音乐')
+    folder=(CHECK_ROOT/project_id).resolve()
+    path=(folder/bgm['file']).resolve()
+    if path.parent!=folder or not path.is_file() or path.is_symlink():raise StoreError('not_found','背景音乐文件不存在')
+    digest=hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b''):digest.update(chunk)
+    if bgm.get('sha256') and digest.hexdigest()!=bgm['sha256']:raise StoreError('assets','背景音乐文件校验失败')
+    return FileResponse(path,media_type=MUSIC_MIMES.get(path.suffix.lower(),'audio/mpeg'),
+                        headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
 
 @router.post('/music')

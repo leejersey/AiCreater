@@ -57,38 +57,76 @@ export function AccountGate({children}:{children:ReactNode}) {
   return <>{session.error&&<p role="alert"><AlertCircle size={16} /> {session.error}<button onClick={session.reload}><RefreshCw size={13} /> 重试连接</button></p>}{children}</>;
 }
 
+export function BrandMark(){
+  return <span className="dk-brand-mark" aria-hidden="true">
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+      <path d="M3.2 2.4L9.8 6L3.2 9.6V2.4Z" fill="currentColor"/>
+    </svg>
+  </span>;
+}
+
 export function AccountNav(){
-  const {user,accept}=useAccount(),router=useRouter(),confirmDialog=useConfirm();const [error,setError]=useState(''),[busy,setBusy]=useState(false);
-  return <nav className="account-nav" aria-label="账号导航">
-    <div className="account-nav-left">
-      <Link href="/" className="account-nav-brand" title="返回首页">
-        <b className="brand">AI CREATER</b>
-      </Link>
-      <span className="account-nav-divider">/</span>
-      <Link href="/" className="account-nav-link"><Home size={14} /> 首页</Link>
-      <Link href="/studio" className="account-nav-link"><Zap size={14} /> 灵感</Link>
-      <Link href="/templates" className="account-nav-link"><Layers size={14} /> 模版</Link>
-      <Link href="/courses" className="account-nav-link"><BookOpen size={14} /> 我的视频</Link>
+  const {user,accept}=useAccount(),path=usePathname(),router=useRouter(),confirmDialog=useConfirm();
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const isHome=path==='/';
+  const isCourses=path.startsWith('/courses')||path.startsWith('/p/');
+  const isStudio=path.startsWith('/studio');
+  const isTemplates=path.startsWith('/templates');
+  const isAccount=path.startsWith('/account');
+  const initial=(user?.username?.[0]||'U').toUpperCase();
+
+  return <nav className="account-nav dk-nav" aria-label="主导航">
+    <div className="dk-nav-inner">
+      <div className="account-nav-left dk-nav-left">
+        <Link href="/" className="account-nav-brand dk-brand" title="AI Creater 首页">
+          <BrandMark/>
+          <span className="dk-brand-name">AI Creater</span>
+        </Link>
+        {user&&<>
+          <span className="dk-nav-sep" aria-hidden="true"/>
+          <div className="home-nav-links dk-nav-links">
+            <Link href="/" className="dk-nav-link" data-active={isHome?'true':undefined} aria-current={isHome?'page':undefined}>
+              <Home size={14}/><span>首页</span>
+            </Link>
+            <Link href="/courses" className="dk-nav-link" data-active={isCourses?'true':undefined} aria-current={isCourses?'page':undefined}>
+              <BookOpen size={14}/><span>我的视频</span>
+            </Link>
+            <Link href="/studio" className="dk-nav-link" data-active={isStudio?'true':undefined} aria-current={isStudio?'page':undefined}>
+              <Zap size={14}/><span>灵感</span>
+            </Link>
+            <Link href="/templates" className="dk-nav-link" data-active={isTemplates?'true':undefined} aria-current={isTemplates?'page':undefined}>
+              <Layers size={14}/><span>模版</span>
+            </Link>
+          </div>
+        </>}
+      </div>
+      <div className="account-nav-right dk-nav-right">
+        {user?<>
+          <TaskTray/>
+          <Link href="/account" className="dk-user-pill" data-active={isAccount?'true':undefined} title="个人中心与设置" aria-label={`个人中心：${user.username}`}>
+            <span className="dk-user-avatar" aria-hidden="true">{initial}</span>
+            <span className="dk-user-name">{user.username}</span>
+          </Link>
+          <button type="button" className="dk-nav-logout" disabled={busy} title="退出登录" aria-label="退出登录" onClick={async()=>{
+            const ok = await confirmDialog({
+              title: '确定退出登录？',
+              message: '请先保存或复制未保存内容。退出将清空页面输入，本机草稿仍保留在当前浏览器。',
+              confirmText: '退出登录',
+              cancelText: '取消',
+              variant: 'danger',
+            });
+            if(!ok)return;
+            setBusy(true);setError('');
+            try{await request('/api/auth/logout',{});accept(null);router.replace('/login');}
+            catch(e){if(e instanceof Error&&e.cause===401){accept(null);router.replace('/login');}else{setError(e instanceof Error?e.message:'退出失败');setBusy(false);}}
+          }}>{busy?<Spinner size={13} className="icon-spin"/>:<LogOut size={13}/>}<span className="dk-nav-logout-label">{busy?'退出中…':'退出'}</span></button>
+        </>:<>
+          <Link href="/login" className="dk-nav-link">登录</Link>
+          <Link href="/register" className="dk-btn-primary dk-nav-cta">免费注册</Link>
+        </>}
+      </div>
     </div>
-    <div className="account-nav-right">
-      <TaskTray/>
-      <span><User size={13} /> {user?.username}</span>
-      <Link href="/account" className="account-nav-link"><Key size={13} /> 个人中心</Link>
-      <button disabled={busy} onClick={async()=>{
-        const ok = await confirmDialog({
-          title: '确定退出登录？',
-          message: '请先保存或复制未保存内容。退出将清空页面输入，本机草稿仍保留在当前浏览器。',
-          confirmText: '退出登录',
-          cancelText: '取消',
-          variant: 'danger',
-        });
-        if(!ok)return;
-        setBusy(true);setError('');
-        try{await request('/api/auth/logout',{});accept(null);router.replace('/login');}
-        catch(e){if(e instanceof Error&&e.cause===401){accept(null);router.replace('/login');}else{setError(e instanceof Error?e.message:'退出失败');setBusy(false);}}
-      }}>{busy?<Spinner size={13} className="icon-spin" />:<LogOut size={13} />}{busy?'正在退出…':'退出登录'}</button>
-    </div>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p className="dk-nav-error" role="alert">{error}</p>}
   </nav>;
 }
 

@@ -21,12 +21,22 @@
 AI Creater 是一个面向**中文知识教学**的 AI 视频生成系统。输入教学文稿或主题，系统拆分章节、配音并按真实音频对齐字幕，再由 Scene Agent 逐章生成画面并出片，最终输出 **1080P / 30FPS 的 MP4 视频与 SRT 字幕文件**。
 
 ```
-一句话或一个选题 → 项目页：左边 Agent（本机 Codex / Antigravity，经 MCP 调本项目的工具）写文稿、套模版、出画面（版式或定制代码，过自动检查）、申请配音（付费，你确认）→ 右边时间线与属性面板随时手改 → 导出 MP4 + SRT
+一句话或一个选题 → 项目页（/p/:id）：左边 Agent（本机 Codex / Antigravity，经 MCP 调本项目的工具，自动衔接项目记忆与上下文）写文稿、套模版、出画面（版式或定制代码，过自动检查）、申请配音（付费，你确认）→ 右边 Remotion 实时预览、6 轨时间轴与属性检视器随时精调 → 导出 MP4 + SRT
 ```
 
 **Scene Agent**：像 Codex 一样，给 Agent 一份分镜稿（口播 + 实测时间轴）和一套 skill，它在工作目录里自己写场景代码、渲染、看审计报告、修改，直到通过客观检查，再用现有配音和字幕出片。换模型只改配置；设计目标是模型越强、画面越好（尚未用更强模型对照验证）。RAG 课程 8 章已全部由 DeepSeek（开启思考）独立完成。
 
 > 每次更新的内容与时间见 [CHANGELOG.md](CHANGELOG.md)。
+
+---
+
+## 🖼️ 界面预览
+
+### 首页 · 暗房创作启动台
+![首页 · 暗房创作启动台](docs/images/home.png)
+
+### 项目页 · Agent 对话与多轨 NLE 工作台
+![项目页 · Agent 对话与多轨 NLE 工作台](docs/images/studio.png)
 
 > 早期的模板流程（DeepSeek 自动分镜 → 9 种模板画面）和定制视觉流程已于 2026-11-02 删除，代码见 git 历史。这些流程留下的任务记录、候选与版本表已在 2026-11-03 的数据库迁移中删除。
 
@@ -82,16 +92,26 @@ Markdown 使用固定格式：每段 `## [s1] 标题`（ID 唯一），依次包
 - **按版式出画面**：工作台「画面版式」里，一次内容模型调用（计费、几秒到几十秒）为每章挑版式并写出画面文字（套了模版时按模版每一步建议的版式）；每章的版式和文字都能手改；出画面在本机进行，**不调用模型、免费**，同样经过编译、几何审计、空白帧和另一套时间轴的检查。也可以「配音并按版式生成整片」：只有配音计费。
 - **改画面文字（免费）**：已通过检查的版本，版式画面按字段改，Agent 画面按它自己的 `content` 改（字段不变、文字可改），保存后本机重新检查并渲染；文字放不下会说明是哪项检查没过，原版本保留。
 
-### 💬 项目页（`/p/:id`）：左边 Agent，右边视频
+### 💬 项目页（`/p/:id`）：左边 Agent，右边 NLE 剪辑工作台
 
-- **开始**：首页写一句「想做一支什么样的视频」，或在灵感页定下一个选题，就会新建项目并打开项目页，这句话（或选题、角度、想法、文章正文）就是给 Agent 的第一条消息。
-- **左边 Agent**：选 Codex 或 Antigravity（Gemini，可选模型），用的是你本机 CLI 的登录账号，本项目不付模型费。后端为每个项目准备工作目录（`output/agent/<项目>/`：`AGENTS.md`、skill、`scenes/`），启动 `codex exec` / `agy acp` 并挂上本项目的 MCP；对话里能看到 Agent 的消息、思考、每次工具调用（参数和结果）、权限请求（允许 / 拒绝）、本轮用量；配音等付费请求在对话里弹出确认。输入框里 `/` 引用 skill、`@` 引用章节；可随时停止、开新对话；刷新页面后接着上次的对话。
-- **右边编辑**：预览（当前章的视频，或已导出的整片）；章节时间线（按时长成比例，拖动排序，章与章之间点一下切换交叠 / 硬切，停留时长以斜纹显示，背景音乐轨可上传音乐、调音量和说话时的压低比例）；属性面板（口播、画面版本与确认、版式与字段、按版式出画面、改画面文字、配音、停留、转场、字幕位置和字号）。停留、转场、音乐、字幕在导出整片时生效。另有「文稿」（整份分镜稿，保存后重建章节）、「灵感」（GitHub / Hacker News / B站热点，一键发给 Agent）、「任务与费用」（导出、内容审核、发布文案、花费）。
-- 原来的分步工作台在项目页右上角「经典工作台」（连续审片、按时刻提意见等还在那里）。
+整站采用统一**纯暗房风（Darkroom Studio）**界面（52px 全局顶栏、首页创作启动台与最近作品网格、16:9 暗房作品画廊，以及统一收口的灵感页、模版库与个人中心）。项目页为固定视口三栏 NLE 布局：
+
+- **开始**：首页大指令盒写一句「想做一支什么样的视频」（支持快捷模板起手），或在灵感页定下一个选题，就会新建项目并打开项目页，这句话（或选题、角度、想法、文章正文）就是给 Agent 的第一条消息。
+- **单行 Studio Header**：合并返回、项目标题、居中分段视图切换（`编辑 | 文稿 | 灵感 | 任务与费用`）与项目操作（内容审核、主题与音色）。
+- **旧路由兼容**：早期的经典分步工作台（`/courses/:id`）与独立文稿向导页（`/courses/new`）已下线移除；访问旧的 `/courses/:id` 链接会自动重定向至 `/p/:id`。
+- **左边 Agent 对话面板**：
+  - **级联式 Agent / 模型 / 推理强度选择器**（输入框右下角）：支持切换本机 `Codex`（`codex exec`，各模型独立推理强度 `Low / Medium / High / Extra High`）与 `Antigravity`（`agy acp`，按模型家族分组与档位切换，启动时隔离无关全局插件并启用自动执行模式）；均使用本机 CLI 登录账号，本项目不收模型费。
+  - **上下文与长期记忆持久化**：两段式加载（先 HTTP JSON 拉满历史，再接 SSE 增量流）、顶栏历史对话切换下拉、按项目读写长期记忆 `MEMORY.md` 与自动沉淀的近期对话交接 `CONTEXT.md`（切模型、开新会话或刷新页面自动带入），输入框草稿按项目自动暂存。
+  - **Markdown 渲染与紧凑工具时间线**：助手回复支持标题、加粗、列表、引用、行内代码与可一键复制的代码块；工具调用与思考收敛为紧凑单行，连续 3 条及以上已完成步骤自动折叠；权限请求与配音等付费确认直接在对话内交互；输入框支持 `/` 引用 skill、`@` 引用章节。
+- **右边 NLE 编辑区（舞台 + 6 轨时间轴 + 右侧可折叠属性检视器）**：
+  - **30fps 实时预览（`@remotion/player`）与画布交互**：支持实时预览与已导出成片 MP4 切换；叠加元素可在 16:9 画布上直接拖拽、缩放、旋转并显示居中吸附参考线。
+  - **6 轨帧级时间轴**：叠加轨（文字贴片 / 高亮标注 / 贴图）、视频画面轨（拖拽调序、章末停留、交叠/硬切转场）、字幕轨（点击内联改字、拖动入出点）、配音轨（静音/音量）、音效轨（上传 SFX）、背景音乐轨（上传、音量与说话压低）；内置时间码、逐帧步进、缩放适配、吸附及 40 步撤销/重做。
+  - **叠加层检视器与关键帧动画**：选中叠加项可调文字、样式、入场动效与多帧关键帧补间（位置 / 缩放 / 旋转 / 透明度），预览与导出 MP4 保持一致。
+  - **右侧属性检视器（可一键收起）**：独立滚动展示当前章口播、画面与版式、配音与节奏、全局字幕样式。另有「文稿」（整份分镜稿，保存后重建章节）、「灵感」（GitHub / Hacker News / B站热点，一键发给 Agent）、「任务与费用」（导出、内容审核、发布文案、花费）。
 
 ### 🔌 MCP：让 Codex / Antigravity / Claude Code 来做视频
 
-- 本项目是一个 MCP 服务（`python -m services.mcp`，stdio），28 个工具：项目与文稿（建项目、读写整份分镜稿、改 / 拆 / 合 / 删章节）、模版与主题、版式（设版式和文字）、画面（`check_scene` 检查自己写的 `Scene.tsx` 并返回审计和关键帧、`render_chapter` 按版式或定制源码出画面、改画面文字、确认版本）、配音（付费，见下）、内容审核、导出与任务等待、免费热点源。
+- 本项目是一个 MCP 服务（`python -m services.mcp`，stdio），**30 个工具**：项目与文稿（建项目、读写整份分镜稿、改 / 拆 / 合 / 删章节）、模版与主题、版式（设版式和文字）、画面（`check_scene` 检查自己写的 `Scene.tsx` 并返回审计和关键帧、`render_chapter` 按版式或定制源码出画面、改画面文字、确认版本）、时间轴与叠加轨（停留/转场、背景音乐、字幕样式、`list_overlays` / `set_overlays`）、配音（付费，见下）、内容审核、导出与任务等待、免费热点源。
 - 连接：个人中心「连接 Agent」创建令牌，复制给出的命令（`codex mcp add …` / `agy mcp add …` / `claude mcp add …`）。令牌只能用一份白名单里的接口：读取、免费编辑、本机渲染和导出；服务端花钱的接口（配音、Agent、内容模型、付费检索）一律不可达。
 - 付费操作经确认：Agent 调用 `request_voice` 只会生成一条带估价的确认，网页顶部出现「Agent 请求：为第 x 章配音，约 ¥…」，你点确认后 Agent 再 `run_confirmed` 执行一次（30 分钟内有效）。创建令牌时勾选「允许它自己确认付费操作」后，由 Agent 客户端自己的工具确认来把关。
 - 网页里的项目页（`/p/:id`）就是用同一套工具：左边 Agent，右边编辑，见下一节。
@@ -214,7 +234,7 @@ npm run test:workflow    # Python 后端测试（未设置 TEST_DATABASE_URL 时
 npm run e2e              # 浏览器检查（先 npm run workbench）；npm run e2e -- topic-flow 只跑名字里含 topic-flow 的组
 ```
 
-浏览器检查在 `apps/web/e2e/`：登录一次后按顺序跑各组（选题流程、热点墙、文稿页、工作台、拆解与我的选题、任务与用量、模版与版式），付费调用一律用模拟数据（`mockPaid`），发出未模拟的付费请求或页面报错即判失败。可选环境变量：`E2E_BASE_URL`、`E2E_CHROME`（Chrome / Chromium 可执行文件）、`E2E_ACCOUNT`（测试账号 JSON，默认 `~/.config/aicreater/e2e-account.json`）、`E2E_SHOTS`（截图目录）。
+浏览器检查在 `apps/web/e2e/`：登录一次后按顺序跑各组（选题流程、热点墙、文稿页、工作台、拆解与我的选题、任务与用量、模版与版式、Agent 工作室与多轨时间轴），付费调用一律用模拟数据（`mockPaid`），发出未模拟的付费请求或页面报错即判失败。可选环境变量：`E2E_BASE_URL`、`E2E_CHROME`（Chrome / Chromium 可执行文件）、`E2E_ACCOUNT`（测试账号 JSON，默认 `~/.config/aicreater/e2e-account.json`）、`E2E_SHOTS`（截图目录）。
 
 代码结构上的几条约定：
 - 后端路由按领域分文件：`services/api/app.py`（应用与课程）、`manuscripts.py`（文稿）、`studio.py`（选题与拆解）、`templates.py`（模版）、`review.py`（内容审核）、`activity.py`（任务、用量）、`visual.py`（画面），共用 `common.py`；服务商错误和无效输入由应用统一回答。
@@ -230,8 +250,9 @@ npm run e2e              # 浏览器检查（先 npm run workbench）；npm run 
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│ 浏览器（Next.js）                                                 │
-│  /courses 我的视频 → /courses/new 新建 → /courses/:id 工作台        │
+│ 浏览器（Next.js · 纯暗房工作台）                                   │
+│  / 启动台 · /courses 作品库 · /studio 灵感 · /templates 模版       │
+│  /p/:id Agent 工作室（对话 + Remotion 实时预览 + 6 轨时间轴）       │
 └───────────────────────────────┬──────────────────────────────────┘
                                 │ HTTP
 ┌───────────────────────────────▼──────────────────────────────────┐
@@ -278,14 +299,14 @@ npm run e2e              # 浏览器检查（先 npm run workbench）；npm run 
 
 ```
 apps/
-  web/                     Next.js 工作台（前端）：app/（页面；p/ 项目页（左 Agent、右编辑）、workbench/ 工作台子组件、studio/ 选题页、styles/ 按区域拆分的样式）、lib/（数据与校验）、tests/、e2e/（浏览器检查）
+  web/                     Next.js 纯暗房工作台（前端）：app/（页面；p/ 项目页含 AgentModelPicker 级联选择器、ChatMarkdown、RemotionPreview、TimelineEditor、CanvasOverlayStage、OverlayInspector；workbench/ 经典工作台子组件；studio/ 选题页；templates/ 模版库；styles/ 含 24-darkroom.css 纯暗房样式系统）、lib/（timeline.ts 时间轴与关键帧、agent-events.ts、数据校验）、tests/、e2e/（浏览器检查）
   renderer/public/         本机媒体缓存：配音音频（generated/），火山 TOS 为主副本
 
 output/visual-workbench/   本机渲染缓存：每个 Agent / 导出任务一个目录，发布的文件同时存入 TOS
 
 packages/
   scene-agent/             Scene Agent：模型适配层、工具、循环与关卡、skill、评测用例、渲染
-  custom-scenes/           场景源码约定、cue 解析、类型检查、几何审计、字幕与完整视频渲染宿主
+  custom-scenes/           场景源码约定、cue 解析、类型检查、几何审计、overlays.ts 叠加层与关键帧补间、字幕与完整视频渲染宿主
   scene-themes/            课程主题：主题 JSON、可读性校验（对比度、字体已打包）、注册表
   scene-kit/               画面组件库 kit.tsx：画面可 import './kit' 的预制部件与分拍、排字工具，按版本冻结
   scene-layouts/           版式：layouts/<id>.tsx（参数化画面）+ <id>.json（字段），src/ 读写画面里的 content
@@ -296,8 +317,8 @@ packages/
 
 services/
   mcp/                     MCP 服务（stdio）：Agent 用的工具，经 HTTP API 操作项目
-  agent/                   Agent 会话：Codex（codex exec）与 Antigravity（ACP）适配、事件、工作目录与 skill 生成；fixtures/ 是录下的真实输出
-  api/                     FastAPI 后端：app.py（应用与课程）、agent_access.py（令牌与付费确认）、manuscripts.py（文稿）、studio.py（选题与拆解）、templates.py（模版）、review.py（内容审核）、activity.py（任务与用量）、visual.py（画面）、accounts.py、common.py
+  agent/                   Agent 会话：Codex（codex exec）与 Antigravity（ACP）适配、事件持久化、项目工作目录与 MEMORY.md / CONTEXT.md 长期记忆；fixtures/ 是录下的真实输出
+  api/                     FastAPI 后端：app.py（应用与课程）、agent.py（Agent 会话/SSE/记忆）、agent_access.py（令牌与付费确认）、manuscripts.py（文稿）、studio.py（选题与拆解）、templates.py（模版）、review.py（内容审核）、activity.py（任务与用量）、visual.py（画面/背景音乐/叠加素材）、accounts.py、common.py
   accounts/                用户注册、认证与会话、访问令牌（tokens.py）、付费确认（confirmations.py）
   projects/                项目、配音/对齐任务、统一任务表与租约（leases.py）、费用参考、TOS 存储（storage.py）与补传命令（sync_storage.py）
   visual/                  Agent / 版式 / 改字任务、完整视频导出与主题重渲染、章节编辑及执行逻辑；layouts.py（版式字段校验）、layout_fill.py（按版式填写）
@@ -311,7 +332,7 @@ services/
   workbench.py             `npm run workbench` 的 API + 网页启动器
 
 scripts/                   Scene Agent 命令行与任务入口（Agent、版式 / 改字、完整视频渲染）、版式检查与模版预览、主题预览、配音音频校验、本机回环
-docs/                      Scene Agent 设计、本地运维、依赖许可，及仍在使用的功能的设计记录
+docs/                      Scene Agent 设计、本地运维、依赖许可、界面预览截图（images/），及仍在使用的功能的设计记录
 ```
 
 ---
@@ -336,9 +357,9 @@ docs/                      Scene Agent 设计、本地运维、依赖许可，�
 | 层级 | 技术选型 |
 |:---|:---|
 | **前端框架** | Next.js 16 · React 19 · TypeScript |
-| **视频引擎** | Remotion 4.0 · FFmpeg |
-| **后端服务** | Python · FastAPI · 任务执行器（PostgreSQL 租约） |
-| **AI 模型** | DeepSeek API（文稿、Scene Agent）；Scene Agent 可切换 Claude 等 |
+| **视频引擎** | Remotion 4.0（含 `@remotion/player` 实时预览）· FFmpeg |
+| **后端服务** | Python · FastAPI · 任务执行器（PostgreSQL 租约）· MCP Server（stdio） |
+| **AI 模型** | 本机 Codex CLI / Antigravity ACP（项目页对话）；DeepSeek API / Claude 等（文稿、Scene Agent） |
 | **语音合成** | 火山引擎 TTS 2.0（字级时间戳） |
 | **数据库** | PostgreSQL（revision 乐观锁 · 统一任务表） |
 | **对象存储** | 火山 TOS（S3 兼容端点）：配音音频、Agent 视频与完整视频导出 |

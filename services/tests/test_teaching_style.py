@@ -82,13 +82,3 @@ class TeachingStyleApiOfflineTests(unittest.TestCase):
         bad = client.post('/api/projects', json={
             'title': 'RAG', 'source_text': '口播。', 'mode': 'script', 'teaching_style': 'nope'})
         self.assertIn(bad.status_code, (400, 422))
-
-
-        from services.workflow.providers import Settings
-        offline = Settings('sk', 'deepseek-flash', 'tts', '', '', 'seed-tts-2.0', 'speaker')
-        with patch('services.accounts.model_settings.resolve_llm', return_value=offline), \
-                patch('services.workflow.manuscript.generate_manuscript', return_value='正文') as gen:
-            ms = client.post('/api/manuscripts/generate', json={
-                'title': 'RAG', 'teaching_style': 'technical'})
-            self.assertEqual(ms.status_code, 200)
-            self.assertEqual(gen.call_args.kwargs.get('teaching_style'), 'technical')

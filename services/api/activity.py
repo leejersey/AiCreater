@@ -39,7 +39,7 @@ async def account_task_events(request: Request):
                 quiet += 1
                 if quiet % 15 == 0: yield ': keep-alive\n\n'
             await asyncio.sleep(1)
-    return StreamingResponse(stream(), media_type='text/event-stream', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+    return StreamingResponse(stream(), media_type='text/event-stream', headers={'Cache-Control': 'no-cache, no-store, no-transform', 'X-Accel-Buffering': 'no'})
 
 
 @router.get('/api/usage')

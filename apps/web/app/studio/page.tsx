@@ -44,20 +44,23 @@ export default function Studio(){
     setFormula((await request<{formula:Formula|null}>('/api/studio/formula/carry',{formula:f})).formula);change({...view,tab:'hot'});
     toast(`已选公式「${f.name}」：定下选题时会一起带上`,{variant:'success'});
   }
-  return <main className="studio-page">
-    <div className="studio-topbar">
-      <div className="studio-title-group"><h1 style={{fontSize:'18px',margin:0}}>选题</h1><FlowBar current={0}/></div>
-      <div className="studio-topbar-actions">
-        <button type="button" onClick={()=>setEntry('manual')}>我已经有选题</button>
-        <button type="button" onClick={()=>setEntry('article')}>从文章开始</button>
+  return <main className="studio-page dk-studio-hub">
+    <div className="studio-topbar dk-hub-head">
+      <div className="studio-title-group dk-hub-title-row">
+        <h1>灵感与选题</h1>
+        <FlowBar current={0}/>
+      </div>
+      <div className="studio-topbar-actions dk-hub-actions">
+        <button type="button" className="dk-btn-secondary" onClick={()=>setEntry('manual')}>我已经有选题</button>
+        <button type="button" className="dk-btn-primary" onClick={()=>setEntry('article')}>从文章开始</button>
       </div>
     </div>
-    {formula&&<p className="hint formula-carried">已选爆款公式「{formula.name}」（{formula.steps.length} 步），定下选题时会一起带上。
+    {formula&&<p className="hint formula-carried dk-carry-banner">已选爆款公式「{formula.name}」（{formula.steps.length} 步），定下选题时会一起带上。
       <button type="button" className="link-button" onClick={()=>void request('/api/studio/formula/carry',{formula:null}).then(()=>setFormula(null))}>不带了</button></p>}
-    {template?<p className="hint formula-carried">已选模版「{template.name}」：定下选题后，文稿按它的结构写、画面按它的版式出。
+    {template?<p className="hint formula-carried dk-carry-banner">已选模版「{template.name}」：定下选题后，文稿按它的结构写、画面按它的版式出。
       <button type="button" className="link-button" onClick={()=>{writePendingTemplate(null);setTemplate(null);}}>不用模版</button></p>
-      :<p className="hint formula-carried">想按成熟的结构做？先去 <Link href="/templates">模版库</Link> 挑一个，也可以写文稿时再选。</p>}
-    <div className="studio-tabs" role="tablist">
+      :<p className="hint formula-carried dk-carry-tip">想按成熟结构做？先去 <Link href="/templates">模版库</Link> 挑一个，或写文稿时再选。</p>}
+    <div className="studio-tabs dk-hub-tabs" role="tablist">
       {TABS.map(t=><button key={t.id} role="tab" aria-selected={view.tab===t.id} className={`studio-tab${view.tab===t.id?' active':''}`} onClick={()=>change({...view,tab:t.id})}>{t.label}</button>)}
     </div>
     {ready&&view.tab==='hot'&&<HotWall view={view} onView={change} onChoose={choose} formula={formula}/>}

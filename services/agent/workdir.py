@@ -1,12 +1,26 @@
 """An agent session's working directory: output/agent/<project>/ with AGENTS.md (what this project is, the rules, the
 tools) and skills/ (synced from the repository on every session start; the person's own skills in skills/mine/ stay)."""
+import re as _re
 import shutil
+import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from services.projects.store import ROOT
 
 AGENT_ROOT = ROOT / 'output/agent'
 SKILL_SOURCES = {'scene-craft': ROOT / 'packages/scene-agent/skill', 'agent': ROOT / 'packages/agent-skills'}
+_LOCK_GUARD = threading.Lock()
+_PROJECT_LOCKS = {}
+
+
+def _project_lock(project_id):
+    with _LOCK_GUARD:
+        lock = _PROJECT_LOCKS.get(project_id)
+        if lock is None:
+            lock = threading.Lock()
+            _PROJECT_LOCKS[project_id] = lock
+        return lock
 
 AGENTS_MD = """# AI Creater 项目
 
@@ -21,7 +35,7 @@ AGENTS_MD = """# AI Creater 项目
    - 版式（快、免费、稳定）：`list_layouts` 看字段，`set_chapter_layout` 写画面文字。
    - 定制画面：在工作目录写 `scenes/chapter-N.tsx`（规则见 `skills/scene-craft/`，先读 `scene-contract.md`、`kit.md`），用 `check_scene` 检查，看返回的审计和关键帧图片，改到通过。
 5. 配音是付费的：`request_voice` 只生成确认，告诉用户价格并请他在网页上确认，然后 `run_confirmed`，用 `wait_tasks` 等完成。
-6. 配音完成后 `render_chapter` 出画面（版式或 `path=scenes/chapter-N.tsx`），`wait_tasks`，`get_project` 看结果，没通过的看 `failed_checks` 修改。
+6. 配音完成后 `render_chapter` 出画面（版式或 `path=scenes/chapter-N.tsx`），`wait_tasks`，`get_project` 看结果，没通过的看 `failed_checks` 修改。如需给视频加文字贴片、高亮框/箭头标注、音效或关键帧动画，可用 `list_overlays` / `set_overlays` 编辑叠加轨（与网页时间轴共享数据）。
 7. `accept_chapters` 确认，`export_video` 导出，`get_export` 拿到文件。
 
 ## 规则
@@ -30,6 +44,10 @@ AGENTS_MD = """# AI Creater 项目
 - 花钱的操作只有配音：每次都要用户确认，不要绕过。
 - 你的命令只在这个工作目录里执行；不要修改工作目录以外的文件。
 - 回答用中文，简短说明你做了什么、下一步是什么。
+
+## 记忆与上下文
+- `MEMORY.md` 保存本项目的长期记忆（受众、口播风格、视觉偏好、已敲定的方案与约束）。开始工作或新对话前先看它；当用户明确了新的偏好、结论或重要约定，主动更新 `MEMORY.md`。
+- `CONTEXT.md` 自动记录本项目最近几轮人机对话摘要，用于切换模型或新开对话时延续上下文，无需手动覆盖。
 
 ## skill
 先读 `skills/agent/video-workflow.md`（做视频的顺序和判断）和 `skills/agent/script-writing.md`（分镜稿写法）；
@@ -40,30 +58,70 @@ AGENTS_MD = """# AI Creater 项目
 
 
 def sync(project_id):
-    """Prepares the working directory and returns its path."""
-    root = AGENT_ROOT / project_id
-    (root / 'scenes').mkdir(parents=True, exist_ok=True)
-    skills = root / 'skills'
-    skills.mkdir(exist_ok=True)
-    (skills / 'mine').mkdir(exist_ok=True)
-    listed = []
-    for name, source in SKILL_SOURCES.items():
-        if not source.is_dir(): continue
-        target = skills / name
-        if target.exists(): shutil.rmtree(target)
-        shutil.copytree(source, target, ignore=shutil.ignore_patterns('*.py', '__pycache__', 'README.md'))
-        if name == 'agent':
-            from services.agent.skills import write
-            write(target)  # templates.md and layouts.md, generated from the repository's data
-        listed += [f'- `skills/{name}/{p.relative_to(target)}`' for p in sorted(target.rglob('*.md'))]
-    listed += [f'- `skills/mine/{p.relative_to(skills / "mine")}`（用户自己的）' for p in sorted((skills / 'mine').rglob('*.md'))]
-    (root / 'AGENTS.md').write_text(AGENTS_MD.format(project_id=project_id, skills='\n'.join(listed) or '（暂无）'), encoding='utf-8')
-    return root
+    """Prepares the working directory and returns its path (preserving MEMORY.md, CONTEXT.md, scenes/, skills/mine/)."""
+    with _project_lock(project_id):
+        root = AGENT_ROOT / project_id
+        (root / 'scenes').mkdir(parents=True, exist_ok=True)
+        skills = root / 'skills'
+        skills.mkdir(exist_ok=True)
+        (skills / 'mine').mkdir(exist_ok=True)
+        listed = []
+        for name, source in SKILL_SOURCES.items():
+            if not source.is_dir(): continue
+            target = skills / name
+            if target.exists(): shutil.rmtree(target, ignore_errors=True)
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns('*.py', '__pycache__', 'README.md'), dirs_exist_ok=True)
+            if name == 'agent':
+                from services.agent.skills import write
+                write(target)  # templates.md and layouts.md, generated from the repository's data
+            listed += [f'- `skills/{name}/{p.relative_to(target)}`' for p in sorted(target.rglob('*.md'))]
+        listed += [f'- `skills/mine/{p.relative_to(skills / "mine")}`（用户自己的）' for p in sorted((skills / 'mine').rglob('*.md'))]
+        (root / 'AGENTS.md').write_text(AGENTS_MD.format(project_id=project_id, skills='\n'.join(listed) or '（暂无）'), encoding='utf-8')
+        return root
 
 
-import re as _re
 SKILL_NAME = _re.compile(r'[\w\u4e00-\u9fff-]{1,40}')
 MAX_SKILL = 32 * 1024
+MAX_MEMORY = 32 * 1024
+
+
+def read_memory(project_id):
+    path = AGENT_ROOT / project_id / 'MEMORY.md'
+    if not path.is_file(): return {'markdown': '', 'updated_at': None}
+    stat = path.stat()
+    return {'markdown': path.read_text(encoding='utf-8'),
+            'updated_at': datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()}
+
+
+def write_memory(project_id, markdown):
+    if not isinstance(markdown, str) or len(markdown.encode('utf-8')) > MAX_MEMORY:
+        raise ValueError('项目记忆须不超过 32 KB')
+    root = sync(project_id)
+    path = root / 'MEMORY.md'
+    cleaned = markdown.strip()
+    if not cleaned:
+        if path.exists(): path.unlink()
+        return {'markdown': '', 'updated_at': None}
+    path.write_text(cleaned + '\n', encoding='utf-8')
+    stat = path.stat()
+    return {'markdown': cleaned, 'updated_at': datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()}
+
+
+def read_context(project_id):
+    path = AGENT_ROOT / project_id / 'CONTEXT.md'
+    if not path.is_file(): return ''
+    return path.read_text(encoding='utf-8').strip()
+
+
+def write_context(project_id, markdown):
+    root = AGENT_ROOT / project_id
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / 'CONTEXT.md'
+    cleaned = (markdown or '').strip()
+    if not cleaned:
+        if path.exists(): path.unlink()
+        return
+    path.write_text(cleaned + '\n', encoding='utf-8')
 
 
 def skills(project_id):

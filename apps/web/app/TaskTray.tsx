@@ -32,15 +32,19 @@ export function TaskTray(){
   const active=list?.active??0;
   return <div className="task-tray" ref={box}>
     <button type="button" className={`task-tray-button${active?' busy':''}`} aria-expanded={open} aria-label={`任务：${active} 个进行中`} onClick={()=>setOpen(o=>!o)}>
-      {active?<><Spinner size={13} className="icon-spin"/> {active} 个任务进行中</>:'任务'}
+      {active?<><Spinner size={12} className="icon-spin"/><span>{active} 进行中</span></>:<><span className="task-tray-dot" aria-hidden="true"/><span>任务</span></>}
     </button>
     {open&&<div className="task-tray-panel" role="dialog" aria-label="任务">
-      {!list?.tasks.length?<p className="hint">没有进行中或刚结束的任务。配音、Agent 生成、导出、拆解和发散都会出现在这里。</p>:
+      <div className="task-tray-head">
+        <span>后台任务</span>
+        {active>0&&<span className="task-tray-count">{active} 运行中</span>}
+      </div>
+      {!list?.tasks.length?<p className="hint task-tray-empty">暂无进行中任务。配音、画面生成、导出和拆解会实时出现在这里。</p>:
       <ul>{list.tasks.map(t=><li key={t.id} data-state={t.state}>
         <Link href={t.href} onClick={()=>setOpen(false)}><b>{t.label}</b><span>{t.title}</span></Link>
         <small>{isActive(t)&&<Spinner size={10} className="icon-spin"/>} {TASK_STATE[t.state]}{t.state==='running'&&t.started_at?` · ${elapsed(t.started_at,now)}`:''}</small>
       </li>)}</ul>}
-      <p className="hint task-tray-foot">刚结束的任务保留 15 分钟。</p>
+      <p className="hint task-tray-foot">刚结束的任务保留 15 分钟</p>
     </div>}
   </div>;
 }

@@ -6,11 +6,26 @@ import {BASE, api, deleteCourse} from '../lib.mjs';
 const sse = events => events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join('');
 
 export default async function ({page, check, shot}) {
-  const sent = [];
-  const session = pid => ({id: '00000000-0000-4000-8000-000000000001', project_id: pid, agent: 'codex', model: null, state: 'running', title: null, created_at: new Date().toISOString()});
-  await page.route('**/api/agent/available', r => r.fulfill({json: {codex: {installed: true, version: 'codex 1', signed_in: true, login_hint: ''}, agy: {installed: true, version: '1', signed_in: true, login_hint: '', models: [{id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)'}]}}}));
-  await page.route(/\/api\/projects\/[^/]+\/agent\/sessions$/, r => r.request().method() === 'POST'
-    ? r.fulfill({status: 201, json: session(r.request().url().split('/')[5])}) : r.fulfill({json: {sessions: []}}));
+  const sent = [], created = [];
+  const session = (pid, body = {}) => ({id: `00000000-0000-4000-8000-00000000000${created.length + 1}`, project_id: pid, agent: body.agent || 'codex', model: body.model ?? null, state: 'running', title: null, created_at: new Date().toISOString()});
+  await page.route('**/api/agent/available*', r => r.fulfill({json: {
+    codex: {installed: true, version: 'codex 1', signed_in: true, login_hint: '', default_model: 'gpt-6.2-sol', default_effort: 'medium',
+      models: [{id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', efforts: ['low', 'medium', 'high', 'xhigh'], default_effort: 'low'},
+               {id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high'], default_effort: 'medium'}]},
+    agy: {installed: true, version: '1', signed_in: true, login_hint: '',
+      models: [{id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)'}, {id: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)'},
+               {id: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)'}, {id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)'},
+               {id: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)'}, {id: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)'},
+               {id: 'claude-opus-5-5-medium', name: 'Claude Opus 5.5 (Medium)'}, {id: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 (High)'},
+               {id: 'claude-sonnet-5-5-medium', name: 'Claude Sonnet 5.5 (Medium)'}]}}}));
+  await page.route(/\/api\/projects\/[^/]+\/agent\/sessions$/, r => {
+    if (r.request().method() === 'POST') {
+      const body = JSON.parse(r.request().postData() || '{}');
+      created.push(body);
+      return r.fulfill({status: 201, json: session(r.request().url().split('/')[5], body)});
+    }
+    return r.fulfill({json: {sessions: []}});
+  });
   await page.route(/\/api\/agent\/sessions\/[^/]+\/messages$/, r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({status: 202, json: {state: 'running'}}); });
   await page.route(/\/api\/agent\/sessions\/[^/]+\/events/, r => r.fulfill({status: 200, headers: {'Content-Type': 'text/event-stream'}, body: sse([
     ['events', [{seq: 1, kind: 'user', payload: {text: '做一个讲 MCP 的视频'}},
@@ -35,6 +50,27 @@ export default async function ({page, check, shot}) {
     check(await page.locator('.chat-permission').getByRole('button', {name: '允许一次'}).count() === 1, 'a permission question waits for the person');
     check(await page.getByText(/本轮结束 · 输入 1,200/).count() === 1, 'the end of a turn shows its token use');
 
+    // Bottom-right cascading agent & model picker: Agent list + Model / Effort submenus.
+    const trigger = page.getByRole('button', {name: '切换 Agent 与模型'});
+    await trigger.click();
+    await page.getByRole('button', {name: '模型', exact: true}).click();
+    await page.getByRole('option', {name: 'GPT-6.3-Astra'}).click();
+    await page.getByRole('button', {name: '推理强度', exact: true}).click();
+    await page.getByRole('option', {name: /High/}).first().click();
+    check((await trigger.textContent() || '').includes('GPT-6.3-Astra') && (await trigger.textContent() || '').includes('High'), 'picker updates to chosen Codex model and effort');
+    await trigger.click();
+    await page.getByRole('radio', {name: /Antigravity/}).click();
+    await page.getByRole('button', {name: '模型', exact: true}).click();
+    await shot('80-agent-studio-picker');
+    await page.getByRole('option', {name: 'Claude Opus 5.5'}).click();
+    await page.getByRole('button', {name: '推理强度', exact: true}).click();
+    await page.getByRole('option', {name: /High/}).first().click();
+    check((await trigger.textContent() || '').includes('Claude Opus 5.5') && (await trigger.textContent() || '').includes('High'), 'picker switches to Antigravity model and tier');
+    await page.getByLabel('给 Agent 的消息').fill('换个模型试试');
+    await page.getByRole('button', {name: '发送'}).click();
+    await page.waitForTimeout(400);
+    check(created.some(c => c.agent === 'agy' && c.model === 'claude-opus-5-5-high'), 'sending after model change creates a session with that model');
+
     // The right side: write a two-chapter script, then timeline, hold, transition, captions.
     let p = (await api(page, '/api/projects/' + pid)).body;
     const script = '## [a] 开场\n\n### 口播\n先问一个问题。\n\n### 画面素材\n问题\n\n### 画面意图\n抛出问题\n\n## [b] 回答\n\n### 口播\n答案是循环。\n\n### 画面素材\n循环\n\n### 画面意图\n画出循环\n';
@@ -53,7 +89,30 @@ export default async function ({page, check, shot}) {
     await page.locator('.editor-props select').filter({hasText: '贴底'}).selectOption('raised'); await page.waitForTimeout(800);
     p = (await api(page, '/api/projects/' + pid)).body;
     check(p.config.edit.caption?.position === 'raised', 'the caption style is saved');
+    // Remotion multi-track timeline: frame stepping updates timecode and inline caption edit persists to config.edit.
+    await page.getByRole('button', {name: '下一帧'}).click();
+    await page.waitForTimeout(200);
+    check((await page.getByLabel('当前时间码').textContent() || '').includes('00:00:01') || (await page.getByLabel('当前时间码').textContent() || '').includes('00:0'), 'timeline playhead steps frames and shows timecode');
+    await page.locator('.tl-cap-clip').first().click();
+    const capInput = page.getByLabel('字幕文字');
+    await capInput.fill('自定义字幕测试');
+    await page.getByRole('button', {name: '保存字幕'}).click();
+    await page.waitForTimeout(800);
+    p = (await api(page, '/api/projects/' + pid)).body;
+    check(p.config.edit.chapters?.[p.scenes[0].id]?.captions?.[0]?.text === '自定义字幕测试', 'inline timeline caption edit is saved');
+    // Phase 2: add text overlay, verify canvas gizmo + keyframe + undo/redo persistence.
+    await page.getByRole('button', {name: '+ 文字'}).click();
+    await page.waitForTimeout(800);
+    check(await page.locator('.canvas-box.is-selected').count() === 1, 'adding text overlay shows interactive canvas gizmo');
+    await page.getByRole('button', {name: /打关键帧/}).click();
+    await page.waitForTimeout(800);
+    p = (await api(page, '/api/projects/' + pid)).body;
+    check(p.config.edit.overlays?.length === 1 && p.config.edit.overlays[0].keyframes?.length === 1, 'overlay and keyframe are saved to config.edit');
     await shot('80-agent-studio');
+    await page.getByRole('button', {name: '撤销'}).click();
+    await page.waitForTimeout(800);
+    p = (await api(page, '/api/projects/' + pid)).body;
+    check(!(p.config.edit.overlays?.[0]?.keyframes?.length), 'undo restores previous edit snapshot');
 
     // Script and ideas tabs.
     await page.getByRole('tab', {name: '文稿'}).click();

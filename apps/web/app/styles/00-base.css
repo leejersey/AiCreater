@@ -58,62 +58,75 @@
 :root {
   color-scheme: dark;
 
-  /* Graphite Studio Palette (Neutral Obsidian + Crisp White + Clean Sky Accent) */
+  /* Darkroom Studio Palette (Pure Neutral Obsidian + High-Contrast White + Restrained Accents) */
   --bg: #09090b;
-  --bg-gradient: radial-gradient(ellipse 75% 40% at 50% -10%, rgba(56, 189, 248, 0.06), transparent 65%),
-                 linear-gradient(180deg, #0b0b0e 0%, #09090b 100%);
-  --panel: #111114;
-  --panel-glass: rgba(17, 17, 20, 0.92);
-  --panel-hover: #18181d;
-  --panel-active: #202026;
-  
+  --bg-gradient: none;
+  --panel: #111113;
+  --panel-glass: rgba(17, 17, 19, 0.94);
+  --panel-hover: #18181b;
+  --panel-active: #222226;
+
+  --surface-0: #09090b;
+  --surface-1: #111113;
+  --surface-2: #18181b;
+  --surface-3: #222226;
+
+  --line-subtle: rgba(255, 255, 255, 0.05);
   --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.15);
-  --line-accent: rgba(56, 189, 248, 0.42);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --line-hover: rgba(255, 255, 255, 0.22);
+  --line-accent: rgba(255, 255, 255, 0.28);
 
   --text-main: #f4f4f5;
   --text-secondary: #a1a1aa;
   --muted: #71717a;
-  
+  --text-muted: #71717a;
+
+  /* Restrained single accent for focus/active indicators */
   --accent: #38bdf8;
   --accent-hover: #7dd3fc;
   --accent-active: #0ea5e9;
   --accent-light: rgba(56, 189, 248, 0.10);
-  --accent-glow: 0 0 20px rgba(56, 189, 248, 0.18);
-  
-  --primary-bg: #f4f4f5;
+  --accent-glow: none;
+
+  --primary-bg: #fafafa;
   --primary-hover: #ffffff;
-  
+
+  --success: #34d399;
+  --success-bg: rgba(52, 211, 153, 0.10);
+  --success-border: rgba(52, 211, 153, 0.24);
+
   --warning: #f59e0b;
   --warning-bg: rgba(245, 158, 11, 0.10);
-  --warning-border: rgba(245, 158, 11, 0.32);
+  --warning-border: rgba(245, 158, 11, 0.26);
 
   --error: #ef4444;
   --error-bg: rgba(239, 68, 68, 0.10);
-  --error-border: rgba(239, 68, 68, 0.32);
+  --error-border: rgba(239, 68, 68, 0.28);
 
   --info: #38bdf8;
   --info-bg: rgba(56, 189, 248, 0.10);
-  --info-border: rgba(56, 189, 248, 0.30);
+  --info-border: rgba(56, 189, 248, 0.26);
 
-  /* Crisp Studio Elevation */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
-  --shadow-md: 0 6px 18px -4px rgba(0, 0, 0, 0.55);
-  --shadow-lg: 0 20px 44px -8px rgba(0, 0, 0, 0.72);
-  --shadow-panel: 0 0 0 1px var(--line), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  /* Crisp Darkroom Elevation (Border-first, whisper-quiet shadows) */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.8);
+  --shadow-panel: 0 0 0 1px var(--line);
 
-  /* Editorial Typography Pairing */
-  --font-display: "Noto Serif SC", "Songti SC", Georgia, serif;
+  /* Clean Modern Studio Typography */
+  --font-display: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
   --font-sans: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  
+
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-xl: 14px;
 
   --transition-fast: 0.14s cubic-bezier(0.22, 1, 0.36, 1);
-  --transition-normal: 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-normal: 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Base Reset & Core Typography */
@@ -124,8 +137,6 @@
 body {
   margin: 0;
   background-color: var(--bg);
-  background-image: var(--bg-gradient);
-  background-attachment: fixed;
   color: var(--text-main);
   font: 14px/1.6 var(--font-sans);
   letter-spacing: -0.01em;
@@ -174,13 +185,7 @@ header {
 }
 
 header::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  width: 140px;
-  height: 1px;
-  background: linear-gradient(90deg, var(--accent), transparent);
+  display: none;
 }
 
 header > div {
@@ -190,25 +195,18 @@ header > div {
 }
 
 .brand {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--accent);
-  letter-spacing: 3px;
-  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
 .brand::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
+  display: none;
 }
 
 header > span {
