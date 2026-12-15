@@ -19,8 +19,10 @@ export default function Scene({frame, theme, timing}: Props) {
   const title = win(frame, s[0].start, 14, s[0].end);
   // One row for up to three points, a 2×2 grid for four.
   const cols = n === 4 ? 2 : n, rows = n === 4 ? 2 : 1, gap = 50;
-  const w = (1640 - gap * (cols - 1)) / cols, h = rows === 1 ? 420 : 270;
-  const top = rows === 1 ? 300 : 270;
+  const w = (1640 - gap * (cols - 1)) / cols;
+  // Cards as tall as their text needs (number, heading, up to 3 lines), centred under the title.
+  const lines = Math.max(0, ...content.points.map(p => (p.text ? wrapLines(p.text, w - 80, 30, rows === 1 ? 3 : 2).length : 0)));
+  const h = (rows === 1 ? 230 : 190) + lines * 44, top = 270 + (660 - (rows * h + (rows - 1) * 40)) / 2;
   return <svg width={1920} height={1080} viewBox="0 0 1920 1080">
     <text id="title" x={960} y={190} textAnchor="middle" fill={theme.foreground} fontFamily={theme.fontDisplay} fontSize={fitSize(content.title, 1500, 60, 36)} fontWeight={700} opacity={title}>{content.title}</text>
     {content.points.map((pt, i) => {

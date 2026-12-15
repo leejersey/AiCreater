@@ -21,13 +21,15 @@ def step_of(index, count, steps):
 
 
 def _field_line(name, field):
-    if field['type'] == 'text': return f'{name}（文字，≤{field["max"]} 字{"，可选" if field.get("optional") else ""}）'
-    if field['type'] == 'number': return f'{name}（数字 {field["min"]}–{field["max"]}{"，可选" if field.get("optional") else ""}）'
-    if field['type'] == 'choice': return f'{name}（{" / ".join(field["options"])}）'
+    """One field for the prompt: its key, what it is (the label a person sees) and its limits."""
+    what = f'「{field["label"]}」' if field.get('label') else ''
+    if field['type'] == 'text': return f'{name}{what}（文字，≤{field["max"]} 字{"，可选" if field.get("optional") else ""}）'
+    if field['type'] == 'number': return f'{name}{what}（数字 {field["min"]}–{field["max"]}{"，可选" if field.get("optional") else ""}）'
+    if field['type'] == 'choice': return f'{name}{what}（{" / ".join(field["options"])}）'
     low, high = field['items']
-    if field['type'] == 'list': return f'{name}（{low}–{high} 条文字，每条 ≤{field["max"]} 字）'
+    if field['type'] == 'list': return f'{name}{what}（{low}–{high} 条文字，每条 ≤{field["max"]} 字）'
     cells = '，'.join(_field_line(k, f) for k, f in field['fields'].items())
-    return f'{name}（{low}–{high} 项，每项 {{{cells}}}）'
+    return f'{name}{what}（{low}–{high} 项，每项 {{{cells}}}）'
 
 
 def prompt_material(texts, template):

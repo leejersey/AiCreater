@@ -131,6 +131,9 @@ test('only measured audio with captions unlocks generation; voice and timing act
  assert.equal(visual.sceneAudioActions(row,[{...job,state:'succeeded'}]).voicePath,'/api/scenes/s/voice');
  for(const state of ['queued','running'])assert.equal(visual.sceneAudioActions(row,[job,{...job,state}]).voiceBlocked,true);
  assert.equal(visual.sceneAudioActions(row,[{...job,state:'running',base_revision:1}]).voiceBlocked,false);
+ // Failed for good: voicing again is a new job, not a dead end.
+ const failed=visual.sceneAudioActions(row,[{...job,state:'failed',error:{code:'timeout',message:'x',retryable:false}} as never]);
+ assert.equal(failed.voiceBlocked,false);assert.equal(failed.retry,false);
  const timed={id:'s',revision:2,state:'needs_timing',scene:{narration:{text:'口播',audio_asset_id:'audio'}}} as any;
  assert.equal(visual.sceneAudioActions(timed,[]).timingBlocked,false);
  assert.equal(visual.sceneAudioActions(timed,[{job_id:'t',kind:'timing',scene_id:'s',base_revision:2,state:'queued',progress:0} as any]).timingBlocked,true);

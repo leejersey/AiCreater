@@ -71,7 +71,7 @@ def estimate_project(store, model, project_id, expected_revision, operation, sce
         if row['revision'] != item['expected_revision']: raise StoreError('conflict', 'Scene revision changed')
         payload = {'kind': 'voice', 'scene_id': row['id'], 'base_revision': row['revision'],
             'scene': Jobs._draft_scene(row['scene']), 'profile': store.profile_for(project), 'protocol_version': 'native-voice:1'}
-        existing = conn.execute('SELECT id FROM jobs WHERE input_hash=%s', [Jobs.input_hash(payload)]).fetchone()
+        existing, _ = Jobs.reusable(conn, payload)
         return combine_estimates([estimate_payload(payload, reused=bool(existing))])
 
 

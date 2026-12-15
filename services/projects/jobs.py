@@ -72,8 +72,25 @@ class Jobs:
         return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
                               separators=(',', ':')).encode('utf-8')).hexdigest()
 
+    MAX_RESUBMITS = 20
+
+    @classmethod
+    def reusable(cls, conn, payload):
+        """(the identical job a new request is answered with, the hash a new job would take). Identical requests share
+        one job while it is queued, running, done or still retryable; after it failed for good or was cancelled, the same
+        input may be submitted again as a new job (its hash numbered), so a chapter is never stuck on one failure."""
+        base = cls.input_hash(payload)
+        for n in range(cls.MAX_RESUBMITS):
+            digest = base if n == 0 else hashlib.sha256(f'{base}:{n}'.encode()).hexdigest()
+            row = conn.execute('SELECT id,state,error FROM jobs WHERE input_hash=%s', [digest]).fetchone()
+            if row is None: return None, digest
+            ended = row['state'] == 'cancelled' or (row['state'] == 'failed' and not (row['error'] or {}).get('retryable'))
+            if not ended: return str(row['id']), digest
+        raise StoreError('conflict', '这一章已经重新提交太多次，请先修改口播再试')
+
     def _submit(self, conn, project_id, scene_id, base_revision, payload):
-        digest = self.input_hash(payload)
+        existing, digest = self.reusable(conn, payload)
+        if existing: return self._read(conn, existing)
         row = conn.execute('''INSERT INTO jobs (id,project_id,scene_id,kind,base_revision,input_hash,input,stage)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (input_hash) DO NOTHING RETURNING id''',
             [str(uuid.uuid4()), project_id, scene_id, payload['kind'], base_revision, digest, Jsonb(payload),
@@ -228,12 +245,13 @@ class Jobs:
             initial = self._read(conn, job_id)
             project = self.store._read(conn, initial['project_id'], lock=True)
             job = self._read(conn, job_id, lock=True)
-            if job['scene_id']: self.store._scene(project, job['scene_id'])
-            within = conn.execute("SELECT started_at > now()-interval '900 seconds' AS valid FROM jobs WHERE id=%s",
-                                  [job['id']]).fetchone()['valid']
-            if job['state'] != 'failed' or not job['error']['retryable'] or job['attempts'] >= 3 or not within:
+            # A retry repeats the frozen input, so it is allowed while that input is still the chapter's current version
+            # (not for a fixed time: a storage outage longer than that left the chapter unvoiceable).
+            current = not job['scene_id'] or self.store._scene(project, job['scene_id'])['revision'] == job['base_revision']
+            if job['state'] != 'failed' or not job['error']['retryable'] or job['attempts'] >= 3 or not current:
                 raise StoreError('conflict', 'Job cannot be retried')
             delay = 2 ** job['attempts']
-            conn.execute("UPDATE jobs SET state='queued',available_at=now()+(%s * interval '1 second') WHERE id=%s",
+            # A fresh time budget for the explicit retry (attempts stay capped): it counts from this attempt's start.
+            conn.execute("UPDATE jobs SET state='queued',started_at=NULL,available_at=now()+(%s * interval '1 second') WHERE id=%s",
                          [delay, job['id']])
             return self._read(conn, job['id'])

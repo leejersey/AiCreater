@@ -1,7 +1,7 @@
 'use client';
 // 我的选题: every chosen topic, the hot items behind it, and the course it became (or a way back to writing it);
 // search, archive (undoable, and its hot items stop showing 「已用过」) and delete.
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {request} from '../../lib/editor';
 import {useConfirm} from '../ConfirmContext';
@@ -12,8 +12,11 @@ import {Search} from '../Icons';
 export function MyTopics(){
   const confirm=useConfirm(),toast=useToast();
   const [topics,setTopics]=useState<ChosenTopic[]|null>(null),[hidden,setHidden]=useState(0),[q,setQ]=useState(''),[archived,setArchived]=useState(false),[error,setError]=useState('');
-  const load=async(query=q,arch=archived)=>{const r=await request<{topics:ChosenTopic[];archived_count:number}>(`/api/studio/chosen?archived=${arch}${query.trim()?'&q='+encodeURIComponent(query.trim()):''}`);
-    setTopics(r.topics);setHidden(r.archived_count);};
+  // Only the newest request's answer is shown: a slow first load must not overwrite a search typed meanwhile.
+  const latest=useRef(0);
+  const load=async(query=q,arch=archived)=>{const id=++latest.current;
+    const r=await request<{topics:ChosenTopic[];archived_count:number}>(`/api/studio/chosen?archived=${arch}${query.trim()?'&q='+encodeURIComponent(query.trim()):''}`);
+    if(id!==latest.current)return;setTopics(r.topics);setHidden(r.archived_count);};
   useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:'读取失败'));},[archived]);
   async function archive(t:ChosenTopic,value:boolean){
     await request('/api/studio/chosen/'+t.id+'/archive',{archived:value});await load();

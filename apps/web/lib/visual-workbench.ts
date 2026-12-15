@@ -94,7 +94,8 @@ export function sceneAudioActions(row:SceneRow,jobs:Job[]) {
   const voice=current.find(j=>j.kind==='voice');
   const retry=voice?.state==='failed'&&voice.error?.retryable===true;
   return {
-    voiceBlocked:active||row.state!=='needs_voice'||(voice?.state==='failed'&&!retry),
+    // A voice job that failed for good does not block the chapter: voicing again submits a new job.
+    voiceBlocked:active||row.state!=='needs_voice',
     timingBlocked:active||!canRetime(row),
     timingPath:`/api/scenes/${encodeURIComponent(row.id)}/timing`,
     timingBody:{expected_revision:row.revision},

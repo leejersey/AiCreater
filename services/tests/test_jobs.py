@@ -67,6 +67,30 @@ class JobTests(ProjectFixture, unittest.TestCase):
         with self.assertRaises(StoreError):self.jobs.publish_voice(job['id'],old['attempt_id'],document)
         self.assertTrue(self.jobs.publish_voice(job['id'],new['attempt_id'],document)['result']['attached'])
 
+    def test_a_failed_job_can_be_retried_later_while_its_chapter_is_unchanged(self):
+        self.timing_cache();job=self.jobs.submit_timing(self.scene_id,1);attempt=self.jobs.claim()
+        self.jobs.fail(job['id'],attempt['attempt_id'],'timeout')
+        # An outage longer than the old 15-minute window must not leave the chapter stuck.
+        with self.store.connection() as conn:conn.execute("UPDATE jobs SET started_at=now()-interval '2 hours' WHERE id=%s",[job['id']])
+        self.assertEqual(self.jobs.retry(job['id'])['state'],'queued')
+        # Failed again; meanwhile the chapter was edited.
+        with self.store.connection() as conn:
+            conn.execute("UPDATE jobs SET state='failed' WHERE id=%s",[job['id']])
+            conn.execute('UPDATE scenes SET revision=revision+1 WHERE id=%s',[self.scene_id])
+        with self.assertRaises(StoreError):self.jobs.retry(job['id'])  # the chapter changed: its old input is not retried
+
+    def test_the_same_input_is_one_job_until_it_failed_for_good_then_a_new_one(self):
+        self.timing_cache();first=self.jobs.submit_timing(self.scene_id,1)
+        self.assertEqual(self.jobs.submit_timing(self.scene_id,1)['id'],first['id'])  # queued: the same job
+        attempt=self.jobs.claim();self.jobs.fail(first['id'],attempt['attempt_id'],'timeout')
+        with self.store.connection() as conn:conn.execute("UPDATE jobs SET error=error||'{\"retryable\": true}'::jsonb WHERE id=%s",[first['id']])
+        self.assertEqual(self.jobs.submit_timing(self.scene_id,1)['id'],first['id'])  # still retryable: retry that one
+        with self.store.connection() as conn:conn.execute("UPDATE jobs SET error=error||'{\"retryable\": false}'::jsonb WHERE id=%s",[first['id']])
+        second=self.jobs.submit_timing(self.scene_id,1)
+        self.assertNotEqual(second['id'],first['id'])  # failed for good: a new job for the same chapter
+        self.assertEqual(second['state'],'queued')
+        self.assertEqual(self.jobs.submit_timing(self.scene_id,1)['id'],second['id'])
+
     def test_local_timing_cancel_never_attaches(self):
         from services.workflow.local_timing import timing_document
         self.timing_cache();job=self.jobs.submit_timing(self.scene_id,1);attempt=self.jobs.claim()

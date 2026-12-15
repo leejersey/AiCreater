@@ -7,7 +7,8 @@ export default async function ({page, check, shot}) {
   await page.locator('.tpl-card').first().waitFor();
   const cards = await page.locator('.tpl-card').count();
   check(cards >= 12, `the library lists the built-in templates (${cards})`);
-  const loaded = await page.locator('.tpl-cover img').first().evaluate(img => img.complete && img.naturalWidth > 0);
+  // The first cover may still be downloading: wait for it rather than reading it at once.
+  const loaded = await page.waitForFunction(() => { const img = document.querySelector('.tpl-cover img'); return !!img && img.complete && img.naturalWidth > 0; }, null, {timeout: 10000}).then(() => true, () => false);
   check(loaded, 'template previews load');
   await page.getByRole('group', {name: '按类型筛选'}).getByRole('button', {name: '商业'}).click();
   check(await page.locator('.tpl-card').count() < cards, 'filtering by type narrows the list');
