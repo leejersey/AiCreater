@@ -1,0 +1,12 @@
+{
+  "id": "steps",
+  "name": "步骤",
+  "use": "按顺序做的几步：方法、流程、教程",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "steps": {"type": "rows", "label": "步骤", "items": [3, 5], "fields": {
+      "label": {"type": "text", "label": "步骤名", "max": 8},
+      "note": {"type": "text", "label": "说明", "max": 16, "optional": true}
+    }}
+  }
+}

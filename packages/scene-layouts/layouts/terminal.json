@@ -1,0 +1,12 @@
+{
+  "id": "terminal",
+  "name": "终端 / 代码",
+  "use": "命令、代码、日志或运行过程，逐行打出",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "window_title": {"type": "text", "label": "窗口名", "max": 20, "optional": true},
+    "lines": {"type": "list", "label": "代码行", "max": 48, "items": [2, 9]},
+    "highlight": {"type": "number", "label": "高亮第几行", "min": 1, "max": 9, "optional": true},
+    "note": {"type": "text", "label": "说明", "max": 24, "optional": true}
+  }
+}

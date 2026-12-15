@@ -17,7 +17,10 @@ from services.visual.contract import measured_input, partition_narration
 # listed, claimed or exported.
 KINDS = ('agent', 'export', 'restyle')
 RESULT_FIELDS = frozenset({'sha256', 'requests_dispatched', 'frames', 'video', 'srt', 'durationInFrames',
-    'status', 'reason', 'turns', 'usage', 'model', 'finish_by'})
+    'status', 'reason', 'turns', 'usage', 'model', 'finish_by', 'content', 'failed'})
+# Agent-kind jobs that run no model: a layout filled with content, or an earlier scene with edited words. They go
+# through the same gates and are confirmed, exported, restyled and re-timed like Agent versions; nothing is billed.
+FREE_MODELS = ('layout', 'edit')
 FILE_NAME = re.compile(r'(?:source\.txt|kit\.txt|video\.mp4|video\.srt|stills/frame-\d+\.png)')
 HASH = re.compile(r'[a-f0-9]{64}')
 FAILURE = '视频生成未完成，程序已保存诊断和已有产物；未自动重试。'
@@ -37,6 +40,7 @@ AGENT_ERRORS = {
     'agent_internal': 'Agent 运行出错；运行记录已保留，未自动重试。',
     'agent_llm_changed': '模型配置在提交后变更，未启动 Agent、未计费；请重新提交。',
     'agent_provider_destination': '模型地址解析到非公网地址，已拒绝连接、未发出请求；请在个人中心检查 Base URL。',
+    'agent_layout_gates': '画面没有通过检查（多半是文字太长、放不下），请缩短文字或换一个版式再试；未计费。',
 }
 AGENT_MODEL = 'deepseek-flash-thinking'
 AGENT_MAX_TURNS = 25
@@ -77,9 +81,15 @@ class VisualJobs:
         frozen = data.get('theme') or {}
         if frozen.get('id') in themes._themes() and frozen['colors']['accent'] != themes.snapshot(frozen['id'])['colors']['accent']:
             summary['theme_accent'] = frozen['colors']['accent']
+        free = row['kind'] == 'agent' and data.get('model') in FREE_MODELS
         if row['kind'] == 'agent': summary.update(model=data.get('model'), max_turns=data.get('max_turns'))
         # Which model actually runs it; jobs from before account settings used the server's DeepSeek.
-        if row['kind'] == 'agent': summary['llm'] = {k: (data.get('llm') or {'source': 'env', 'model': 'deepseek-flash'}).get(k) for k in ('source', 'model')}
+        if row['kind'] == 'agent' and not free: summary['llm'] = {k: (data.get('llm') or {'source': 'env', 'model': 'deepseek-flash'}).get(k) for k in ('source', 'model')}
+        if free:
+            summary['source'] = data['model']
+            if data.get('layout'): summary['layout_id'] = data['layout'].get('id')
+            if data.get('edit'): summary['edit_of'] = data['edit'].get('job_id')
+        elif row['kind'] == 'agent': summary['source'] = 'agent'
         if row['kind'] == 'restyle': summary['agent_id'] = data.get('agent_id')
         if row['kind'] == 'agent' and isinstance(data.get('revision'), dict):
             summary.update(revision_of=data['revision'].get('job_id'), feedback=data['revision'].get('feedback'))
@@ -296,6 +306,50 @@ class VisualJobs:
                 data['revision'] = {'job_id': base['id'], 'sha256': result['sha256'], 'feedback': feedback.strip()}
             return self._submit(conn, project, scene['id'], 'agent', data, scene['revision'])
 
+    def _free(self, conn, project, scene, model, extra):
+        """Queues a no-model version of a chapter (layout or edited words) on its current recording."""
+        from services.visual.course_review import gate
+        gate(project)
+        data = measured_input(project, scene)
+        data.update(model=model, max_turns=0, theme=themes.course_snapshot(project), **extra)
+        return self._submit(conn, project, scene['id'], 'agent', data, scene['revision'])
+
+    def layout(self, project_id, scene_id, expected_revision, layout_id, content):
+        """The chapter drawn with a layout and this content: free, rendered and gated like an Agent version."""
+        from services.visual import layouts
+        try: content = layouts.check_content(layout_id, content)
+        except ValueError as problem: raise StoreError('validation', f'版式内容不合格：{problem}') from None
+        revision(expected_revision)
+        with self.store.connection() as conn:
+            project = self.store._read(conn, project_id, lock=True)
+            scene = self.store._scene(project, scene_id)
+            if project['revision'] != expected_revision: raise StoreError('conflict', 'Project revision changed')
+            return self._free(conn, project, scene, 'layout', {'layout': {'id': layout_id, 'content': content}})
+
+    def edit_text(self, project_id, job_id, expected_revision, content):
+        """New words for a passed version of a chapter, without a model: a layout version is drawn again with the
+        new content; an Agent version keeps its code and only its `content` changes (same shape as before)."""
+        from services.visual import layouts
+        revision(expected_revision)
+        with self.store.connection() as conn:
+            project = self.store._read(conn, project_id, lock=True)
+            if project['revision'] != expected_revision: raise StoreError('conflict', 'Project revision changed')
+            base = self._read(conn, project['id'], job_id)
+            result = base.get('result') or {}
+            if not self._acceptable(base) or not self._current(conn, project, base):
+                raise StoreError('conflict', '只能修改本章当前有效、已通过检查的版本')
+            scene = self.store._scene(project, base['scene_id'])
+            layout_id = (base['input'].get('layout') or {}).get('id')
+            if base['input'].get('model') == 'layout' and layout_id:
+                try: content = layouts.check_content(layout_id, content)
+                except ValueError as problem: raise StoreError('validation', f'版式内容不合格：{problem}') from None
+                return self._free(conn, project, scene, 'layout', {'layout': {'id': layout_id, 'content': content}})
+            if not isinstance(result.get('content'), dict): raise StoreError('not_ready', '这个画面的文字不在可编辑的 content 里，只能写意见让 Agent 改')
+            try: content = layouts.check_shape(result['content'], content)
+            except ValueError as problem: raise StoreError('validation', f'文字不合格：{problem}') from None
+            if content == result['content']: raise StoreError('validation', '文字没有变化')
+            return self._free(conn, project, scene, 'edit', {'edit': {'job_id': str(base['id']), 'sha256': result['sha256'], 'content': content}})
+
     @staticmethod
     def owner(conn, project_id):
         row = conn.execute('SELECT owner_id FROM projects WHERE id=%s', [project_id]).fetchone()
@@ -451,9 +505,13 @@ class VisualJobs:
         if row['kind']=='agent':
             # Only a gated, rendered scene is published as a success; stopped runs fail with AGENT_STOPPED.
             usage=result.get('usage')
+            free=row['input'].get('model') in FREE_MODELS
+            turns_ok=(result.get('turns')==0 and result.get('finish_by')=='harness' and all(usage.get(k)==0 for k in ('inputTokens','outputTokens','cachedInputTokens'))
+                      if free and isinstance(usage,dict) else type(result.get('turns')) is int and 1<=result['turns']<=row['input']['max_turns'])
+            content_ok=result.get('content') is None or isinstance(result['content'],dict)
             return (result.get('status')=='passed' and result.get('finish_by') in ('model','harness') and
                     isinstance(result.get('sha256'),str) and HASH.fullmatch(result['sha256']) is not None and
-                    type(result.get('turns')) is int and 1<=result['turns']<=row['input']['max_turns'] and result.get('requests_dispatched')==result['turns'] and
+                    turns_ok and content_ok and result.get('requests_dispatched')==result.get('turns') and
                     isinstance(usage,dict) and all(type(usage.get(k)) is int and usage[k]>=0 for k in ('inputTokens','outputTokens','cachedInputTokens')) and
                     result.get('model')==row['input']['model'] and result.get('video')=='video.mp4' and result.get('srt')=='video.srt' and
                     isinstance(result.get('frames'),list) and 0<len(result['frames'])<=50 and

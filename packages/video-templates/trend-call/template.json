@@ -1,0 +1,172 @@
+{
+ "id": "trend-call",
+ "name": "趋势判断",
+ "summary": "给出一个判断，用证据支撑，说明对观众的影响",
+ "categories": [
+  "AI",
+  "商业"
+ ],
+ "angle": "trend",
+ "duration": [
+  90,
+  180
+ ],
+ "theme": "swiss-ikb",
+ "guide": "金句给出判断，时间线说明趋势从哪来，柱状图给证据，要点总结说影响，结尾给准备动作。",
+ "formula": {
+  "name": "趋势判断",
+  "fits": "行业趋势、未来判断",
+  "hook_pattern": "我的判断：【趋势】，理由有三个",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 10,
+    "does": "直接给出判断",
+    "technique": "观点先行"
+   },
+   {
+    "role": "证据",
+    "seconds": 30,
+    "does": "趋势从哪来",
+    "technique": "时间线"
+   },
+   {
+    "role": "证据",
+    "seconds": 25,
+    "does": "数据支撑",
+    "technique": "柱状对比"
+   },
+   {
+    "role": "总结",
+    "seconds": 20,
+    "does": "对你的影响",
+    "technique": "要点总结"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 8,
+    "does": "给准备动作",
+    "technique": "行动号召"
+   }
+  ],
+  "rhythm": "观点先行，证据跟上",
+  "visual_rules": [
+   "判断用金句卡",
+   "证据用柱状图或时间线",
+   "影响用要点总结"
+  ],
+  "ending": "重申判断，给观众一个准备动作",
+  "variations": "可以加一段反方观点",
+  "avoid": [
+   "没有证据的断言"
+  ]
+ },
+ "layouts": [
+  [
+   "quote",
+   "title-card"
+  ],
+  [
+   "timeline"
+  ],
+  [
+   "bars"
+  ],
+  [
+   "summary"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "Agent 会接管多少编程",
+  "chapters": [
+   {
+    "layout": "quote",
+    "content": {
+     "tag": "我的判断",
+     "quote": "两年内，大部分重复的编程工作会交给 Agent",
+     "author": "本期观点"
+    }
+   },
+   {
+    "layout": "timeline",
+    "content": {
+     "title": "这几年的变化",
+     "events": [
+      {
+       "label": "2021",
+       "note": "补全一行"
+      },
+      {
+       "label": "2023",
+       "note": "写一个函数"
+      },
+      {
+       "label": "2025",
+       "note": "完成一个需求"
+      }
+     ],
+     "takeaway": "每两年，交出去的工作大一级"
+    }
+   },
+   {
+    "layout": "bars",
+    "content": {
+     "title": "交给 AI 的代码占比",
+     "unit": "%",
+     "bars": [
+      {
+       "label": "2023",
+       "value": 12
+      },
+      {
+       "label": "2024",
+       "value": 28
+      },
+      {
+       "label": "2025",
+       "value": 46
+      }
+     ],
+     "note": "示例数据"
+    }
+   },
+   {
+    "layout": "summary",
+    "content": {
+     "title": "这意味着",
+     "points": [
+      {
+       "head": "会描述需求",
+       "text": "比会写代码更重要"
+      },
+      {
+       "head": "会检查结果",
+       "text": "审查能力成为核心"
+      },
+      {
+       "head": "懂业务",
+       "text": "知道什么值得做"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "现在开始练习描述需求",
+     "action": "关注，持续更新",
+     "tags": [
+      "趋势"
+     ]
+    }
+   }
+  ]
+ }
+}

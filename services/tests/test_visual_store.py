@@ -21,7 +21,7 @@ class VisualStoreOfflineTests(unittest.TestCase):
         public = VisualJobs._public(row)
         self.assertNotIn('input', public)
         self.assertEqual(public['result'], {'status': 'passed', 'turns': 3, 'accepted': False})
-        self.assertEqual(public['input_summary'], {'model': 'm', 'max_turns': 25, 'theme_id': 'blueprint', 'llm': {'source': 'env', 'model': 'deepseek-flash'}})
+        self.assertEqual(public['input_summary'], {'model': 'm', 'max_turns': 25, 'theme_id': 'blueprint', 'llm': {'source': 'env', 'model': 'deepseek-flash'}, 'source': 'agent'})
         self.assertFalse(public['accepted'])
 
     def test_turn_limit_is_checked_before_database_access(self):

@@ -1,0 +1,10 @@
+{
+  "id": "question",
+  "name": "提问钩子",
+  "use": "开场抛出一个问题，列出观众常见的猜测，最后一句点出转折",
+  "fields": {
+    "question": {"type": "text", "label": "问题", "max": 28},
+    "answers": {"type": "list", "label": "常见猜测", "max": 16, "items": [2, 3]},
+    "reveal": {"type": "text", "label": "转折", "max": 12, "optional": true}
+  }
+}

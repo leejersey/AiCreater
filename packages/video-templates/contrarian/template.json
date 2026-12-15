@@ -1,0 +1,163 @@
+{
+ "id": "contrarian",
+ "name": "反常识",
+ "summary": "先说一个反直觉的结论，再一步步证明",
+ "categories": [
+  "科普",
+  "AI",
+  "商业"
+ ],
+ "angle": "contrarian",
+ "duration": [
+  90,
+  180
+ ],
+ "theme": "chalk-garden",
+ "guide": "金句抛出反常识结论，对比卡展示直觉 vs 事实，柱状图给证据，概念图解释原因，号召收尾。",
+ "formula": {
+  "name": "反常识",
+  "fits": "有反直觉结论的话题",
+  "hook_pattern": "大家都说【常识】，但事实正好相反",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 10,
+    "does": "抛出反常识结论",
+    "technique": "反转开场"
+   },
+   {
+    "role": "冲突",
+    "seconds": 25,
+    "does": "大家的直觉 vs 事实",
+    "technique": "对比"
+   },
+   {
+    "role": "证据",
+    "seconds": 25,
+    "does": "数据",
+    "technique": "柱状对比"
+   },
+   {
+    "role": "机制",
+    "seconds": 25,
+    "does": "为什么会这样",
+    "technique": "概念拆解"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 10,
+    "does": "给新做法",
+    "technique": "清单"
+   }
+  ],
+  "rhythm": "结论—直觉—证据—解释",
+  "visual_rules": [
+   "开场的结论要短",
+   "用对比展示直觉和事实",
+   "证据配数字"
+  ],
+  "ending": "回到结论，给出新的做法",
+  "variations": "可以改成“为什么【常识】是错的”",
+  "avoid": [
+   "为反而反，没有证据"
+  ]
+ },
+ "layouts": [
+  [
+   "quote",
+   "question"
+  ],
+  [
+   "compare"
+  ],
+  [
+   "bars"
+  ],
+  [
+   "concept"
+  ],
+  [
+   "checklist",
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "提示词越短越好",
+  "chapters": [
+   {
+    "layout": "quote",
+    "content": {
+     "tag": "反常识",
+     "quote": "给 AI 的提示词越短，结果往往越好",
+     "author": "本期结论"
+    }
+   },
+   {
+    "layout": "compare",
+    "content": {
+     "headline": "直觉和事实",
+     "left_title": "直觉",
+     "left_items": [
+      "写得越详细越好",
+      "把所有要求都列上"
+     ],
+     "right_title": "事实",
+     "right_items": [
+      "要求太多会互相冲突",
+      "重点被淹没"
+     ],
+     "verdict": "少即是多"
+    }
+   },
+   {
+    "layout": "bars",
+    "content": {
+     "title": "不同长度提示词的完成率",
+     "unit": "%",
+     "bars": [
+      {
+       "label": "一句话",
+       "value": 61
+      },
+      {
+       "label": "一段话",
+       "value": 78
+      },
+      {
+       "label": "一页纸",
+       "value": 55
+      }
+     ],
+     "note": "示例数据"
+    }
+   },
+   {
+    "layout": "concept",
+    "content": {
+     "term": "注意力",
+     "definition": "模型对每条要求的关注是有限的，要求越多，每条分到的越少",
+     "parts": [
+      "目标",
+      "约束",
+      "例子"
+     ]
+    }
+   },
+   {
+    "layout": "checklist",
+    "content": {
+     "title": "下次这样写",
+     "items": [
+      "先写一句目标",
+      "只留最重要的三条约束",
+      "给一个例子"
+     ]
+    }
+   }
+  ]
+ }
+}

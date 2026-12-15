@@ -20,10 +20,12 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[1]
 # AICREATER_API_PORT moves the API off 8000 when another local service holds it (the web proxy follows).
 API_PORT = int(os.environ.get('AICREATER_API_PORT') or 8000)
-PORTS = {'api': API_PORT, 'web': 3000}
+# AICREATER_WEB_PORT does the same for the web page (3000 by default).
+WEB_PORT = int(os.environ.get('AICREATER_WEB_PORT') or 3000)
+PORTS = {'api': API_PORT, 'web': WEB_PORT}
 COMMANDS = {
     'api': [sys.executable, '-m', 'uvicorn', 'services.api.app:app', '--host', '127.0.0.1', '--port', str(API_PORT), '--no-proxy-headers'],
-    'web': ['npm', 'run', 'web'],
+    'web': ['npm', 'run', 'web'] + (['--', '--port', str(WEB_PORT)] if WEB_PORT != 3000 else []),
     'runner': [sys.executable, '-m', 'services.runner'],
 }
 

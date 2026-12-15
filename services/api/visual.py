@@ -50,11 +50,31 @@ class ChapterDelete(Revision):
 
 class AutopilotStart(Revision):
     confirmed:bool
-    max_turns:int
+    max_turns:int=0
+    mode:str=Field(default='agent',pattern='^(agent|layout)$')
 
 
 class ChapterRestore(Revision):
     at:int=Field(ge=0,le=19)
+
+
+class LayoutFill(Body):
+    confirmed:bool
+
+
+class LayoutChoice(Body):
+    layout:str=Field(min_length=1,max_length=40)
+    content:dict
+
+
+class LayoutRun(Revision):
+    scene_id:str=Field(min_length=1,max_length=80)
+    layout:str|None=Field(default=None,min_length=1,max_length=40)  # default: the chapter's entry in the layout plan
+    content:dict|None=None
+
+
+class TextEdit(Revision):
+    content:dict
 
 
 @router.get('')
@@ -97,7 +117,7 @@ def autopilot_plan(project_id:str,request:Request):
 @router.post('/autopilot')
 def autopilot_start(project_id:str,body:AutopilotStart,request:Request):
     from services.visual.autopilot import Autopilot
-    return Autopilot(request.app.state.store).start(project_id,body.expected_revision,body.confirmed,body.max_turns)
+    return Autopilot(request.app.state.store).start(project_id,body.expected_revision,body.confirmed,body.max_turns,body.mode)
 
 
 @router.post('/autopilot/stop')
@@ -114,6 +134,62 @@ def restore_chapter(project_id:str,scene_id:str,body:ChapterRestore,request:Requ
 @router.post('/chapters/{scene_id}/delete')
 def delete_chapter(project_id:str,scene_id:str,body:ChapterDelete,request:Request):
     return request.app.state.visual.delete_chapter(project_id,body.expected_revision,scene_id,body.confirmed)
+
+
+@router.get('/layouts')
+def layout_plan(project_id:str,request:Request):
+    from services.visual.layout_fill import public_plan
+    return JSONResponse(public_plan(request.app.state.store.get_project(project_id)),headers={'Cache-Control':'no-store'})
+
+
+@router.post('/layouts/fill')
+def layout_fill(project_id:str,body:LayoutFill,request:Request):
+    """One content-model call (billed): a layout and on-screen words for every chapter, kept as the plan."""
+    from services.api.common import model,outbound
+    from services.visual import layout_fill as lf
+    if body.confirmed is not True:raise StoreError('validation','按版式填写画面会调用一次模型（计费），请确认')
+    llm,user_id=model(request)
+    with outbound() as client:
+        return lf.fill(request.app.state.store,llm,client,project_id,user_id)
+
+
+@router.post('/layouts/chapters/{scene_id}')
+def layout_chapter(project_id:str,scene_id:str,body:LayoutChoice,request:Request):
+    from services.visual.layout_fill import set_chapter
+    return set_chapter(request.app.state.store,project_id,scene_id,body.layout,body.content)
+
+
+@router.post('/layout',status_code=202)
+def layout(project_id:str,body:LayoutRun,request:Request):
+    """Draws one chapter with a layout (free): the given layout and content, or the chapter's plan entry."""
+    layout_id,content=body.layout,body.content
+    if layout_id is None or content is None:
+        project=request.app.state.store.get_project(project_id)
+        entry=((project['config'].get('layout_plan') or {}).get('chapters') or {}).get(body.scene_id)
+        if not entry:raise StoreError('not_ready','这一章还没有版式，请先「按版式填写」或手动选一个版式')
+        layout_id,content=entry['layout'],entry['content']
+    return request.app.state.visual.layout(project_id,body.scene_id,body.expected_revision,layout_id,content)
+
+
+@router.post('/layouts/render',status_code=202)
+def layouts_render(project_id:str,body:Revision,request:Request):
+    """Draws every voiced chapter that has a plan entry (free). Chapters still waiting for voice are listed."""
+    from services.visual.layout_fill import public_plan
+    project=request.app.state.store.get_project(project_id)
+    plan=public_plan(project)
+    submitted,skipped=[],[]
+    for scene,entry in zip(project['scenes'],plan['chapters']):
+        if not entry.get('layout'):skipped.append({'scene_id':scene['id'],'reason':'no_layout'});continue
+        if scene['state']!='ready':skipped.append({'scene_id':scene['id'],'reason':'needs_voice'});continue
+        job=request.app.state.visual.layout(project_id,scene['id'],body.expected_revision,entry['layout'],entry['content'])
+        submitted.append(job['id'])
+    return {'submitted':submitted,'skipped':skipped}
+
+
+@router.post('/{visual_id}/text',status_code=202)
+def edit_text(project_id:str,visual_id:str,body:TextEdit,request:Request):
+    """New on-screen words for a passed version (free, no model): re-checked and re-rendered."""
+    return request.app.state.visual.edit_text(project_id,visual_id,body.expected_revision,body.content)
 
 
 @router.post('/agent',status_code=202)

@@ -1,0 +1,13 @@
+{
+  "id": "flow",
+  "name": "流程图",
+  "use": "一个系统或机制里各环节如何衔接，可选回到起点的循环",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "nodes": {"type": "rows", "label": "环节", "items": [3, 5], "fields": {
+      "label": {"type": "text", "label": "环节名", "max": 8},
+      "note": {"type": "text", "label": "说明", "max": 12, "optional": true}
+    }},
+    "loop": {"type": "text", "label": "循环说明", "max": 16, "optional": true}
+  }
+}

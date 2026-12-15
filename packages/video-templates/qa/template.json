@@ -1,0 +1,158 @@
+{
+ "id": "qa",
+ "name": "问答",
+ "summary": "把观众最常问的几个问题逐个回答",
+ "categories": [
+  "AI",
+  "编程",
+  "产品",
+  "科普"
+ ],
+ "angle": "qa",
+ "duration": [
+  90,
+  240
+ ],
+ "theme": "chalk-garden",
+ "guide": "标题卡点出问题数量，每个问题一张对话卡（观众问、你来答），关键回答用清单或对比，要点总结收尾。",
+ "formula": {
+  "name": "问答",
+  "fits": "评论区高频问题、入门答疑",
+  "hook_pattern": "你们问得最多的【数量】个问题，今天一次答完",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 8,
+    "does": "点出问题数量",
+    "technique": "标题卡"
+   },
+   {
+    "role": "机制",
+    "seconds": 30,
+    "does": "第一个问题",
+    "technique": "对话"
+   },
+   {
+    "role": "机制",
+    "seconds": 30,
+    "does": "第二个问题",
+    "technique": "对比"
+   },
+   {
+    "role": "机制",
+    "seconds": 25,
+    "does": "第三个问题",
+    "technique": "清单"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 8,
+    "does": "邀请继续提问",
+    "technique": "提问互动"
+   }
+  ],
+  "rhythm": "一问一答，每题 20–40 秒",
+  "visual_rules": [
+   "每个问题用提问画面",
+   "回答用对话或要点",
+   "编号贯穿全片"
+  ],
+  "ending": "总结 + 邀请继续提问",
+  "variations": "可以只答一个问题，讲深",
+  "avoid": [
+   "回答空泛不具体"
+  ]
+ },
+ "layouts": [
+  [
+   "title-card"
+  ],
+  [
+   "dialogue"
+  ],
+  [
+   "compare",
+   "dialogue"
+  ],
+  [
+   "checklist"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "Agent 入门三问",
+  "chapters": [
+   {
+    "layout": "title-card",
+    "content": {
+     "index": "Q&A",
+     "kicker": "评论区问答",
+     "title": "你们问得最多的三个问题",
+     "subtitle": "这期一次答完"
+    }
+   },
+   {
+    "layout": "dialogue",
+    "content": {
+     "title": "问题一",
+     "messages": [
+      {
+       "speaker": "观众",
+       "text": "没有编程基础能用 Agent 吗？",
+       "side": "right"
+      },
+      {
+       "speaker": "回答",
+       "text": "能，但要先学会描述清楚需求",
+       "side": "left"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "compare",
+    "content": {
+     "headline": "问题二：免费的够用吗？",
+     "left_title": "免费版",
+     "left_items": [
+      "日常问答够用",
+      "长任务容易中断"
+     ],
+     "right_title": "付费版",
+     "right_items": [
+      "能跑完长任务",
+      "工具调用更稳"
+     ],
+     "verdict": "先用免费版试出需求"
+    }
+   },
+   {
+    "layout": "checklist",
+    "content": {
+     "title": "问题三：怎么开始？",
+     "items": [
+      "挑一个每周都做的小任务",
+      "写下完成的标准",
+      "让它做，你来检查"
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "还有什么想问的？",
+     "action": "评论区留言，下期继续答",
+     "tags": [
+      "问答"
+     ]
+    }
+   }
+  ]
+ }
+}

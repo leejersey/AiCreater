@@ -116,6 +116,8 @@ export function Breakdowns({onUseFormula}:{onUseFormula:(formula:Formula)=>void}
       <div className="idea-card-foot">
         <button type="button" disabled={!!busy||draft.confirmed} onClick={()=>void run('confirm',async()=>{setDraft(await request<SavedFormula>('/api/studio/formulas/'+draft.id+'/confirm',{formula:draft.formula}));await load();toast('公式已确认',{variant:'success'});})}>{draft.confirmed?'已确认':'确认公式'}</button>
         <button type="button" className="idea-use" disabled={!draft.confirmed} title={draft.confirmed?'':'先确认公式'} onClick={()=>onUseFormula(draft.formula)}>用这个公式定选题</button>
+        <button type="button" disabled={!!busy||!draft.confirmed} title={draft.confirmed?'存进「我的模版」，以后的选题都能用':'先确认公式'} onClick={()=>void run('template',async()=>{
+          await request('/api/templates',{formula:draft.formula});toast(`已存为模版「${draft.formula.name}」，可在「模版」里使用`,{variant:'success'});})}>存为模版</button>
       </div>
     </div>}
 

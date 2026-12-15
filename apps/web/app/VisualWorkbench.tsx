@@ -6,7 +6,7 @@ import {request,parseJobs,parseSceneJob,type Project,type Job} from '../lib/edit
 import {confirmEstimate} from '../lib/cost-estimates';
 import {currentVoiceJob} from '../lib/course';
 import {parseVisualJobs,visualFileUrl,measuredReady,visualError,sceneAudioActions,videoTaskStatus,latestAgentJob,canAcceptAgent,exportedVersion,chapterStatus,agentBatchScenes,visualAgentBody,restyleOf,renderedTheme,nextStep,courseSteps,pilotEta,type NextStep,AGENT_MAX_TURNS,estimatedSeconds,AGENT_MAX_SECONDS,type VisualJob} from '../lib/visual-workbench';
-import {agentModelLabel,autopilotConfirmation,confirmVisualAction,type AutopilotPlan,visualAgentAction,visualAgentReviseAction,type AgentModel} from '../lib/visual-workbench-actions';
+import {agentModelLabel,autopilotConfirmation,layoutAutopilotConfirmation,confirmVisualAction,type AutopilotPlan,visualAgentAction,visualAgentReviseAction,type AgentModel} from '../lib/visual-workbench-actions';
 import {parseModelSettings} from '../lib/model-settings';
 import {useConfirm} from './ConfirmContext';
 import {useToast} from './ToastContext';
@@ -24,6 +24,8 @@ import {ThemeNotice,VisualAgentPanel} from './workbench/AgentPanel';
 import {ChapterEditor} from './workbench/ChapterEditor';
 import {ReviewItem,ReviewMode} from './workbench/ReviewMode';
 import {VisualMedia} from './workbench/media';
+import {LayoutPlanModal,TextEditModal,summarize} from './workbench/LayoutPlan';
+import {layoutName,type Content,type LayoutPlan} from '../lib/layouts';
 import {CourseCosts,VisualHistoryEntry,VisualJobStatus,VisualTaskProgress,costSummary,kinds,states} from './workbench/status';
 
 export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}) {
@@ -44,6 +46,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
   useEffect(()=>{if(!undo)return;const timer=setTimeout(()=>setUndo(null),Math.max(0,undo.until-Date.now()));return()=>clearTimeout(timer);},[undo]);
   const [llmSettings,setLlm]=useState<AgentModel|undefined>();
   const [costs,setCosts]=useState<CourseCosts|null>(null);
+  const [plan,setPlan]=useState<LayoutPlan|null>(null),[layoutOpen,setLayoutOpen]=useState(false),[textOpen,setTextOpen]=useState(false);
   const llm:AgentModel|undefined=llmSettings&&{...llmSettings,...(costs?{cap:{tokens:costs.next_agent.max_output_tokens,cny:costs.next_agent.max_output_cny}}:{})};
   useEffect(()=>{let live=true;request<unknown>('/api/auth/model-settings').then(v=>{if(live)setLlm(parseModelSettings(v));}).catch(()=>{});return()=>{live=false;};},[]);
   useEffect(()=>{let live=true;request<unknown>('/api/themes').then(v=>{if(live)setThemes(parseThemes(v));}).catch(()=>{});return()=>{live=false;};},[]);
@@ -69,7 +72,8 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     const visual=parseVisualJobs(await request<unknown>(base+'/visual'),routeProjectId);
     const voice=parseJobs(await request<unknown>(base+'/jobs'),routeProjectId);
     const spent=await request<CourseCosts>(base+'/visual/costs').catch(()=>null);
-    if(alive.current){setProject(p);setJobs(visual);setVoiceJobs(voice);setCosts(spent);setUpdatedAt(Date.now());}
+    const layouts=await request<LayoutPlan>(base+'/visual/layouts').catch(()=>null);
+    if(alive.current){setProject(p);setJobs(visual);setVoiceJobs(voice);setCosts(spent);if(layouts)setPlan(layouts);setUpdatedAt(Date.now());}
   },[base,routeProjectId]);
   useEffect(()=>{
     alive.current=true;let stopped=false;let timer:ReturnType<typeof setTimeout>;
@@ -134,13 +138,32 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     setVoiceJobs(previous=>[job,...previous.filter(j=>j.job_id!==job.job_id)]);
   });
   const startAgent=()=>{if(row&&project)void act(()=>confirmVisualAction(visualAgentAction(row.id,project.revision,llm),confirm,submit));};
+  // 版式: a chapter drawn from its plan entry (free, local), every voiced chapter at once, or voicing and drawing the whole video.
+  const planEntry=plan?.chapters.find(c=>c.scene_id===row?.id&&c.layout);
+  const drawChapter=(sceneId:string)=>void act(async()=>{if(!project)return;
+    await submit('/layout',{scene_id:sceneId,expected_revision:project.revision});
+    const i=project.scenes.findIndex(s=>s.id===sceneId);toast(`第 ${i+1} 章已开始按版式出画面（免费）`,{variant:'info'});});
+  const drawAll=()=>void act(async()=>{if(!project)return;
+    const done=await request<{submitted:string[];skipped:{scene_id:string;reason:string}[]}>(base+'/visual/layouts/render',{expected_revision:project.revision});
+    const waiting=done.skipped.filter(s=>s.reason==='needs_voice').length;
+    toast(`已提交 ${done.submitted.length} 章按版式出画面（免费）${waiting?`；${waiting} 章还没配音`:''}`,{variant:done.submitted.length?'info':'error'});});
+  const layoutPilot=()=>void act(async()=>{if(!project)return;
+    const pilotPlan=await request<AutopilotPlan>(base+'/visual/autopilot');
+    if(!pilotPlan.chapters.length)throw new Error('没有需要配音或生成的章节');
+    if(!await confirm(layoutAutopilotConfirmation(pilotPlan)))return;
+    setProject(await request<Project>(base+'/visual/autopilot',{expected_revision:pilotPlan.revision,confirmed:true,mode:'layout'}));setLayoutOpen(false);});
+  const saveText=(content:Content,layout?:string)=>void act(async()=>{if(!project||!agentJob||!row)return;
+    if(layout&&layout!==agentJob.agent?.layoutId)await submit('/layout',{scene_id:row.id,expected_revision:project.revision,layout,content});
+    else await submit('/'+agentJob.id+'/text',{expected_revision:project.revision,content});
+    setTextOpen(false);toast('已提交：按新文字重新渲染本章（免费）',{variant:'info'});});
   const acceptAgent=()=>void act(async()=>{const job=agentJob;if(!job?.result?.sha256)return;
     await submit('/'+job.id+'/accept',{confirmed:true,sha256:job.result.sha256});
     toast(`已确认第 ${index+1} 章视频`,{variant:'success'});});
   const exportCourse=()=>void act(async()=>{if(!project)return;
     if(await confirm({title:'完整视频导出',message:`导出全部 ${project.scenes.length} 章。每章使用最新确认的 Agent 版本；在本机渲染，不调用模型或配音。`,confirmText:'确认导出'}))await submit('/export',{expected_revision:project.revision,confirmed:true});});
   const index=row&&project?project.scenes.findIndex(s=>s.id===row.id):-1;
-  const step:NextStep|undefined=row&&project?nextStep(row,jobs,voiceJobs,{isLast:index===project.scenes.length-1,allConfirmed:missing.length===0,projectBusy:!!activeJob&&activeJob.scene_id!==row.id,reviewBlock:reviewBlock(contentReview)}):undefined;
+  const baseStep:NextStep|undefined=row&&project?nextStep(row,jobs,voiceJobs,{isLast:index===project.scenes.length-1,allConfirmed:missing.length===0,projectBusy:!!activeJob&&activeJob.scene_id!==row.id,reviewBlock:reviewBlock(contentReview)}):undefined;
+  const step:NextStep|undefined=baseStep?.key==='generate'&&planEntry?{key:'layout',label:'按版式出画面（免费）',hint:`用「${layoutName(plan!.layouts,planEntry.layout)}」版式和已填写的文字在本机出画面，几十秒完成，不调用模型。`}:baseStep;
   const reviewItems:ReviewItem[]=(project?.scenes??[]).flatMap((scene,i)=>{
     if(statuses[i]?.key!=='review')return [];
     const job=latestAgentJob(jobs.filter(j=>j.scene_id===scene.id));
@@ -172,7 +195,8 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
   const runStep=()=>{
     if(!step||!project)return;
     if(step.key==='review')setContentReviewOpen(true);else if(step.key==='voice')voiceChapter();else if(step.key==='retime')retime();else if(step.key==='generate')startAgent();
-    else if(step.key==='confirm')acceptAgent();else if(step.key==='export')exportCourse();
+    else if(step.key==='confirm')acceptAgent();
+    else if(step.key==='layout'&&row)drawChapter(row.id);else if(step.key==='export')exportCourse();
     else if(step.key==='next'){const following=project.scenes.slice(index+1).find((_,k)=>statuses[index+1+k].key!=='confirmed')??project.scenes[index+1];if(following)setSelected(following.id);}
   };
   const voicedNote=(r:SceneRow)=>r.scene.narration.audio_asset_id?'本章已有配音，改动后需要重新配音（付费），已有的视频和确认会失效。':'';
@@ -189,7 +213,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     setProject(restored);setSelected(sceneId);});
   return <main className="visual-workbench">
     <header className="vw-header"><div><Link href="/courses" className="studio-back-link"><ArrowLeft size={14}/> 我的视频</Link><h1>{project?.title??'视觉工作台'}</h1><span>{project?`${project.scenes.length} 章 · 已确认 ${confirmedCount}/${project.scenes.length}`:''}</span>{costs&&<small className="vw-costs" title={costs.prices.deepseek_configured?'DeepSeek 按 .env 配置的价格换算':'在 .env 配置 DEEPSEEK_PRICE_* 可把 DeepSeek token 换算成元'}>{costSummary(costs)}</small>}</div>
-      <nav>{reviewItems.length>0&&<button className="vw-next-button" onClick={()=>setReviewing(true)}>连续审片（{reviewItems.length}）</button>}{project&&project.scenes.length>0&&<button className={`review-button tone-${reviewSummary(contentReview).tone}`} onClick={()=>setContentReviewOpen(true)}>{reviewSummary(contentReview).label}</button>}{project&&project.scenes.length>0&&<button onClick={()=>setPublishKitOpen(true)}>发布套件</button>}{project&&<button aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(open=>!open)}>视频设置</button>}<button title="刷新项目与任务" aria-label="刷新项目与任务" disabled={busy} onClick={()=>void act(async()=>{await refresh();toast('已刷新状态',{variant:'info',duration:1800});})}><RefreshCw size={16}/></button></nav>
+      <nav>{reviewItems.length>0&&<button className="vw-next-button" onClick={()=>setReviewing(true)}>连续审片（{reviewItems.length}）</button>}{project&&project.scenes.length>0&&<button className={`review-button tone-${reviewSummary(contentReview).tone}`} onClick={()=>setContentReviewOpen(true)}>{reviewSummary(contentReview).label}</button>}{project&&project.scenes.length>0&&plan&&<button onClick={()=>setLayoutOpen(true)} title="每章用哪个版式、画面上写什么">画面版式{plan.chapters.some(c=>c.layout)?` ${plan.chapters.filter(c=>c.layout).length}/${plan.chapters.length}`:''}</button>}{project&&project.scenes.length>0&&<button onClick={()=>setPublishKitOpen(true)}>发布套件</button>}{project&&<button aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(open=>!open)}>视频设置</button>}<button title="刷新项目与任务" aria-label="刷新项目与任务" disabled={busy} onClick={()=>void act(async()=>{await refresh();toast('已刷新状态',{variant:'info',duration:1800});})}><RefreshCw size={16}/></button></nav>
     </header>
     {error&&<p role="alert" className="vw-error">{error}</p>}
     {reviewing&&project&&<ReviewMode projectId={project.id} items={reviewItems} disabled={busy} onAccept={acceptInReview} onRevise={reviseInReview} onClose={()=>setReviewing(false)}/>}
@@ -200,6 +224,10 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
     </div>}
     {undo&&<div className="vw-undo" role="status">已删除{undo.label}<button disabled={busy} onClick={restoreChapter}>撤销</button></div>}
     {project&&<PublishKitModal open={publishKitOpen} title={project.title} source={project.scenes.map((s,i)=>`第${i+1}章：${s.scene.narration.text}`).join('\n\n')} onClose={()=>setPublishKitOpen(false)}/>}
+    {project&&<LayoutPlanModal open={layoutOpen} project={project} plan={plan} disabled={disabled||active} act={act} confirm={confirm} toast={toast} onPlan={setPlan}
+      onClose={()=>setLayoutOpen(false)} onDrawChapter={drawChapter} onDrawAll={drawAll} onPilot={layoutPilot}
+      needsVoice={statuses.filter(st=>['needs_voice','needs_timing'].includes(st.key)).length}/>}
+    {project&&plan&&<TextEditModal open={textOpen} job={agentJob} layouts={plan.layouts} disabled={disabled||active} onSave={saveText} onClose={()=>setTextOpen(false)}/>}
     {project&&<TopicInfoModal open={topicOpen} topic={project.config?.topic??null} onClose={()=>setTopicOpen(false)}/>}
     {project&&<ContentReviewModal open={contentReviewOpen} project={project} review={contentReview} busy={busy} act={act} onReview={setContentReview}
       onTake={takeSuggestion} onClose={()=>setContentReviewOpen(false)} onDone={()=>toast('内容审核已完成',{variant:'success'})}/>}
@@ -235,7 +263,8 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
           </div>}
         </div>
         <div className="vw-course-bar-actions">
-          {pilot?.state!=='running'&&statuses.some(st=>['needs_voice','needs_timing','todo'].includes(st.key))&&<button className="vw-next-button" disabled={disabled||active} onClick={startAutopilot}><Film size={14}/>整片自动生成（付费）</button>}
+          {pilot?.state!=='running'&&statuses.some(st=>['needs_voice','needs_timing','todo'].includes(st.key))&&<button className="vw-next-button" disabled={disabled||active} onClick={()=>setLayoutOpen(true)} title="每章用设计好的版式出画面：免费、快，文字可直接改"><Film size={14}/>按版式生成{project.config?.template?`（模版「${project.config.template.name}」）`:''}</button>}
+          {pilot?.state!=='running'&&statuses.some(st=>['needs_voice','needs_timing','todo'].includes(st.key))&&<button disabled={disabled||active} onClick={startAutopilot}><Film size={14}/>整片 Agent 生成（付费）</button>}
           <button className={project.scenes.length>0&&missing.length===0?'vw-next-button':undefined} disabled={disabled||active||!project.scenes.length||missing.length>0} title={missing.length?'每章都需要一个已确认的视频':undefined} onClick={exportCourse}><Film size={14}/>导出完整视频</button>
           {latestExport?.result?.video&&<a className="primary-link" href={visualFileUrl(project.id,latestExport.id,latestExport.result.video)} download>下载完整视频 MP4</a>}
           {batch.length>0&&<details className="vw-batch-more"><summary>批量操作</summary>
@@ -283,6 +312,15 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
           {measuredReady(row)&&<button disabled={disabled||active} onClick={revoiceChapter}><Mic size={14}/>重新配音（付费）</button>}
           <button disabled={disabled||audioActions!.timingBlocked} onClick={retime}><RefreshCw size={14}/>{row.state==='needs_timing'?'实测对齐（免费）':'重算时间轴（免费）'}</button></div>
           </details>
+          {plan&&<div className="vw-layout-box vw-card" aria-label="版式">
+            <div><strong>版式</strong>{planEntry?<span>「{layoutName(plan.layouts,planEntry.layout)}」{planEntry.content?` · ${summarize(planEntry.content)}`:''}{planEntry.stale?' · 口播改过，文字可能要更新':''}</span>:<span className="hint">还没有版式。可以在「画面版式」里一键填写，或让 Agent 定制。</span>}</div>
+            <div className="vw-toolbar">
+              {planEntry&&<button disabled={disabled||active||!measuredReady(row)} title={!measuredReady(row)?'先配音':undefined} onClick={()=>drawChapter(row.id)}>按版式出画面（免费）</button>}
+              <button disabled={disabled} onClick={()=>setLayoutOpen(true)}>{planEntry?'修改版式':'选版式'}</button>
+              {agentJob?.state==='succeeded'&&agentJob.result?.content&&agentJob.current!==false&&<button disabled={disabled||active} onClick={()=>setTextOpen(true)}>改画面文字（免费）</button>}
+            </div>
+            {agentJob?.state==='failed'&&agentJob.result?.failed&&<p className="lf-problem" role="alert">没通过的检查：{agentJob.result.failed.map(f=>f.detail).join('；').slice(0,300)}</p>}
+          </div>}
           <div className="vw-step vw-card" aria-label="视频">
           <VisualAgentPanel key={row.id} hidePrimary captions={row.scene.captions} projectId={project.id} job={agentJob} exported={exportedVersion(sceneJobs)} now={now} updatedAt={updatedAt} disabled={disabled} blockedReason={!measuredReady(row)?(row.state==='needs_timing'?'先完成第 1 步：实测对齐（免费）。':'先完成第 1 步：添加配音。'):active?'项目内有任务进行中，结束后再生成。':undefined}
             onStart={startAgent}
@@ -301,7 +339,7 @@ export default function VisualWorkbench({routeProjectId}:{routeProjectId:string}
         {!!sceneJobs.length&&<details className="vw-history"><summary>本章历史版本 · {sceneJobs.length} 条记录</summary>{sceneJobs.map(job=><VisualHistoryEntry key={job.id} job={job}><section className="vw-job" aria-label={kinds[job.kind]}><div className="vw-toolbar">
           {['queued','running'].includes(job.state)&&<button disabled={busy} onClick={()=>void act(async()=>{if(await confirm({title:'取消任务',message:'确认请求取消？已发出的模型调用仍可能计费。'}))await submit('/'+job.id+'/cancel',{});})}><X size={14}/>取消</button>}</div>
           <VisualJobStatus job={job}/>
-          {job.kind==='agent'&&job.state==='succeeded'&&<><p>{videoTaskStatus(job)} · {job.result?.agent?.turns} 轮{themes.length>0?` · ${themeName(themes,renderedTheme(job,themes.find(t=>t.default)!.id))}主题`:''}</p><VisualMedia projectId={project.id} job={job} diagnostics/></>}
+          {job.kind==='agent'&&job.state==='succeeded'&&<><p>{videoTaskStatus(job)} · {job.agent?.source==='layout'?`版式「${layoutName(plan?.layouts??[],job.agent.layoutId)}」· 免费`:job.agent?.source==='edit'?'改文字 · 免费':`${job.result?.agent?.turns} 轮`}{themes.length>0?` · ${themeName(themes,renderedTheme(job,themes.find(t=>t.default)!.id))}主题`:''}</p><VisualMedia projectId={project.id} job={job} diagnostics/></>}
           {job.kind==='restyle'&&job.state==='succeeded'&&<><p>{videoTaskStatus(job)}{job.theme_id&&themes.length>0?` · ${themeName(themes,job.theme_id)}主题`:''}</p><VisualMedia projectId={project.id} job={job}/></>}
         </section></VisualHistoryEntry>)}</details>}
         <details className="vw-history"><summary>完整视频导出记录</summary>{jobs.filter(j=>j.kind==='export').map(j=><VisualHistoryEntry key={j.id} job={j}><VisualJobStatus job={j}/>{j.state==='succeeded'&&<VisualMedia projectId={project.id} job={j}/>}</VisualHistoryEntry>)}</details>

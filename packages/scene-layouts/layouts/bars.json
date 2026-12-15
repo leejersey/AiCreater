@@ -1,0 +1,14 @@
+{
+  "id": "bars",
+  "name": "柱状对比",
+  "use": "几个数量的大小对比；数字必须来自文稿或证据",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "unit": {"type": "text", "label": "单位", "max": 4, "optional": true},
+    "bars": {"type": "rows", "label": "柱子", "items": [2, 5], "fields": {
+      "label": {"type": "text", "label": "名称", "max": 8},
+      "value": {"type": "number", "label": "数值", "min": 0, "max": 1000000000}
+    }},
+    "note": {"type": "text", "label": "注释 / 来源", "max": 24, "optional": true}
+  }
+}

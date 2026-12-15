@@ -5,6 +5,8 @@ export type VisualJob = {
   /** The theme the job rendered in; restyle_of is the Agent version a restyle re-rendered. */
   theme_id?:string; theme_accent?:string; restyle_of?:string;
   agent?:{model:string;max_turns:number;revision?:{of:string;feedback:string};llm?:{source:'account'|'env';model:string};
+   /** source: who drew it — the Agent (paid), a layout filled with content, or an earlier version with edited words (both free). */
+   source:'agent'|'layout'|'edit';layoutId?:string;editOf?:string;
    /** retimable: follows a new recording; timingCurrent false: its own video is on an older recording of the same words. */
    retimable?:boolean;timingCurrent?:boolean};
   state:'queued'|'running'|'succeeded'|'failed'|'cancelled';
@@ -13,7 +15,11 @@ export type VisualJob = {
   result:{sha256?:string;frames?:string[];video?:string;srt?:string;accepted?:boolean;requests_dispatched?:number|null;
    /** pending: published from this machine only; the object-storage upload failed and the runner retries it. */
    backup?:'pending';
-   agent?:{status:'passed';turns:number;finish_by:'model'|'harness';output_tokens:number}}|null;
+   agent?:{status:'passed';turns:number;finish_by:'model'|'harness';output_tokens:number};
+   /** The scene's editable words (its `const content = {…}`), when it keeps them there. */
+   content?:Record<string,unknown>;
+   /** Why a layout / edit render failed its checks. */
+   failed?:{gate:string;detail:string}[]}|null;
 };
 export const AGENT_MAX_TURNS=25,MAX_FEEDBACK=2000;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -43,11 +49,16 @@ export function parseVisualJobs(value:unknown,projectId:string):VisualJob[] {
     let agent:VisualJob['agent'];
     if(v.kind==='agent'){
       // Any configured model name; a strict value here would hide the whole job list when the default changes.
-      if(typeof summary.model!=='string'||!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(summary.model)||!Number.isInteger(summary.max_turns)||Number(summary.max_turns)<1||Number(summary.max_turns)>AGENT_MAX_TURNS)throw invalid();
+      const source=summary.source===undefined?'agent':summary.source;
+      if(!['agent','layout','edit'].includes(source as string))throw invalid();
+      const free=source!=='agent';
+      if(typeof summary.model!=='string'||!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(summary.model)||!Number.isInteger(summary.max_turns)||Number(summary.max_turns)<(free?0:1)||Number(summary.max_turns)>(free?0:AGENT_MAX_TURNS))throw invalid();
+      if((summary.layout_id!==undefined&&!(typeof summary.layout_id==='string'&&/^[a-z][a-z0-9-]{1,40}$/.test(summary.layout_id)))||(summary.edit_of!==undefined&&!identifier(summary.edit_of)))throw invalid();
       if((summary.revision_of!==undefined||summary.feedback!==undefined)&&(!identifier(summary.revision_of)||typeof summary.feedback!=='string'||!summary.feedback.trim()||summary.feedback.length>MAX_FEEDBACK))throw invalid();
       const llm=summary.llm as Record<string,unknown>|undefined;
       if(llm!==undefined&&(!object(llm)||!['account','env'].includes(llm.source as string)||typeof llm.model!=='string'||!/^[\x21-\x7e]{1,200}$/.test(llm.model)))throw invalid();
-      agent={model:summary.model,max_turns:Number(summary.max_turns),...(summary.revision_of!==undefined?{revision:{of:summary.revision_of as string,feedback:summary.feedback as string}}:{}),
+      agent={model:summary.model,max_turns:Number(summary.max_turns),source:source as 'agent'|'layout'|'edit',
+        ...(typeof summary.layout_id==='string'?{layoutId:summary.layout_id}:{}),...(typeof summary.edit_of==='string'?{editOf:summary.edit_of}:{}),...(summary.revision_of!==undefined?{revision:{of:summary.revision_of as string,feedback:summary.feedback as string}}:{}),
         ...(llm?{llm:{source:llm.source as 'account'|'env',model:llm.model as string}}:{}),
         ...(summary.retimable===true?{retimable:true}:{}),...(typeof summary.timing_current==='boolean'?{timingCurrent:summary.timing_current}:{})};
     }else if(Object.hasOwn(summary,'max_turns'))throw invalid();
@@ -62,12 +73,14 @@ export function parseVisualJobs(value:unknown,projectId:string):VisualJob[] {
       let agentResult:NonNullable<VisualJob['result']>['agent'];
       if(v.kind==='agent'&&v.state==='succeeded'){
         const usage=r.usage;
-        if(r.status!=='passed'||!['model','harness'].includes(r.finish_by as string)||!Number.isInteger(r.turns)||Number(r.turns)<1||Number(r.turns)>agent!.max_turns||
+        if(r.status!=='passed'||!['model','harness'].includes(r.finish_by as string)||!Number.isInteger(r.turns)||Number(r.turns)<(agent!.source==='agent'?1:0)||Number(r.turns)>agent!.max_turns||
           r.requests_dispatched!==r.turns||!object(usage)||!Number.isInteger(usage.outputTokens)||Number(usage.outputTokens)<0||
           r.video!=='video.mp4'||r.srt!=='video.srt'||!Array.isArray(r.frames)||!r.frames.length)throw invalid();
         agentResult={status:'passed',turns:Number(r.turns),finish_by:r.finish_by as 'model'|'harness',output_tokens:Number(usage.outputTokens)};
       }
-      result={...(r.sha256!==undefined?{sha256:r.sha256 as string}:{}),...(r.frames!==undefined?{frames:r.frames as string[]}:{}),
+      if((r.content!==undefined&&!object(r.content))||(r.failed!==undefined&&(!Array.isArray(r.failed)||!r.failed.every(f=>object(f)&&typeof f.gate==='string'&&typeof f.detail==='string'))))throw invalid();
+      result={...(r.sha256!==undefined?{sha256:r.sha256 as string}:{}),...(r.content!==undefined?{content:r.content as Record<string,unknown>}:{}),
+        ...(r.failed!==undefined?{failed:(r.failed as {gate:string;detail:string}[]).slice(0,6)}:{}),...(r.frames!==undefined?{frames:r.frames as string[]}:{}),
         ...(r.video?{video:'video.mp4'}:{}),...(r.srt?{srt:'video.srt'}:{}),
         ...(r.accepted!==undefined?{accepted:r.accepted as boolean}:{}),...(r.backup==='pending'?{backup:'pending' as const}:{}),...(r.requests_dispatched!==undefined?{requests_dispatched:r.requests_dispatched as number|null}:{}),...(agentResult?{agent:agentResult}:{})};
     }else if(v.kind==='agent'&&v.state==='succeeded')throw invalid();
@@ -106,9 +119,10 @@ export function videoProgress(job:VisualJob,now=0){
  const failureText=job.error||'任务执行失败。';
  const failureDetail=/未自动重试/.test(failureText)?failureText:failureText+' 未自动重试。';
  const step=job.state==='succeeded'&&job.result?.video?4:job.state==='running'?(job.kind!=='agent'||job.stage?.includes('渲染')?3:2):1;
- const label=job.state==='queued'?'等待执行':job.state==='running'?(job.kind==='export'?'渲染完整视频':job.kind==='restyle'?'按新主题渲染本章':'Agent 正在生成画面'):videoTaskStatus(job);
+ const free=job.kind==='agent'&&job.agent?.source!=null&&job.agent.source!=='agent';
+ const label=job.state==='queued'?'等待执行':job.state==='running'?(job.kind==='export'?'渲染完整视频':job.kind==='restyle'?'按新主题渲染本章':free?'检查并渲染版式画面':'Agent 正在生成画面'):videoTaskStatus(job);
  const agentStage=job.kind==='agent'&&job.state==='running'&&job.stage&&job.stage!=='agent'?job.stage:undefined;
- const detail=agentStage?agentStage+'。':job.state==='queued'?'任务已提交，等待执行器领取。':job.state==='running'?(job.kind==='export'?'正在本机渲染完整视频 MP4，视频文件尚未就绪。':job.kind==='restyle'?'正在本机按课程当前主题重新渲染，不调用模型。':'Agent 正在编写、检查和修正画面，通过后渲染本章视频。'):job.state==='failed'?failureDetail:job.state==='cancelled'?'任务已取消，不会自动重新提交。':job.result?.video?'可播放视频已就绪。':'没有生成可播放视频，请检查失败详情。';
+ const detail=agentStage?agentStage+'。':job.state==='queued'?'任务已提交，等待执行器领取。':job.state==='running'?(job.kind==='export'?'正在本机渲染完整视频 MP4，视频文件尚未就绪。':job.kind==='restyle'?'正在本机按课程当前主题重新渲染，不调用模型。':free?'正在本机检查文字是否放得下并渲染本章视频，不调用模型。':'Agent 正在编写、检查和修正画面，通过后渲染本章视频。'):job.state==='failed'?failureDetail:job.state==='cancelled'?'任务已取消，不会自动重新提交。':job.result?.video?'可播放视频已就绪。':'没有生成可播放视频，请检查失败详情。';
  const seconds=active&&job.created_at&&now>0?Math.max(0,Math.floor((now-Date.parse(job.created_at))/1000)):undefined;
  const elapsed=seconds===undefined?undefined:`已等待 ${seconds>=60?`${Math.floor(seconds/60)}分`:''}${seconds%60}秒`;
  return {active,step,label,detail,elapsed};
@@ -190,7 +204,7 @@ export function codePointOffset(text:string,utf16Index:number):number{
  return Array.from(text.slice(0,utf16Index)).length;
 }
 
-export type NextStep={key:'wait'|'review'|'voice'|'retime'|'generate'|'confirm'|'next'|'export'|'done';label:string;hint:string;paid?:boolean};
+export type NextStep={key:'wait'|'review'|'voice'|'retime'|'generate'|'layout'|'confirm'|'next'|'export'|'done';label:string;hint:string;paid?:boolean};
 /** The one thing to do next on a chapter, from its state and jobs: the workbench shows it as the chapter's main button. */
 export function nextStep(row:SceneRow,jobs:VisualJob[],voiceJobs:Job[],options:{isLast:boolean;allConfirmed:boolean;projectBusy:boolean;reviewBlock?:string|null}):NextStep{
  const step=chapterStep(row,jobs,voiceJobs,options);

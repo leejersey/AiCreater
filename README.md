@@ -21,7 +21,7 @@
 AI Creater 是一个面向**中文知识教学**的 AI 视频生成系统。输入教学文稿或主题，系统拆分章节、配音并按真实音频对齐字幕，再由 Scene Agent 逐章生成画面并出片，最终输出 **1080P / 30FPS 的 MP4 视频与 SRT 字幕文件**。
 
 ```
-选题（热点墙 → 灵感篮 → 选题卡 → 定下选题）→ 文稿 → 内容审核 → 整理口播章节 → 火山 TTS 配音 + 实测对齐 → Scene Agent 逐章生成画面并出片 → 人工确认 → 完整视频 MP4 + SRT
+选题（热点墙 → 灵感篮 → 选题卡 → 定下选题，可选模版）→ 文稿（按模版结构）→ 内容审核 → 整理口播章节 → 火山 TTS 配音 + 实测对齐 → 逐章出画面（版式画面免费 / Scene Agent 定制付费）→ 人工确认 → 完整视频 MP4 + SRT
 ```
 
 **Scene Agent**：像 Codex 一样，给 Agent 一份分镜稿（口播 + 实测时间轴）和一套 skill，它在工作目录里自己写场景代码、渲染、看审计报告、修改，直到通过客观检查，再用现有配音和字幕出片。换模型只改配置；设计目标是模型越强、画面越好（尚未用更强模型对照验证）。RAG 课程 8 章已全部由 DeepSeek（开启思考）独立完成。
@@ -75,6 +75,13 @@ Markdown 使用固定格式：每段 `## [s1] 标题`（ID 唯一），依次包
 - **实测对齐（免费）**：按已有音频重算每句的时间轴，Scene Agent 按这些时间点安排画面变化
 - **项目独立音色**：每门课程可设置独立音色 ID，不影响其他项目
 
+### 🧩 模版与版式（`/templates`）
+
+- **模版**：一支视频的完整做法——分几段、每段讲什么（与爆款公式同构）、每段用什么版式、主题和节奏。内置 12 套（三个误区、A 还是 B、五分钟上手、一个数字讲透、我踩过的坑、新闻速评、工具清单、原理拆解、案例复盘、趋势判断、反常识、问答），每套附每章的示例画面（本机渲染，`npx tsx scripts/templates-preview.ts` 重新生成）。在 `/templates` 浏览、按类型筛选；选了模版再去定选题，或在文稿页「选模版」（按选题的讲法推荐）。对标拆解确认的公式可以「存为模版」，进「我的模版」。
+- **版式**（`packages/scene-layouts/`）：17 个手写的参数化画面（标题卡、大数字、提问钩子、对比两栏、误区与事实、步骤、时间线、柱状对比、指标卡、终端、金句、对话、流程图、清单、要点总结、结尾号召、概念拆解）。每个版式是一份符合场景约定的 `Scene.tsx`，画面上的文字都放在顶部的 `const content = {…}` 里，字段说明在同名 JSON。版式只用组件库与主题色，按 `timing.cues` 分拍，换主题、重新配音都不用重新生成；文字长了会缩小字号或换行。`npx tsx scripts/layouts-check.ts` 用示例文字在多种主题与句数下跑一遍全部关卡。
+- **按版式出画面**：工作台「画面版式」里，一次内容模型调用（计费、几秒到几十秒）为每章挑版式并写出画面文字（套了模版时按模版每一步建议的版式）；每章的版式和文字都能手改；出画面在本机进行，**不调用模型、免费**，同样经过编译、几何审计、空白帧和另一套时间轴的检查。也可以「配音并按版式生成整片」：只有配音计费。
+- **改画面文字（免费）**：已通过检查的版本，版式画面按字段改，Agent 画面按它自己的 `content` 改（字段不变、文字可改），保存后本机重新检查并渲染；文字放不下会说明是哪项检查没过，原版本保留。
+
 ### 🤖 Scene Agent：分镜稿 + skill → 视频
 
 ```
@@ -92,7 +99,7 @@ Markdown 使用固定格式：每段 `## [s1] 标题`（ID 唯一），依次包
 
 ### 🖥️ 工作台（`/courses/:id`）
 
-每章顶部只有一个「下一步」按钮（配音 → 对齐 → 生成视频 → 确认 → 下一章 / 导出），其余操作在「更多操作」里。整个视频可以用「整片自动生成（付费）」一次确认、自动推进；生成好的章节用「连续审片」逐个确认（支持 `Space` 播放/暂停、`←/→` 进退 2 秒、`N` 暂停提意见、`Enter` 确认、`J/K` 切换、`Esc` 关闭）。每章的步骤：
+每章顶部只有一个「下一步」按钮（配音 → 对齐 → 生成视频 → 确认 → 下一章 / 导出；这一章有版式时，「生成视频」变成「按版式出画面（免费）」），其余操作在「更多操作」里。整个视频可以用「整片自动生成（付费）」一次确认、自动推进；生成好的章节用「连续审片」逐个确认（支持 `Space` 播放/暂停、`←/→` 进退 2 秒、`N` 暂停提意见、`Enter` 确认、`J/K` 切换、`Esc` 关闭）。每章的步骤：
 
 1. **配音与对齐**：添加配音（付费，先显示参考价），再「实测对齐」得到每句的真实时间轴。
 2. **生成视频**：点 **「Agent 生成视频（付费）」**，一次确认最多 25 轮模型调用；通过后直接生成本章 MP4 / SRT，未通过则停止并显示实际用掉的轮数，不自动重试。运行中页面显示实时进度（如「第 3 轮 · 检查发现 2 个需修正的问题」「画面已完成，正在渲染视频」）。看完视频后直接点击确认（Toast 提示）。
@@ -153,7 +160,7 @@ npm run workbench:status   # 只查看状态
 
 拆解库转写口播需要 whisper.cpp（`brew install whisper-cpp`）和中文模型：`mkdir -p ~/.cache/aicreater/whisper && curl -L -o ~/.cache/aicreater/whisper/ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin`（约 466MB，也可用 `WHISPER_MODEL` 指定路径）。
 
-本机 8000 端口被其他服务占用时，用 `AICREATER_API_PORT=8010 npm run workbench` 换端口启动（网页代理会跟着改）。
+本机 8000 端口被其他服务占用时，用 `AICREATER_API_PORT=8010 npm run workbench` 换端口启动（网页代理会跟着改）；3000 被占用时用 `AICREATER_WEB_PORT=3100`（接口允许的网页来源会跟着改）。
 
 浏览器访问 **http://127.0.0.1:3000** → 注册 / 登录 → 开始选题 → 定下一个选题 → 写文稿 → 创建视频。
 
@@ -193,10 +200,10 @@ npm run test:workflow    # Python 后端测试（未设置 TEST_DATABASE_URL 时
 npm run e2e              # 浏览器检查（先 npm run workbench）；npm run e2e -- topic-flow 只跑名字里含 topic-flow 的组
 ```
 
-浏览器检查在 `apps/web/e2e/`：登录一次后按顺序跑各组（选题流程、热点墙、文稿页、工作台、拆解与我的选题、任务与用量），付费调用一律用模拟数据，发出付费请求或页面报错即判失败。可选环境变量：`E2E_BASE_URL`、`E2E_CHROME`（Chrome / Chromium 可执行文件）、`E2E_ACCOUNT`（测试账号 JSON，默认 `~/.config/aicreater/e2e-account.json`）、`E2E_SHOTS`（截图目录）。
+浏览器检查在 `apps/web/e2e/`：登录一次后按顺序跑各组（选题流程、热点墙、文稿页、工作台、拆解与我的选题、任务与用量、模版与版式），付费调用一律用模拟数据（`mockPaid`），发出未模拟的付费请求或页面报错即判失败。可选环境变量：`E2E_BASE_URL`、`E2E_CHROME`（Chrome / Chromium 可执行文件）、`E2E_ACCOUNT`（测试账号 JSON，默认 `~/.config/aicreater/e2e-account.json`）、`E2E_SHOTS`（截图目录）。
 
 代码结构上的几条约定：
-- 后端路由按领域分文件：`services/api/app.py`（应用与课程）、`manuscripts.py`（文稿）、`studio.py`（选题与拆解）、`review.py`（内容审核）、`activity.py`（任务、用量）、`visual.py`（画面），共用 `common.py`；服务商错误和无效输入由应用统一回答。
+- 后端路由按领域分文件：`services/api/app.py`（应用与课程）、`manuscripts.py`（文稿）、`studio.py`（选题与拆解）、`templates.py`（模版）、`review.py`（内容审核）、`activity.py`（任务、用量）、`visual.py`（画面），共用 `common.py`；服务商错误和无效输入由应用统一回答。
 - 内容模型调用都经过 `services/workflow/llm_client.py`（请求、错误映射、用量记录只写一次）；拆解和发散的后台队列共用 `services/studio/queue.py`。
 - 课程资源（项目、章节、任务）按路径检查归属，其他领域在各自服务里用 `services/projects/ownership.owns()`。
 - 前后端共用的数据限制（爆款公式、参考简报）在 `packages/contracts/limits.json`；样式按区域拆在 `apps/web/app/styles/`，按编号顺序引入。
@@ -266,16 +273,18 @@ packages/
   scene-agent/             Scene Agent：模型适配层、工具、循环与关卡、skill、评测用例、渲染
   custom-scenes/           场景源码约定、cue 解析、类型检查、几何审计、字幕与完整视频渲染宿主
   scene-themes/            课程主题：主题 JSON、可读性校验（对比度、字体已打包）、注册表
-  scene-kit/               画面组件库 kit.tsx：画面可 import './kit' 的预制部件，按 Agent 版本冻结
+  scene-kit/               画面组件库 kit.tsx：画面可 import './kit' 的预制部件与分拍、排字工具，按版本冻结
+  scene-layouts/           版式：layouts/<id>.tsx（参数化画面）+ <id>.json（字段），src/ 读写画面里的 content
+  video-templates/         内置模版：<id>/template.json（结构、版式、主题、节奏、示例文字）与 preview/ 示例画面
   content-skills/          内容 skill：选题、文案与审核的方法（SKILL.md），可替换、可升级、可改编开源 skill；来源与许可证见 NOTICE.md
   contracts/               前后端共用的数据限制（limits.json：爆款公式、参考简报）
 
 services/
-  api/                     FastAPI 后端：app.py（应用与课程）、manuscripts.py（文稿）、studio.py（选题与拆解）、review.py（内容审核）、activity.py（任务与用量）、visual.py（画面）、accounts.py、common.py
+  api/                     FastAPI 后端：app.py（应用与课程）、manuscripts.py（文稿）、studio.py（选题与拆解）、templates.py（模版）、review.py（内容审核）、activity.py（任务与用量）、visual.py（画面）、accounts.py、common.py
   accounts/                用户注册、认证与会话管理
   projects/                项目、配音/对齐任务、统一任务表与租约（leases.py）、费用参考、TOS 存储（storage.py）与补传命令（sync_storage.py）
-  visual/                  Agent、完整视频导出与主题重渲染任务、章节编辑，及它们的执行逻辑
-  studio/                  选题：热点墙（hotwall.py）、灵感篮 / 发散 / 已定选题（chosen.py）、每日选题（topics.py）、对标拆解（breakdowns.py、media.py）、后台队列（queue.py）
+  visual/                  Agent / 版式 / 改字任务、完整视频导出与主题重渲染、章节编辑及执行逻辑；layouts.py（版式字段校验）、layout_fill.py（按版式填写）
+  studio/                  选题：模版（templates.py）、热点墙（hotwall.py）、灵感篮 / 发散 / 已定选题（chosen.py）、每日选题（topics.py）、对标拆解（breakdowns.py、media.py）、后台队列（queue.py）
   workflow/                文稿生成/润色/钩子/审稿/长文转脚本/发布套件、内容审核（review.py）、模型客户端（llm_client.py）与用量记录、文章与视频提取、社交数据适配、配音与本地对齐
   contracts.py             读取 packages/contracts/limits.json
   runner.py                任务执行器：按队列向 PostgreSQL 领任务并执行
@@ -284,7 +293,7 @@ services/
   chapters.py              章节数据结构：口播、配音音频、时长与实测字幕的校验和计时
   workbench.py             `npm run workbench` 的 API + 网页启动器
 
-scripts/                   Scene Agent 命令行与任务入口（Agent、完整视频渲染）、主题预览、配音音频校验、本机回环
+scripts/                   Scene Agent 命令行与任务入口（Agent、版式 / 改字、完整视频渲染）、版式检查与模版预览、主题预览、配音音频校验、本机回环
 docs/                      Scene Agent 设计、本地运维、依赖许可，及仍在使用的功能的设计记录
 ```
 
@@ -299,6 +308,7 @@ docs/                      Scene Agent 设计、本地运维、依赖许可，�
 | [Scene Agent 运行记录](packages/scene-agent/eval/runs.md) | 每次真实模型运行的结果、用量与问题 |
 | [本地运维](docs/local-operations.md) | 工作台启停、任务执行器、火山 TOS 配置 |
 | [依赖许可](docs/dependency-license-review.md) | 第三方依赖许可审查 |
+| [模版、编辑、复刻与 MCP](docs/superpowers/specs/2026-12-14-templates-editing-recreate-mcp-design.md) | 四期设计与[开发计划](docs/superpowers/plans/2026-12-14-templates-editing-recreate-mcp.md)（第一期模版与版式已完成） |
 | [设计记录](docs/superpowers/) | 账号、配音、对齐、存储、费用参考等功能的实现计划与设计 |
 
 ---

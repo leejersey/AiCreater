@@ -5,20 +5,19 @@
 // starts from that earlier accepted-or-passed source and the person's feedback instead of an empty scene. Runs the scene-agent loop in <out>/workspace and,
 // if the scene passes the gates, renders the voiced chapter video. Calls a paid model API; the worker only
 // launches this for a job the user confirmed with a turn limit.
-import {copyFile,mkdir,readdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {parseBrief} from '../packages/custom-scenes/src/contract';
 import {parseCues} from '../packages/custom-scenes/src/cues';
 import {repositoryRoot} from '../packages/custom-scenes/src/files';
-import {usesKit} from '../packages/custom-scenes/src/kit';
 import {runLoop} from '../packages/scene-agent/src/loop';
 import {createProvider,loadModels} from '../packages/scene-agent/src/provider/registry';
 import {OpenAICompatibleProvider} from '../packages/scene-agent/src/provider/openai-compatible';
 import {safeFetch} from '../packages/scene-agent/src/provider/safe-fetch';
 import {ProviderError} from '../packages/scene-agent/src/provider/types';
-import {defaultFrames} from '../packages/scene-agent/src/tools/checks';
 import {RemotionStillRenderer,sourceSha256} from '../packages/scene-agent/src/render/stills';
-import {agentChapter,renderAgentVideo} from '../packages/scene-agent/src/render/video';
+import {agentChapter} from '../packages/scene-agent/src/render/video';
+import {publishScene} from '../packages/scene-agent/src/publish';
 import {createWorkspace} from '../packages/scene-agent/src/workspace';
 import {jobTheme} from '../packages/scene-themes/src/index';
 
@@ -72,25 +71,7 @@ async function main(){
  if(run.status==='passed'&&run.finish){
   const source=await readFile(path.join(workspace.root,'scene/Scene.tsx'),'utf8');
   if(sourceSha256(source)!==run.finish.gates.sourceSha256)throw Error('gated source changed before publishing');
-  await writeFile(path.join(out,'source.txt'),source);
-  // The kit copy the scene was checked with, so re-renders (export, restyle, re-voice) use exactly it.
-  const kit=usesKit(source)?workspace.kit:undefined;
-  if(kit!==undefined){await writeFile(path.join(out,'kit.txt'),kit);result.kit='kit.txt';}
-  // Publish the stills the gates judged, under the public frame naming.
-  const frames:string[]=[];
-  await mkdir(path.join(out,'stills'));
-  const stills=path.join(workspace.stillsDir,run.finish.gates.sourceSha256!.slice(0,12));
-  // Exactly the sample the gates judged, in frame order; extra frames the model rendered are not review evidence.
-  const available=new Set((await readdir(stills)).filter(n=>/^frame-\d+\.png$/.test(n)));
-  for(const frame of defaultFrames(brief.durationInFrames,cues)){
-   const name=`frame-${String(frame).padStart(4,'0')}.png`;
-   if(!available.has(name))throw Error(`gated frame ${frame} is missing`);
-   await copyFile(path.join(stills,name),path.join(out,'stills',`frame-${frame}.png`));
-   frames.push(`stills/frame-${frame}.png`);
-  }
-  // retimable: reads timing.cues and passed on another voice-over timing, so a new recording re-renders it without a model.
-  const retimable=run.finish.gates.checks.some(c=>c.gate==='retime'&&c.passed);
-  Object.assign(result,{sha256:run.finish.gates.sourceSha256,finish_by:run.finish.by,frames,retimable},await renderAgentVideo({source,brief,cues,scene:input.scene,audioFile:input.audio_file,kit},out,theme));
+  Object.assign(result,{finish_by:run.finish.by},await publishScene({out,workspace,source,gates:run.finish.gates,scene:input.scene,audioFile:input.audio_file,theme}));
  }
  await writeFile(path.join(out,'result.json'),JSON.stringify(result,null,2));
  console.log(JSON.stringify({status:run.status,reason:run.reason,turns:run.turns}));

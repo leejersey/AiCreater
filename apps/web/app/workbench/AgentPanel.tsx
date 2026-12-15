@@ -44,10 +44,11 @@ export function VisualAgentPanel({projectId,job,exported,now,updatedAt,disabled,
  return <div aria-label="Agent 视频" className="vw-current-video">
   <div className="vw-agent-head">
    <div className="vw-agent-title-row">
-    <h3>Agent 视频</h3>
+    <h3>{job?.agent?.source==='layout'?'版式画面':job?.agent?.source==='edit'?'改过文字的画面':'Agent 视频'}</h3>
     {job&&job.result?.accepted===true&&<span className="vw-accepted-pill"><Check size={12}/>已确认此版本 · 可用于完整视频导出</span>}
    </div>
-   {job&&job.state==='succeeded'&&job.result?.agent&&<p className="vw-agent-stats">{job.result.agent.finish_by==='model'?'Agent 已自检并通过检查':'Agent 未自行收尾，已采用最后一个通过检查的版本'} · {job.result.agent.turns} 轮 · 输出 {job.result.agent.output_tokens.toLocaleString('zh-CN')} token{job.agent?.llm?.source==='account'?` · 模型 ${job.agent.llm.model}（你的配置）`:''}</p>}
+   {job&&job.state==='succeeded'&&job.result?.agent&&job.agent?.source!=='agent'&&<p className="vw-agent-stats">{job.agent?.source==='edit'?'按新文字重新渲染':'按版式和填写的文字渲染'}，已通过全部自动检查 · 未调用模型、免费</p>}
+   {job&&job.state==='succeeded'&&job.result?.agent&&job.agent?.source==='agent'&&<p className="vw-agent-stats">{job.result.agent.finish_by==='model'?'Agent 已自检并通过检查':'Agent 未自行收尾，已采用最后一个通过检查的版本'} · {job.result.agent.turns} 轮 · 输出 {job.result.agent.output_tokens.toLocaleString('zh-CN')} token{job.agent?.llm?.source==='account'?` · 模型 ${job.agent.llm.model}（你的配置）`:''}</p>}
   </div>
   {!job&&<p className="hint">由 Agent 自行设计画面并检查，通过后直接生成本章视频（使用当前配音与字幕）。</p>}
   {job?.agent?.revision&&<p className="hint" style={{margin:'4px 0 8px'}}>按意见修改自上一版：「{job.agent.revision.feedback}」</p>}
@@ -67,7 +68,7 @@ export function VisualAgentPanel({projectId,job,exported,now,updatedAt,disabled,
    const actions=<>{job&&onRevise&&canAcceptAgent(job)&&<div className="vw-revise"><label>修改意见（说清楚哪里不满意、想要怎样，比如「第 2 段的流程图太小，放大到占画面一半」）
     <textarea ref={feedbackRef} maxLength={2000} rows={3} value={feedback} disabled={disabled||running||!!blockedReason} onChange={e=>setFeedback(e.target.value)}/></label>
     <div className="vw-toolbar"><button disabled={disabled||running||!!blockedReason||!feedback.trim()} onClick={()=>onRevise(feedback)}>按意见修改（付费）</button></div></div>}
-   {(!hidePrimary||job)&&<div className="vw-toolbar"><button disabled={disabled||running||!!blockedReason} onClick={onStart}><Film size={14}/>{job?'Agent 重新生成（付费）':'Agent 生成视频（付费）'}</button></div>}
+   {(!hidePrimary||job)&&<div className="vw-toolbar"><button disabled={disabled||running||!!blockedReason} onClick={onStart}><Film size={14}/>{job?(job.agent?.source==='agent'?'Agent 重新生成（付费）':'改用 Agent 定制画面（付费）'):'Agent 生成视频（付费）'}</button></div>}
    {blockedReason&&!running&&<p>{blockedReason}</p>}</>;
    return hidePrimary?(job?<details ref={more} className="vw-more"><summary>更多操作</summary>{actions}</details>:null):actions;
   })()}

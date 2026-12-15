@@ -1,0 +1,165 @@
+{
+ "id": "three-myths",
+ "name": "三个误区",
+ "summary": "先抛问题，再逐个划掉常见误区，最后给出正确做法",
+ "categories": [
+  "AI",
+  "编程",
+  "科普"
+ ],
+ "angle": "myth",
+ "duration": [
+  90,
+  180
+ ],
+ "theme": "blueprint",
+ "guide": "开场一句提问 + 观众常见猜测；中段每个误区一张“误区与事实”，先完整读出误区、停半拍再划掉；最后用要点总结回扣开场。",
+ "formula": {
+  "name": "三个误区",
+  "fits": "大家都有错误直觉的话题",
+  "hook_pattern": "你以为【常见做法】就够了？其实大部分人都想错了",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 12,
+    "does": "抛出问题，列出观众最常见的猜测",
+    "technique": "提问 + 列出错误答案"
+   },
+   {
+    "role": "冲突",
+    "seconds": 30,
+    "does": "摆出第一个误区并推翻它",
+    "technique": "先认同再反转"
+   },
+   {
+    "role": "证据",
+    "seconds": 30,
+    "does": "第二、三个误区，配一个具体例子",
+    "technique": "对照：错误做法 vs 正确做法"
+   },
+   {
+    "role": "总结",
+    "seconds": 20,
+    "does": "把三个事实收成一句话",
+    "technique": "编号回顾"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 10,
+    "does": "给一个马上能做的动作",
+    "technique": "明确的下一步"
+   }
+  ],
+  "rhythm": "每 20–30 秒推翻一个误区，节奏递进",
+  "visual_rules": [
+   "误区先完整摆出来，再划掉",
+   "事实用绿色勾，误区用红色叉",
+   "结尾回到开头的问题"
+  ],
+  "ending": "回到开头的问题，给出一句结论",
+  "variations": "误区可以换成“三个坑”“三个反直觉”",
+  "avoid": [
+   "只批评不给替代做法"
+  ]
+ },
+ "layouts": [
+  [
+   "question",
+   "big-number"
+  ],
+  [
+   "myth-fact"
+  ],
+  [
+   "myth-fact",
+   "compare"
+  ],
+  [
+   "summary",
+   "quote"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "Agent 的三个误区",
+  "chapters": [
+   {
+    "layout": "question",
+    "content": {
+     "question": "给 AI 一个任务，它为什么总是做到一半就停？",
+     "answers": [
+      "模型不够聪明？",
+      "提示词没写好？",
+      "任务太复杂？"
+     ],
+     "reveal": "其实都不是"
+    }
+   },
+   {
+    "layout": "myth-fact",
+    "content": {
+     "title": "误区一",
+     "pairs": [
+      {
+       "myth": "模型越大越会干活",
+       "fact": "会干活靠的是循环和工具"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "myth-fact",
+    "content": {
+     "title": "误区二和三",
+     "pairs": [
+      {
+       "myth": "提示词写长一点就行",
+       "fact": "关键是让它能检查结果"
+      },
+      {
+       "myth": "全自动最好",
+       "fact": "关键步骤留给人确认"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "summary",
+    "content": {
+     "title": "记住这三点",
+     "points": [
+      {
+       "head": "循环比模型重要",
+       "text": "能检查、能重试，才会把事做完"
+      },
+      {
+       "head": "检查比提示词重要",
+       "text": "让它自己验证每一步"
+      },
+      {
+       "head": "人守住关口",
+       "text": "删除、付款、上线先确认"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "今天就给它加一个检查",
+     "action": "收藏 · 关注，下期讲工具",
+     "tags": [
+      "Agent",
+      "AI 编程"
+     ]
+    }
+   }
+  ]
+ }
+}

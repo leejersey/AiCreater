@@ -15,7 +15,7 @@ const passed={id:'a1',project_id:'p',scene_id:'s',kind:'agent',state:'succeeded'
 
 test('agent jobs parse with their turn budget and a passed result',()=>{
  const [job]=parseVisualJobs({jobs:[passed]},'p');
- assert.deepEqual(job.agent,{model:'deepseek-flash-thinking',max_turns:25});
+ assert.deepEqual(job.agent,{model:'deepseek-flash-thinking',max_turns:25,source:'agent'});
  assert.deepEqual(job.result?.agent,{status:'passed',turns:6,finish_by:'model',output_tokens:19309});
  assert.equal(job.result?.requests_dispatched,6); // above the two-request cap of the older generators
  assert.equal(job.result?.video,'video.mp4');

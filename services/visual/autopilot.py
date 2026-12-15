@@ -44,7 +44,8 @@ class Autopilot:
             for index, row in enumerate(project['scenes']):
                 steps = self._steps(conn, project, row)
                 if not steps: continue
-                chapters.append({'scene_id': row['id'], 'index': index, 'steps': steps})
+                entry = ((project['config'].get('layout_plan') or {}).get('chapters') or {}).get(row['id'])
+                chapters.append({'scene_id': row['id'], 'index': index, 'steps': steps, 'layout': entry['layout'] if entry else None})
                 if 'voice' in steps:
                     payload = {'kind': 'voice', 'scene': Jobs._draft_scene(row['scene']), 'profile': self.store.profile_for(project),
                                'protocol_version': 'native-voice:1'}
@@ -57,21 +58,28 @@ class Autopilot:
                 'llm': {k: v for k, v in resolve_llm(self.store, owner).public().items() if k in ('source', 'model')}}
 
     # Start / stop ------------------------------------------------------------------------------------------------
-    def start(self, project_id, expected_revision, confirmed, max_turns):
-        if confirmed is not True or type(max_turns) is not int or not 1 <= max_turns <= AGENT_MAX_TURNS:
+    def start(self, project_id, expected_revision, confirmed, max_turns, mode='agent'):
+        # mode 'layout': each chapter is drawn from the course's layout plan (free) instead of by the Agent.
+        if mode not in ('agent', 'layout'): raise StoreError('validation', '未知的流水线模式')
+        if mode == 'layout': max_turns = 0
+        elif confirmed is not True or type(max_turns) is not int or not 1 <= max_turns <= AGENT_MAX_TURNS:
             raise StoreError('validation', f'必须明确确认整课流水线与每章 Agent 轮数上限（1–{AGENT_MAX_TURNS}）')
+        if confirmed is not True: raise StoreError('validation', '必须明确确认整课流水线')
         revision(expected_revision)
         from services.visual.course_review import gate
         with self.store.connection() as conn:
             gate(self.store._read(conn, project_id))  # refuse before anything is queued
         plan = self.plan(project_id)
         if not plan['chapters']: raise StoreError('not_ready', '没有需要配音或生成的章节')
+        if mode == 'layout':
+            missing = [c['index'] + 1 for c in plan['chapters'] if not c.get('layout')]
+            if missing: raise StoreError('not_ready', f'第 {"、".join(map(str, missing))} 章还没有版式，请先「按版式填写」')
         with self.store.connection() as conn:
             project = self.store._read(conn, project_id, lock=True)
             if project['revision'] != expected_revision: raise StoreError('conflict', 'Project revision changed')
             if (project.get('autopilot') or {}).get('state') == 'running': return project
             owner = self.visual.owner(conn, project['id'])
-            state = {'state': 'running', 'started_at': datetime.now(timezone.utc).isoformat(), 'max_turns': max_turns,
+            state = {'state': 'running', 'mode': mode, 'started_at': datetime.now(timezone.utc).isoformat(), 'max_turns': max_turns,
                      'scene_ids': [c['scene_id'] for c in plan['chapters']], 'llm': resolve_llm(self.store, owner).public()}
             self._save(conn, project['id'], state)
             return self.store._read(conn, project['id'])
@@ -119,6 +127,11 @@ class Autopilot:
                     return ('timing', self.voice.submit_timing(scene_id, row['revision'])['id'])
                 if row['state'] != 'ready' or any(j['kind'] == 'agent' for j in since) or self._has_version(conn, project, scene_id):
                     continue  # tried once since the start, or a version is waiting for review
+                if state.get('mode') == 'layout':
+                    if scene_id in state.get('skipped', []): continue
+                    entry = ((project['config'].get('layout_plan') or {}).get('chapters') or {}).get(scene_id)
+                    if not entry: continue
+                    break
                 if resolve_llm(self.store, self.visual.owner(conn, project['id'])).public() != state['llm']:
                     self._save(conn, project['id'], {**state, 'state': 'stopped', 'reason': 'llm_changed'})
                     return ('stopped', 'llm_changed')
@@ -126,5 +139,13 @@ class Autopilot:
             else:
                 self._save(conn, project['id'], {**state, 'state': 'done'})
                 return ('done', project['id'])
+        if state.get('mode') == 'layout':
+            try: job = self.visual.layout(project['id'], scene_id, project['revision'], entry['layout'], entry['content'])
+            except StoreError:
+                # The plan entry cannot be drawn (review gate, changed fields): skip the chapter, never retried.
+                with self.store.connection() as conn:
+                    self._save(conn, project['id'], {**state, 'skipped': [*state.get('skipped', []), scene_id]})
+                return ('skipped', scene_id)
+            return ('layout', job['id'])
         job = self.visual.agent(project['id'], scene_id, project['revision'], True, state['max_turns'])
         return ('agent', job['id'])

@@ -1,0 +1,173 @@
+{
+ "id": "case-review",
+ "name": "案例复盘",
+ "summary": "拆一个成功或失败的案例，提炼可复用的方法",
+ "categories": [
+  "商业",
+  "产品"
+ ],
+ "angle": "case",
+ "duration": [
+  120,
+  240
+ ],
+ "theme": "paper-press",
+ "guide": "标题卡交代案例，指标卡给结果，时间线讲关键动作，步骤卡提炼方法，清单收尾。",
+ "formula": {
+  "name": "案例复盘",
+  "fits": "产品、公司、项目的案例分析",
+  "hook_pattern": "【案例】为什么能【结果】？拆开看只有【数量】步",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 10,
+    "does": "亮出案例和结果",
+    "technique": "结果先行"
+   },
+   {
+    "role": "证据",
+    "seconds": 25,
+    "does": "关键数据",
+    "technique": "指标卡"
+   },
+   {
+    "role": "机制",
+    "seconds": 35,
+    "does": "他们做对了什么",
+    "technique": "时间线"
+   },
+   {
+    "role": "总结",
+    "seconds": 25,
+    "does": "提炼方法",
+    "technique": "步骤"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 8,
+    "does": "引导关注",
+    "technique": "行动号召"
+   }
+  ],
+  "rhythm": "背景—数据—关键动作—方法",
+  "visual_rules": [
+   "数据用指标卡",
+   "关键动作用时间线",
+   "方法用清单"
+  ],
+  "ending": "把案例变成观众能用的方法",
+  "variations": "可以把成功换成失败案例",
+  "avoid": [
+   "只讲故事不提炼方法"
+  ]
+ },
+ "layouts": [
+  [
+   "big-number",
+   "title-card"
+  ],
+  [
+   "metrics"
+  ],
+  [
+   "timeline"
+  ],
+  [
+   "steps"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "三人团队的半年",
+  "chapters": [
+   {
+    "layout": "big-number",
+    "content": {
+     "label": "一个三人团队的产品，上线半年用户数",
+     "value": 12,
+     "suffix": "万",
+     "context": "没有投一分钱广告",
+     "source": "示例数据"
+    }
+   },
+   {
+    "layout": "metrics",
+    "content": {
+     "title": "半年里的变化",
+     "metrics": [
+      {
+       "label": "月活跃",
+       "value": 12,
+       "suffix": "万",
+       "delta": "+300%"
+      },
+      {
+       "label": "付费率",
+       "value": 4.2,
+       "suffix": "%",
+       "delta": "+1.5%"
+      }
+     ],
+     "note": "示例数据"
+    }
+   },
+   {
+    "layout": "timeline",
+    "content": {
+     "title": "三个关键动作",
+     "events": [
+      {
+       "label": "第1月",
+       "note": "只做一个功能"
+      },
+      {
+       "label": "第3月",
+       "note": "用户群里迭代"
+      },
+      {
+       "label": "第5月",
+       "note": "开放模版市场"
+      }
+     ],
+     "takeaway": "每一步都先让少数人爱上它"
+    }
+   },
+   {
+    "layout": "steps",
+    "content": {
+     "title": "你也能用的三步",
+     "steps": [
+      {
+       "label": "做窄",
+       "note": "一个场景做到最好"
+      },
+      {
+       "label": "贴近",
+       "note": "和第一批用户一起改"
+      },
+      {
+       "label": "放大",
+       "note": "让用户帮你传播"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "下一个案例你想看谁？",
+     "action": "评论区告诉我",
+     "tags": [
+      "案例"
+     ]
+    }
+   }
+  ]
+ }
+}

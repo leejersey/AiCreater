@@ -1,0 +1,12 @@
+{
+  "id": "summary",
+  "name": "要点总结",
+  "use": "结尾或章节末尾回顾两到四个要点",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "points": {"type": "rows", "label": "要点", "items": [2, 4], "fields": {
+      "head": {"type": "text", "label": "要点", "max": 10},
+      "text": {"type": "text", "label": "说明", "max": 26, "optional": true}
+    }}
+  }
+}

@@ -11,6 +11,7 @@ import time
 
 from services.projects.store import ROOT, StoreError, identifier
 from services.projects.leases import LEASE_SECONDS
+from services.visual.store import FREE_MODELS
 
 WORK_ROOT=ROOT/'output/visual-workbench'
 PUBLIC_FILE=re.compile(r'(?:source\.txt|kit\.txt|video\.mp4|video\.srt|stills/frame-\d+\.png)')
@@ -56,9 +57,10 @@ class LlmChanged(Exception):
 
 class AgentStopped(Exception):
     """The scene-agent run ended without a gated scene; a normal outcome, reported as a failed job."""
-    def __init__(self, reason=None):
+    def __init__(self, reason=None, failed=None):
         super().__init__(reason)
         self.reason = reason
+        self.failed = failed  # for layout / edit renders: which gates failed, shown to the person
 
 
 def job_directory(job_id):
@@ -175,6 +177,18 @@ def _agent_chapter(jobs,project_id,snapshot):
 
 def command_input(jobs,job):
     data=job['input']
+    if job['kind']=='agent' and data.get('model') in FREE_MODELS:
+        audio=jobs.store.asset_file(job['project_id'],data['asset']['id'])
+        if _hash(audio)!=data['asset']['checksum']:raise StoreError('assets','配音已改变')
+        command={'brief':data['brief'],'cues':data['cues'],'scene':data['scene'],'audio_file':str(audio),'model':data['model'],
+                 **({'theme':data['theme']} if data.get('theme') else {})}
+        if data['model']=='layout':command['layout']=data['layout']
+        else:
+            base=jobs.get_raw(job['project_id'],data['edit']['job_id'])
+            source=local_file(jobs.store.objects,base,'source.txt')
+            if _hash(source)!=(base.get('result') or {}).get('_files',{}).get('source.txt'):raise ValueError('The version to edit changed on disk')
+            command['edit']={'source_file':str(source),'sha256':data['edit']['sha256'],'content':data['edit']['content']}
+        return command
     if job['kind']=='agent':
         audio=jobs.store.asset_file(job['project_id'],data['asset']['id'])
         if _hash(audio)!=data['asset']['checksum']:raise StoreError('assets','配音已改变')
@@ -216,7 +230,9 @@ def publishable_result(job,directory):
     result=_json(directory/'result.json')
     if not isinstance(result,dict):raise ValueError('Invalid result')
     if job['kind']=='agent':
-        if result.get('status')!='passed':raise AgentStopped(result.get('reason'))
+        if result.get('status')!='passed':
+            failed=result.get('failed')
+            raise AgentStopped(result.get('reason'),[{'gate':str(f.get('gate'))[:40],'detail':str(f.get('detail'))[:400]} for f in failed[:6] if isinstance(f,dict)] if isinstance(failed,list) else None)
         frames=result.get('frames')
         if not isinstance(frames,list) or not frames or len(frames)>50:raise ValueError('Missing review frames')
         files=['source.txt','video.mp4','video.srt',*frames,*(['kit.txt'] if result.get('kit')=='kit.txt' else [])]
@@ -241,20 +257,21 @@ def run_once(jobs,lane='workflow',*,timeout=None,heartbeat_interval=5,launcher=N
     try:
         if not jobs.get(job['project_id'],job['id']).get('current'):
             raise RuntimeError('Frozen input is stale')
-        llm=job_llm(jobs,job) if job['kind']=='agent' else None
+        free=job['kind']=='agent' and job['input'].get('model') in FREE_MODELS
+        llm=job_llm(jobs,job) if job['kind']=='agent' and not free else None
         data=command_input(jobs,job)
         if not jobs.heartbeat(job['id'],token):raise RuntimeError('Job cancelled or lease lost')
         WORK_ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
         input_path=WORK_ROOT/(job['id']+'.input.json')
         with input_path.open('x',encoding='utf-8') as stream:
             os.chmod(input_path,0o600);json.dump(data,stream,ensure_ascii=False)
-        script='scene-agent-job.ts' if job['kind']=='agent' else 'scene-agent-course-job.ts'
+        script='scene-layout-job.ts' if free else 'scene-agent-job.ts' if job['kind']=='agent' else 'scene-agent-course-job.ts'
         command=[str(ROOT/'node_modules/.bin/tsx'),str(ROOT/'scripts'/script),str(input_path),str(directory)]
         # Logs remain private; generated output and provider diagnostics never cross the API.
         log_path=WORK_ROOT/(job['id']+'.log')
         with log_path.open('xb') as log:
             os.chmod(log_path,0o600)
-            process=(launcher or subprocess.Popen)(command,cwd=ROOT,env=child_environment(job['kind'],llm),stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+            process=(launcher or subprocess.Popen)(command,cwd=ROOT,env=child_environment('render' if free else job['kind'],llm),stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
             started=time.monotonic();beat=0
             # Stop the child 60 s before its lease runs out, so the job is finished here rather than expired by recovery.
             limit=timeout or LEASE_SECONDS[job['kind']]-60
@@ -262,7 +279,7 @@ def run_once(jobs,lane='workflow',*,timeout=None,heartbeat_interval=5,launcher=N
                 now=time.monotonic()
                 if now-started>limit or log.tell()>2*1024**2:raise RuntimeError('Execution limit')
                 if now-beat>=heartbeat_interval:
-                    stage=agent_progress(directory) if job['kind']=='agent' else None
+                    stage=('检查并渲染画面' if free else agent_progress(directory)) if job['kind']=='agent' else None
                     if not jobs.heartbeat(job['id'],token,stage):raise RuntimeError('Job cancelled or lease lost')
                     beat=now
                 time.sleep(.2)
@@ -277,16 +294,17 @@ def run_once(jobs,lane='workflow',*,timeout=None,heartbeat_interval=5,launcher=N
         return finish(result)
     except (Exception,KeyboardInterrupt):
         if process:_stop(process)
-        count=None;failure_code=None
+        count=None;failure_code=None;failed=None
         if job['kind']=='agent':
             # Paid turns are reported whether the run passed, stopped or crashed after some turns.
             count=_answered_turns(directory/'workspace'/'transcript.jsonl',job['input']['max_turns'])
             stopped=sys.exc_info()[1]
             if isinstance(stopped,LlmChanged):failure_code='agent_llm_changed'
             elif isinstance(stopped,AgentStopped):
+                failed=stopped.failed
                 # Failed runs carry detail after the code ("provider_request: HTTP 400 …"); only the code is public.
                 code=stopped.reason.split(':',1)[0] if isinstance(stopped.reason,str) else ''
                 failure_code='agent_'+(code if re.fullmatch(r'[a-z_]{1,40}',code) else 'stopped')
-        return finish({'requests_dispatched':count},error=failure_code or 'execution_failed')
+        return finish({'requests_dispatched':count,**({'failed':failed} if failed else {})},error=failure_code or 'execution_failed')
     finally:
         if process:_stop(process)

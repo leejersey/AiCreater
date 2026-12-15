@@ -15,7 +15,15 @@ export const ACCOUNT = JSON.parse(readFileSync(process.env.E2E_ACCOUNT ?? path.j
 export const SHOTS = process.env.E2E_SHOTS ?? '/tmp/aicreater-e2e';
 
 /** Paid or outbound-costly requests a check must never send (mock them instead). */
-export const PAID = /\/api\/(manuscripts\/|ideas\/|scenes\/[^/]+\/voice|projects\/[^/]+\/visual\/(agent|autopilot)$|studio\/topics\/refresh|studio\/hot\/refresh|studio\/formulas$|studio\/breakdowns$|studio\/breakdowns\/upload|studio\/breakdowns\/[^/]+\/retry)/;
+export const PAID = /\/api\/(manuscripts\/|ideas\/|scenes\/[^/]+\/voice|projects\/[^/]+\/visual\/(agent|autopilot|layouts\/fill)$|studio\/topics\/refresh|studio\/hot\/refresh|studio\/formulas$|studio\/breakdowns$|studio\/breakdowns\/upload|studio\/breakdowns\/[^/]+\/retry)/;
+
+/** Paths of paid requests a suite answers itself (mockPaid): the runner does not count them as paid. */
+export const MOCKED = [];
+/** Answers a paid endpoint with a fixture, so the page's own flow can be checked without spending anything. */
+export async function mockPaid(page, pattern, handler) {
+  MOCKED.push(pattern);
+  await page.route(pattern, handler);
+}
 
 export function recorder() {
   const results = [];

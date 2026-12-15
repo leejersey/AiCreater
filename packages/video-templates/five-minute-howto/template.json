@@ -1,0 +1,165 @@
+{
+ "id": "five-minute-howto",
+ "name": "五分钟上手",
+ "summary": "一个具体任务从零做到完成，按步骤演示",
+ "categories": [
+  "编程",
+  "AI",
+  "产品"
+ ],
+ "angle": "howto",
+ "duration": [
+  120,
+  300
+ ],
+ "theme": "terminal-green",
+ "guide": "开场展示最终结果，再按“准备—步骤—结果”推进；步骤卡给全貌，终端画面演示关键命令；结尾用清单列出常见坑。",
+ "formula": {
+  "name": "五分钟上手",
+  "fits": "工具教程、操作演示",
+  "hook_pattern": "五分钟教你用【工具】做成【结果】",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 10,
+    "does": "先展示做完的效果",
+    "technique": "先看结果"
+   },
+   {
+    "role": "机制",
+    "seconds": 20,
+    "does": "整体分几步，一张图看全",
+    "technique": "步骤全貌"
+   },
+   {
+    "role": "证据",
+    "seconds": 45,
+    "does": "演示关键命令和输出",
+    "technique": "终端逐行打出"
+   },
+   {
+    "role": "转折",
+    "seconds": 20,
+    "does": "最容易踩的坑",
+    "technique": "误区与事实"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 10,
+    "does": "给出练习任务",
+    "technique": "明确的下一步"
+   }
+  ],
+  "rhythm": "每一步一个画面，代码逐行打出",
+  "visual_rules": [
+   "步骤编号贯穿全片",
+   "命令用终端画面，逐行出现",
+   "每步结束给一个结果"
+  ],
+  "ending": "展示最终结果，给出下一步",
+  "variations": "可以把终端换成流程图讲原理",
+  "avoid": [
+   "跳步，省略关键配置"
+  ]
+ },
+ "layouts": [
+  [
+   "title-card",
+   "big-number"
+  ],
+  [
+   "steps",
+   "flow"
+  ],
+  [
+   "terminal"
+  ],
+  [
+   "myth-fact",
+   "checklist"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "让 AI 自己修测试",
+  "chapters": [
+   {
+    "layout": "title-card",
+    "content": {
+     "index": "5",
+     "kicker": "五分钟上手",
+     "title": "让 AI 自己修好失败的测试",
+     "subtitle": "一条命令，从报错到全部通过"
+    }
+   },
+   {
+    "layout": "steps",
+    "content": {
+     "title": "一共四步",
+     "steps": [
+      {
+       "label": "装工具",
+       "note": "一行命令安装"
+      },
+      {
+       "label": "给权限",
+       "note": "只允许改测试相关文件"
+      },
+      {
+       "label": "下指令",
+       "note": "说清楚完成标准"
+      },
+      {
+       "label": "看结果",
+       "note": "检查它的改动"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "terminal",
+    "content": {
+     "title": "实际跑一遍",
+     "window_title": "terminal",
+     "lines": [
+      "$ agent run \"修复失败的测试\"",
+      "> 运行 pytest：2 个失败",
+      "> 修改 services/api/app.py",
+      "> 再次运行 pytest：全部通过"
+     ],
+     "highlight": 4,
+     "note": "失败时它会读报错再改"
+    }
+   },
+   {
+    "layout": "myth-fact",
+    "content": {
+     "title": "最常见的坑",
+     "pairs": [
+      {
+       "myth": "权限全开最省事",
+       "fact": "只给它需要的目录"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "现在就试一次",
+     "detail": "找一个有测试的小项目，让它修一个失败的用例",
+     "action": "收藏，照着做",
+     "tags": [
+      "教程"
+     ]
+    }
+   }
+  ]
+ }
+}

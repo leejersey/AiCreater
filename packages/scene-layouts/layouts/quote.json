@@ -1,0 +1,11 @@
+{
+  "id": "quote",
+  "name": "金句",
+  "use": "一句要记住的话：结论、引用、观点",
+  "fields": {
+    "tag": {"type": "text", "label": "标签", "max": 8, "optional": true},
+    "quote": {"type": "text", "label": "金句", "max": 44},
+    "author": {"type": "text", "label": "出处", "max": 16, "optional": true},
+    "comment": {"type": "text", "label": "补充一句", "max": 30, "optional": true}
+  }
+}

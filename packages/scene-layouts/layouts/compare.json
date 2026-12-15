@@ -1,0 +1,13 @@
+{
+  "id": "compare",
+  "name": "对比两栏",
+  "use": "两种做法、方案、观点或前后状态的对照",
+  "fields": {
+    "headline": {"type": "text", "label": "标题", "max": 20, "optional": true},
+    "left_title": {"type": "text", "label": "左栏标题（旧 / 错）", "max": 8},
+    "left_items": {"type": "list", "label": "左栏要点", "max": 14, "items": [2, 4]},
+    "right_title": {"type": "text", "label": "右栏标题（新 / 对）", "max": 8},
+    "right_items": {"type": "list", "label": "右栏要点", "max": 14, "items": [2, 4]},
+    "verdict": {"type": "text", "label": "结论", "max": 18, "optional": true}
+  }
+}

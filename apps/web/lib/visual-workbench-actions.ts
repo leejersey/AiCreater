@@ -29,7 +29,7 @@ export function visualAgentAction(sceneId:string,revision:number,llm?:AgentModel
   confirmText:`确认最多 ${AGENT_MAX_TURNS} 轮付费调用`,variant:'warning'}};
 }
 
-export type AutopilotPlan={revision:number;chapters:{scene_id:string;index:number;steps:('voice'|'timing'|'agent')[]}[];
+export type AutopilotPlan={revision:number;chapters:{scene_id:string;index:number;steps:('voice'|'timing'|'agent')[];layout?:string|null}[];
  voice:{status:string;maximum_cny:number|null;quantity:{characters:number}}|null;agent:{chapters:number;max_turns_each:number;max_turns_total:number};llm:{source:'account'|'env';model:string}};
 /** The one confirmation for the whole course: what may be voiced and generated, and what it may cost. */
 export function autopilotConfirmation(plan:AutopilotPlan):ConfirmOptions{
@@ -40,4 +40,14 @@ export function autopilotConfirmation(plan:AutopilotPlan):ConfirmOptions{
   '按章节顺序一次一个任务自动推进；失败的章节不重试；提交后修改模型配置会让流水线停止；可随时停止。生成的视频仍需你逐章确认（可用连续审片）。',
  ].filter(Boolean);
  return {title:`整片自动生成 ${plan.chapters.length} 章（付费）`,message:lines.join('\n'),confirmText:`确认整片自动生成`,variant:'warning'};
+}
+/** 整片按版式出画面: only voicing is paid; every chapter's picture is its layout from the plan, rendered locally. */
+export function layoutAutopilotConfirmation(plan:AutopilotPlan):ConfirmOptions{
+ const voiced=plan.chapters.filter(c=>c.steps.includes('voice'));
+ const lines=[
+  voiced.length?`配音 ${voiced.length} 章（第 ${voiced.map(c=>c.index+1).join('、')} 章，付费）：${plan.voice?.maximum_cny!=null?`约 ¥${plan.voice.maximum_cny}（火山 TTS 公开价，${plan.voice.quantity.characters} 字）`:'费用暂无法估算'}。`:'无需配音。',
+  `画面 ${plan.chapters.length} 章按版式在本机渲染：免费，不调用模型。`,
+  '按章节顺序一次一个任务自动推进；文字放不下的章节会跳过并说明原因；可随时停止。生成的视频仍需你逐章确认（可用连续审片）。',
+ ];
+ return {title:`整片按版式生成 ${plan.chapters.length} 章`,message:lines.join('\n'),confirmText:voiced.length?'确认配音并生成':'确认生成',variant:voiced.length?'warning':'info'};
 }

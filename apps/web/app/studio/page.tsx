@@ -12,6 +12,8 @@ import {MyTopics} from './MyTopics';
 import {ArticleTopicModal,ManualTopicModal} from './TopicEntry';
 import {DEFAULT_VIEW,readView,writeView,type ChosenTopic,type HotView} from '../../lib/hot';
 import type {Formula} from '../../lib/studio';
+import {readPendingTemplate,writePendingTemplate,type PendingTemplate} from '../../lib/layouts';
+import Link from 'next/link';
 
 const TABS:{id:HotView['tab'];label:string}[]=[{id:'hot',label:'热点'},{id:'breakdowns',label:'对标拆解'},{id:'mine',label:'我的选题'}];
 
@@ -20,6 +22,8 @@ export default function Studio(){
   const router=useRouter(),toast=useToast();
   const [view,setView]=useState<HotView>(DEFAULT_VIEW),[ready,setReady]=useState(false);
   const [entry,setEntry]=useState<''|'manual'|'article'>(''),[formula,setFormula]=useState<Formula|null>(null);
+  const [template,setTemplate]=useState<PendingTemplate|null>(null);
+  useEffect(()=>setTemplate(readPendingTemplate()),[]);
   // The view lives in the address, so a reload or going back keeps the tab, type, window and keyword.
   // A formula picked in 对标拆解 is kept on the server until the next chosen topic takes it.
   useEffect(()=>{request<{formula:Formula|null}>('/api/studio/formula/carry').then(r=>setFormula(r.formula)).catch(()=>{});},[]);
@@ -46,6 +50,9 @@ export default function Studio(){
     </div>
     {formula&&<p className="hint formula-carried">已选爆款公式「{formula.name}」（{formula.steps.length} 步），定下选题时会一起带上。
       <button type="button" className="link-button" onClick={()=>void request('/api/studio/formula/carry',{formula:null}).then(()=>setFormula(null))}>不带了</button></p>}
+    {template?<p className="hint formula-carried">已选模版「{template.name}」：定下选题后，文稿按它的结构写、画面按它的版式出。
+      <button type="button" className="link-button" onClick={()=>{writePendingTemplate(null);setTemplate(null);}}>不用模版</button></p>
+      :<p className="hint formula-carried">想按成熟的结构做？先去 <Link href="/templates">模版库</Link> 挑一个，也可以写文稿时再选。</p>}
     <div className="studio-tabs" role="tablist">
       {TABS.map(t=><button key={t.id} role="tab" aria-selected={view.tab===t.id} className={`studio-tab${view.tab===t.id?' active':''}`} onClick={()=>change({...view,tab:t.id})}>{t.label}</button>)}
     </div>

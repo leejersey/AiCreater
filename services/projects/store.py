@@ -194,7 +194,7 @@ class Store:
         return file
 
     def create_project(self, title, source_text, owner_id=None, teaching_style=None, manuscript_format='plain', theme_id=None, origin=None,
-                       evidence=None, review_required=False, topic_id=None):
+                       evidence=None, review_required=False, topic_id=None, template=None):
         document = None
         if manuscript_format == 'markdown':
             from services.workflow.manuscript_document import parse_document, narration_text
@@ -227,6 +227,8 @@ class Store:
             config['review'] = {'required': True}  # voicing and generation wait for a passed content review
         if document is not None:
             config['manuscript'] = document
+        if template is not None:
+            config['template'] = template  # the video template it follows (a snapshot: deleting the template keeps it)
         with self.connection() as conn:
             if topic_id is not None:
                 # The chosen topic the video starts from (选题台): the creator's own, then linked to this course.

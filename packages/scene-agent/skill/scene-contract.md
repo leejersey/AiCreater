@@ -29,6 +29,19 @@ export default function Scene({frame, fps, width, height, theme, timing}: SceneP
 - Render a single root `<svg>`. HTML outside it is not measured by the geometry audit.
 - Everything must be a pure function of `frame`. Same frame, same picture.
 
+## Words
+
+Put every word the scene shows in one top-level constant, and read it from there:
+
+```tsx
+type Content = {title: string; steps: {label: string; note?: string}[]};
+const content: Content = {"title": "三步接入", "steps": [{"label": "装工具", "note": "一行命令"}]};
+```
+
+Only plain data inside (strings, numbers, true/false, lists and objects of them): the person can then change the words
+and the scene is re-rendered without a new run. Lay text out so a somewhat longer word still fits (`fitSize`,
+`wrapLines` from the kit).
+
 ## Timing
 
 The voice-over can be re-recorded (another voice, another speed) without generating the scene again, so the scene must

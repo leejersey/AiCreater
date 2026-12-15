@@ -1,0 +1,10 @@
+{
+  "id": "concept",
+  "name": "概念拆解",
+  "use": "解释一个概念：一句定义，再拆成几个组成部分",
+  "fields": {
+    "term": {"type": "text", "label": "概念", "max": 12},
+    "definition": {"type": "text", "label": "定义", "max": 54},
+    "parts": {"type": "list", "label": "组成部分", "max": 10, "items": [2, 4]}
+  }
+}

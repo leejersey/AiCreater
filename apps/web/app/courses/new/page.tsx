@@ -20,6 +20,7 @@ import {isTeachingStyle, type TeachingStyle} from '../../../lib/teaching-style';
 import {parseThemes,suggestTheme,type ThemeSummary} from '../../../lib/themes';
 import {Ideation} from './Ideation';
 import {StoryboardEditor} from './StoryboardEditor';
+import {TemplateBar,TemplatePicker} from './TemplatePicker';
 import {ArticleConvertModal,CritiqueModal,PersonaModal} from './CreatorToolsModals';
 import {emptyIdeation,toOrigin,toPlan} from '../../../lib/ideation';
 import {replaceFirstOpening,type ManuscriptHook} from '../../../lib/research';
@@ -73,7 +74,7 @@ export default function NewCourse(){
   const [rewritingId,setRewritingId]=useState<string|null>(null);
   const [personas,setPersonas]=useState<PersonaProfile[]>([]);
   const [activePersonaId,setActivePersonaId]=useState('');
-  const [personaOpen,setPersonaOpen]=useState(false);
+  const [personaOpen,setPersonaOpen]=useState(false),[templateOpen,setTemplateOpen]=useState(false);
   const [critiqueOpen,setCritiqueOpen]=useState(false);
   const [reviewDismissed,setReviewDismissed]=useState<Record<string,true>>({});
   const [contentReview,setContentReview]=useState<ReviewResult|null>(null),[contentReviewing,setContentReviewing]=useState(false),[contentReviewOpen,setContentReviewOpen]=useState(false);
@@ -235,7 +236,7 @@ export default function NewCourse(){
     <form id="new-course-form" onSubmit={async e=>{e.preventDefault();if(blocked)return;setBusy(true);setError('');
       try{const style=isTeachingStyle(draft.value.teaching_style)?draft.value.teaching_style:'popular';
       const origin=toOrigin(topic,draft.value.notes??'',ideation,draft.value.formula??undefined);
-      const project=await request<Project>('/api/projects',{...(draft.value.topic_id?{topic_id:draft.value.topic_id}:{}),title:courseTitle,source_text:draft.value.source,mode:'script',teaching_style:style,manuscript_format:manuscriptFormat,...(themeId?{theme_id:themeId}:{}),...(origin?{origin}:{}),...(draft.value.research?{research:draft.value.research}:{})});draft.clear();router.replace('/courses/'+project.id);}
+      const project=await request<Project>('/api/projects',{...(draft.value.topic_id?{topic_id:draft.value.topic_id}:{}),...(draft.value.template?{template_id:draft.value.template.id}:{}),title:courseTitle,source_text:draft.value.source,mode:'script',teaching_style:style,manuscript_format:manuscriptFormat,...(themeId?{theme_id:themeId}:{}),...(origin?{origin}:{}),...(draft.value.research?{research:draft.value.research}:{})});draft.clear();router.replace('/courses/'+project.id);}
       catch(e){setError(e instanceof Error?e.message:'创建失败，输入已保留。请先检查课程列表，不要重复提交。');setBusy(false);}
     }}>
       <fieldset disabled={blocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
@@ -275,7 +276,16 @@ export default function NewCourse(){
                 <button type="button" className="link-button" disabled={blocked} onClick={()=>{const prev=draft.value.research;draft.change({research:null});toast('已清除带入的资料',{variant:'info',duration:6000,action:{label:'撤销',onClick:()=>draft.change({research:prev})}});}}>清除</button>
               </div>
               :null}
-            {draft.value.formula&&<div className="more-settings-trigger research-trigger active">
+            <TemplateBar template={draft.value.template} disabled={blocked} onPick={()=>setTemplateOpen(true)}
+              onClear={()=>{const prev={template:draft.value.template,formula:draft.value.formula};
+                // The template's structure goes with it; a formula from 对标拆解 stays.
+                draft.change({template:null,...(draft.value.formula?.name===draft.value.template?.name?{formula:null}:{})});
+                toast('已不用模版',{variant:'info',duration:6000,action:{label:'撤销',onClick:()=>draft.change(prev)}});}}/>
+            <TemplatePicker open={templateOpen} angle={draft.value.ideation?.chosen?.structure} current={draft.value.template?.id} topicId={draft.value.topic_id}
+              onClose={()=>setTemplateOpen(false)}
+              onPick={t=>{draft.change({template:{id:t.id,name:t.name},formula:t.formula});setTemplateOpen(false);
+                toast(`已套用模版「${t.name}」：大纲和文稿按它的 ${t.formula.steps.length} 步结构写`,{variant:'success'});}}/>
+            {draft.value.formula&&draft.value.formula.name!==draft.value.template?.name&&<div className="more-settings-trigger research-trigger active">
               <span>已套用爆款公式「{draft.value.formula.name}」· {draft.value.formula.steps.length} 步（大纲与文稿按它的结构写）</span>
               <button type="button" className="link-button" disabled={blocked} onClick={()=>{const prev=draft.value.formula;draft.change({formula:null});toast('已取消套用公式',{variant:'info',duration:6000,action:{label:'撤销',onClick:()=>draft.change({formula:prev})}});}}>清除</button>
             </div>}

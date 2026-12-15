@@ -1,0 +1,155 @@
+{
+ "id": "one-number",
+ "name": "一个数字讲透",
+ "summary": "用一个关键数字开场，拆开它背后的原因",
+ "categories": [
+  "商业",
+  "科普",
+  "AI"
+ ],
+ "angle": "explain",
+ "duration": [
+  60,
+  150
+ ],
+ "theme": "warm-keynote",
+ "guide": "开场大数字（带来源），然后问“为什么”，用概念拆解或流程图讲原因，再用柱状图放进对比，结尾一句金句回到数字。",
+ "formula": {
+  "name": "一个数字讲透",
+  "fits": "有一个惊人数据的话题",
+  "hook_pattern": "【数字】——这个数字背后，藏着【现象】",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 10,
+    "does": "亮出数字和来源",
+    "technique": "大数字停留"
+   },
+   {
+    "role": "机制",
+    "seconds": 30,
+    "does": "拆开数字背后的原因",
+    "technique": "概念拆解"
+   },
+   {
+    "role": "证据",
+    "seconds": 25,
+    "does": "放进对比看大小",
+    "technique": "柱状对比"
+   },
+   {
+    "role": "总结",
+    "seconds": 12,
+    "does": "一句话重新理解这个数字",
+    "technique": "金句"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 8,
+    "does": "引导收藏",
+    "technique": "行动号召"
+   }
+  ],
+  "rhythm": "数字先出现并停留，再逐层解释",
+  "visual_rules": [
+   "开场只有一个数字",
+   "数字必须有来源",
+   "拆解用流程或概念图"
+  ],
+  "ending": "回到数字，给出新的理解",
+  "variations": "可以换成“一张图讲透”",
+  "avoid": [
+   "编造或夸大数字"
+  ]
+ },
+ "layouts": [
+  [
+   "big-number"
+  ],
+  [
+   "concept",
+   "flow"
+  ],
+  [
+   "bars"
+  ],
+  [
+   "quote"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "42% 的时间在调试",
+  "chapters": [
+   {
+    "layout": "big-number",
+    "content": {
+     "label": "开发者每天花在调试上的时间",
+     "value": 42,
+     "suffix": "%",
+     "context": "比写新代码的时间还多",
+     "source": "示例数据"
+    }
+   },
+   {
+    "layout": "concept",
+    "content": {
+     "term": "调试",
+     "definition": "找到问题在哪里、为什么出错、怎么改，三件事里最花时间的是第一件",
+     "parts": [
+      "复现",
+      "定位",
+      "修改",
+      "验证"
+     ]
+    }
+   },
+   {
+    "layout": "bars",
+    "content": {
+     "title": "时间都去哪了",
+     "unit": "%",
+     "bars": [
+      {
+       "label": "写新代码",
+       "value": 32
+      },
+      {
+       "label": "调试",
+       "value": 42
+      },
+      {
+       "label": "开会沟通",
+       "value": 26
+      }
+     ],
+     "note": "示例数据"
+    }
+   },
+   {
+    "layout": "quote",
+    "content": {
+     "tag": "换个角度",
+     "quote": "省下调试时间，比写得更快更值钱",
+     "author": "本期结论"
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "先学会快速定位",
+     "action": "关注，下期讲调试技巧",
+     "tags": [
+      "效率"
+     ]
+    }
+   }
+  ]
+ }
+}

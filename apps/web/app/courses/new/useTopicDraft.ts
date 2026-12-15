@@ -11,6 +11,7 @@ import type {ChosenTopic} from '../../../lib/hot';
 import {useLocalDraft} from '../../LocalDraft';
 import {useToast} from '../../ToastContext';
 import {useAccount} from '../../AccountSession';
+import {readPendingTemplate,writePendingTemplate,type Template} from '../../../lib/layouts';
 
 const hasContent=(v:DraftData['course'])=>!!(v.source.trim()||v.title.trim()||v.topic?.trim()||v.notes?.trim()||v.ideation?.batches.length);
 
@@ -39,6 +40,16 @@ export function useTopicDraft(initial:DraftData['course'],onError:(message:strin
       if(!hasContent(draft.value))takeTopic(t);
     }).catch(e=>onError(e instanceof Error?e.message:'读取选题失败'));
   },[topicId,draft.blocked]);
+  // A template picked in the library before this topic: applied once to this topic's draft (its structure as the formula).
+  useEffect(()=>{
+    if(!chosen||draft.blocked)return;
+    const pending=readPendingTemplate();if(!pending)return;
+    writePendingTemplate(null);
+    void request<Template>('/api/templates/'+encodeURIComponent(pending.id)).then(t=>{
+      draft.change({template:{id:t.id,name:t.name},formula:t.formula});
+      toast(`已套用模版「${t.name}」：大纲和文稿按它的 ${t.formula.steps.length} 步结构写`,{variant:'success'});
+    }).catch(e=>onError(e instanceof Error?e.message:'读取模版失败'));
+  },[chosen?.id,draft.blocked]);
   /** Start this topic's draft: the topic-specific fields come from it; audience, length, style, format and theme stay.
    *  A topic from a card brings its 讲法 already chosen: next is the outline, not another round of 讲法. */
   function takeTopic(t:ChosenTopic){

@@ -33,6 +33,54 @@ export function listOpacity(frame: number, cues: {start: number; end: number}[],
   return next ? shown * (1 - (1 - dim) * win(frame, next.start, 10, next.end)) : shown;
 }
 
+/** n beats spread over the narrated cues (pass `timing.cues` and `timing.durationInFrames`): beat k is the moment the
+ * k-th item appears and lasts until the next one. More cues than beats: each beat starts on a cue; fewer: cues are split
+ * evenly. Without cues the chapter is split evenly. */
+export function beats(cues: {start: number; end: number}[], duration: number, n: number): {start: number; end: number}[] {
+  const count = Math.max(1, Math.floor(n));
+  const first = cues.length ? cues[0].start : 0, last = cues.length ? cues[cues.length - 1].end : duration;
+  if (cues.length >= count) {
+    const starts = Array.from({length: count}, (_, k) => cues[Math.floor((k * cues.length) / count)].start);
+    return starts.map((start, k) => ({start, end: k + 1 < count ? starts[k + 1] : last}));
+  }
+  // Fewer cues than beats: cue i carries its share of beats, evenly spaced inside it.
+  const spans = cues.length ? cues : [{start: first, end: last}];
+  const out: {start: number; end: number}[] = [];
+  spans.forEach((cue, i) => {
+    const share = Math.floor((count * (i + 1)) / spans.length) - Math.floor((count * i) / spans.length);
+    for (let j = 0; j < share; j++) out.push({start: Math.round(cue.start + ((cue.end - cue.start) * j) / share), end: 0});
+  });
+  return out.map((b, k) => ({start: b.start, end: k + 1 < out.length ? out[k + 1].start : last}));
+}
+
+/** Rough rendered width of `s` at font size `size`: CJK glyphs one em, others about 0.6 em. */
+export function textWidth(s: string, size: number): number {
+  return Array.from(s).reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e80 ? size : size * 0.6), 0);
+}
+/** The largest font size up to `max` (and not below `min`) at which `s` fits in `width` px on one line. */
+export function fitSize(s: string, width: number, max: number, min = 20): number {
+  const w = textWidth(s, max);
+  return w <= width ? max : Math.max(min, Math.floor((max * width) / w));
+}
+/** `s` broken into at most `maxLines` lines no wider than `width` at `size` (the last line ends in … if it overflows). */
+export function wrapLines(s: string, width: number, size: number, maxLines = 2): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const ch of Array.from(s)) {
+    if (textWidth(line + ch, size) > width && line) {
+      lines.push(line);
+      line = ch === ' ' ? '' : ch;
+    } else line += ch;
+  }
+  if (line) lines.push(line);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  let tail = kept[maxLines - 1];
+  while (tail && textWidth(tail + '…', size) > width) tail = Array.from(tail).slice(0, -1).join('');
+  kept[maxLines - 1] = tail + '…';
+  return kept;
+}
+
 // ---- parts ---------------------------------------------------------------------------------------------------------
 
 /** A card or node: surface, outline (accent when lit), title and optional subtitle, centred at (x, y). */
@@ -139,14 +187,14 @@ export function Camera({k = 1, cx = 960, cy = 490, children}: {k?: number; cx?: 
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const textWidth = (s: string, size: number) => Array.from(s).reduce((n, ch) => n + (ch.charCodeAt(0) > 127 ? size : size * 0.6), 0);
+const badgeWidth = (s: string, size: number) => Array.from(s).reduce((n, ch) => n + (ch.charCodeAt(0) > 127 ? size : size * 0.6), 0);
 
 /** A compact pill badge centred at (x, y) for tags like "旧方案", "实测", "推荐". */
 export function Badge({id, x, y, text, theme, tone = 'accent', progress = 1, fontSize = 24}: {
   id: string; x: number; y: number; text: string; theme: KitTheme; tone?: 'accent' | 'positive' | 'negative' | 'muted'; progress?: number; fontSize?: number;
 }) {
   const p = clamp01(progress);
-  const w = Math.max(84, Math.ceil(textWidth(text, fontSize) + fontSize * 1.4));
+  const w = Math.max(84, Math.ceil(badgeWidth(text, fontSize) + fontSize * 1.4));
   const h = Math.round(fontSize * 1.75);
   const color = tone === 'positive' ? theme.positive : tone === 'negative' ? theme.negative : tone === 'muted' ? theme.muted : theme.accent;
   const fill = tone === 'accent' ? theme.accentSoft : theme.surface2;

@@ -1,0 +1,11 @@
+{
+  "id": "cta",
+  "name": "结尾号召",
+  "use": "最后一章：一句话收尾，引导收藏、关注或去做一件事",
+  "fields": {
+    "headline": {"type": "text", "label": "收尾句", "max": 16},
+    "detail": {"type": "text", "label": "补充", "max": 34, "optional": true},
+    "action": {"type": "text", "label": "行动", "max": 18},
+    "tags": {"type": "list", "label": "话题标签", "max": 8, "items": [0, 3]}
+  }
+}

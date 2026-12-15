@@ -5,7 +5,8 @@ from starlette.responses import JSONResponse
 
 API_PORT = int(os.environ.get('AICREATER_API_PORT') or 8000)  # see services/workbench.py
 HOSTS = {f'localhost:{API_PORT}', f'127.0.0.1:{API_PORT}', f'[::1]:{API_PORT}'}
-ORIGINS = {'http://localhost:3000', 'http://127.0.0.1:3000',
+WEB_PORT = int(os.environ.get('AICREATER_WEB_PORT') or 3000)  # the page, when 3000 is taken (services/workbench.py)
+ORIGINS = {f'http://localhost:{WEB_PORT}', f'http://127.0.0.1:{WEB_PORT}',
            f'http://localhost:{API_PORT}', f'http://127.0.0.1:{API_PORT}'}
 MAX_BODY = 512 * 1024
 # Video uploads stream straight to the route, which writes them to disk with its own size and time limits.

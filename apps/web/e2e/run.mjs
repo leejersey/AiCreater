@@ -5,7 +5,7 @@ import {chromium} from 'playwright-core';
 import {mkdirSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {ACCOUNT, BASE, CHROME, PAID, SHOTS, recorder} from './lib.mjs';
+import {ACCOUNT, BASE, CHROME, MOCKED, PAID, SHOTS, recorder} from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const all = readdirSync(path.join(here, 'suites')).filter(f => f.endsWith('.mjs')).sort();
@@ -19,7 +19,10 @@ const context = await browser.newContext({viewport: {width: 1440, height: 1000}}
 const page = await context.newPage();
 const errors = [], paid = [];
 page.on('pageerror', e => errors.push(e.message));
-page.on('request', r => { if (r.method() === 'POST' && PAID.test(new URL(r.url()).pathname)) paid.push(new URL(r.url()).pathname); });
+page.on('request', r => {
+  const where = new URL(r.url()).pathname;
+  if (r.method() === 'POST' && PAID.test(where) && !MOCKED.some(m => m.test(where))) paid.push(where);
+});
 try {
   await page.goto(BASE + '/login');
   await page.getByLabel('用户名').fill(ACCOUNT.username);

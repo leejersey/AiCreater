@@ -1,0 +1,15 @@
+{
+  "id": "metrics",
+  "name": "指标卡",
+  "use": "两三个关键指标并列，带变化幅度；数字必须来自文稿或证据",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "metrics": {"type": "rows", "label": "指标", "items": [2, 3], "fields": {
+      "label": {"type": "text", "label": "指标名", "max": 10},
+      "value": {"type": "number", "label": "数值", "min": -99999, "max": 99999},
+      "suffix": {"type": "text", "label": "单位", "max": 3, "optional": true},
+      "delta": {"type": "text", "label": "变化（如 +20%）", "max": 8, "optional": true}
+    }},
+    "note": {"type": "text", "label": "说明 / 来源", "max": 30, "optional": true}
+  }
+}

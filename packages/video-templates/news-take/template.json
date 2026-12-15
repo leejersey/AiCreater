@@ -1,0 +1,170 @@
+{
+ "id": "news-take",
+ "name": "新闻速评",
+ "summary": "一条新消息：发生了什么、为什么重要、对你有什么影响",
+ "categories": [
+  "AI",
+  "商业",
+  "产品"
+ ],
+ "angle": "news",
+ "duration": [
+  60,
+  120
+ ],
+ "theme": "swiss-ikb",
+ "guide": "标题卡交代事件，一张概念图说清是什么，对比说清变化，要点总结给三点影响。",
+ "formula": {
+  "name": "新闻速评",
+  "fits": "刚发布的产品、政策或行业新闻",
+  "hook_pattern": "【事件】刚刚发生，这三点你需要知道",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 8,
+    "does": "交代事件",
+    "technique": "标题卡"
+   },
+   {
+    "role": "机制",
+    "seconds": 20,
+    "does": "它是什么、改变了什么",
+    "technique": "前后对比"
+   },
+   {
+    "role": "证据",
+    "seconds": 20,
+    "does": "关键数字",
+    "technique": "指标卡"
+   },
+   {
+    "role": "总结",
+    "seconds": 15,
+    "does": "对你的三点影响",
+    "technique": "要点总结"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 6,
+    "does": "邀请讨论",
+    "technique": "提问"
+   }
+  ],
+  "rhythm": "快节奏，每点 15 秒以内",
+  "visual_rules": [
+   "开场标题卡写清事件",
+   "影响用指标卡或对比",
+   "不超过三个要点"
+  ],
+  "ending": "一句判断，邀请讨论",
+  "variations": "可以加一段“我的预测”",
+  "avoid": [
+   "标题党",
+   "没有来源的数据"
+  ]
+ },
+ "layouts": [
+  [
+   "title-card"
+  ],
+  [
+   "compare",
+   "concept"
+  ],
+  [
+   "metrics",
+   "bars"
+  ],
+  [
+   "summary"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "百万上下文来了",
+  "chapters": [
+   {
+    "layout": "title-card",
+    "content": {
+     "kicker": "今日速评",
+     "title": "新模型把上下文做到一百万",
+     "subtitle": "这对普通开发者意味着什么"
+    }
+   },
+   {
+    "layout": "compare",
+    "content": {
+     "headline": "以前和现在",
+     "left_title": "以前",
+     "left_items": [
+      "要自己切分文档",
+      "长对话会忘事"
+     ],
+     "right_title": "现在",
+     "right_items": [
+      "整个项目一次读完",
+      "长任务不丢上下文"
+     ],
+     "verdict": "变化在“能装下”"
+    }
+   },
+   {
+    "layout": "metrics",
+    "content": {
+     "title": "几个关键数字",
+     "metrics": [
+      {
+       "label": "上下文长度",
+       "value": 100,
+       "suffix": "万",
+       "delta": "+5 倍"
+      },
+      {
+       "label": "价格",
+       "value": 3,
+       "suffix": "元",
+       "delta": "持平"
+      }
+     ],
+     "note": "示例数据"
+    }
+   },
+   {
+    "layout": "summary",
+    "content": {
+     "title": "对你的影响",
+     "points": [
+      {
+       "head": "少写切分代码",
+       "text": "很多 RAG 场景可以简化"
+      },
+      {
+       "head": "成本要重算",
+       "text": "长输入仍然按量计费"
+      },
+      {
+       "head": "先小范围试",
+       "text": "用自己的数据验证效果"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "你会马上换吗？",
+     "action": "评论区聊聊",
+     "tags": [
+      "AI 新闻"
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "myth-fact",
+  "name": "误区与事实",
+  "use": "纠正常见误解：先摆出误区，划掉，再给出事实",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18, "optional": true},
+    "pairs": {"type": "rows", "label": "误区与事实", "items": [1, 3], "fields": {
+      "myth": {"type": "text", "label": "误区", "max": 16},
+      "fact": {"type": "text", "label": "事实", "max": 16}
+    }}
+  }
+}

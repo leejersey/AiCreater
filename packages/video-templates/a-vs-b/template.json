@@ -1,0 +1,168 @@
+{
+ "id": "a-vs-b",
+ "name": "A 还是 B",
+ "summary": "两种方案正面对比，给出选择标准",
+ "categories": [
+  "编程",
+  "产品",
+  "AI"
+ ],
+ "angle": "compare",
+ "duration": [
+  90,
+  180
+ ],
+ "theme": "swiss-ikb",
+ "guide": "开场直接给出结论（谁更适合谁），中段按维度对比，每个维度一张对比卡或柱状图，结尾给“如果你是……就选……”的清单。",
+ "formula": {
+  "name": "A 还是 B",
+  "fits": "观众在两个工具 / 方案之间纠结",
+  "hook_pattern": "【A】和【B】到底选哪个？看完这期你就知道",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 10,
+    "does": "说出纠结的场景，先给一句结论",
+    "technique": "先结论"
+   },
+   {
+    "role": "机制",
+    "seconds": 35,
+    "does": "按两三个维度并排对比",
+    "technique": "同一维度左右对齐"
+   },
+   {
+    "role": "证据",
+    "seconds": 25,
+    "does": "用一组数字或一个实测对比",
+    "technique": "柱状对比"
+   },
+   {
+    "role": "总结",
+    "seconds": 20,
+    "does": "给出选择清单",
+    "technique": "逐条打勾"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 8,
+    "does": "邀请评论自己的选择",
+    "technique": "提问互动"
+   }
+  ],
+  "rhythm": "先结论后展开，每个维度 15–20 秒",
+  "visual_rules": [
+   "左右两栏对照，同一维度对齐",
+   "数字用柱状图，不用表格",
+   "最后给选择清单"
+  ],
+  "ending": "一句话选择标准",
+  "variations": "可以扩展成三方对比，用柱状图",
+  "avoid": [
+   "拉踩，只说一方优点"
+  ]
+ },
+ "layouts": [
+  [
+   "question",
+   "title-card"
+  ],
+  [
+   "compare"
+  ],
+  [
+   "bars",
+   "metrics"
+  ],
+  [
+   "checklist"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "Cursor 还是 Claude Code",
+  "chapters": [
+   {
+    "layout": "question",
+    "content": {
+     "question": "写代码用 Cursor 还是 Claude Code？",
+     "answers": [
+      "都差不多？",
+      "贵的更好？"
+     ],
+     "reveal": "看你怎么干活"
+    }
+   },
+   {
+    "layout": "compare",
+    "content": {
+     "headline": "两种工作方式",
+     "left_title": "编辑器内",
+     "left_items": [
+      "边写边补全",
+      "改动看得见",
+      "适合小步修改"
+     ],
+     "right_title": "终端 Agent",
+     "right_items": [
+      "整件事交给它",
+      "自己跑测试",
+      "适合大改动"
+     ],
+     "verdict": "差别在谁来驱动"
+    }
+   },
+   {
+    "layout": "bars",
+    "content": {
+     "title": "同一个需求的完成时间",
+     "unit": "分钟",
+     "bars": [
+      {
+       "label": "手写",
+       "value": 95
+      },
+      {
+       "label": "编辑器内",
+       "value": 40
+      },
+      {
+       "label": "终端 Agent",
+       "value": 22
+      }
+     ],
+     "note": "示例数据"
+    }
+   },
+   {
+    "layout": "checklist",
+    "content": {
+     "title": "这样选",
+     "items": [
+      "改几行代码：编辑器内",
+      "跨文件重构：终端 Agent",
+      "需要你盯着看：编辑器内",
+      "能写测试验证：终端 Agent"
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "你选哪一个？",
+     "action": "评论区说说你的理由",
+     "tags": [
+      "AI 编程",
+      "工具"
+     ]
+    }
+   }
+  ]
+ }
+}

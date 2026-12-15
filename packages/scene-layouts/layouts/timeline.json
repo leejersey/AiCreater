@@ -1,0 +1,13 @@
+{
+  "id": "timeline",
+  "name": "时间线",
+  "use": "按时间推进的演变、历史、版本或阶段",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "events": {"type": "rows", "label": "节点", "items": [3, 6], "fields": {
+      "label": {"type": "text", "label": "时间 / 阶段", "max": 6},
+      "note": {"type": "text", "label": "发生了什么", "max": 10, "optional": true}
+    }},
+    "takeaway": {"type": "text", "label": "结论", "max": 30, "optional": true}
+  }
+}

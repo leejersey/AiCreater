@@ -15,8 +15,10 @@ export default async function ({page, check}) {
   } else check(true, 'no breakdowns to try deleting (skipped)');
   const t = (await api(page, '/api/studio/chosen', {origin: 'manual', title: '归档测试选题甲'})).body;
   await page.goto(BASE + '/studio?tab=mine'); await page.locator('.my-topics-panel').waitFor();
-  await page.getByLabel('搜索我的选题').fill('归档测试选题甲'); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
-  check(await page.locator('.my-topics li').count() === 1, 'search finds the topic');
+  await page.getByLabel('搜索我的选题').fill('归档测试选题甲'); await page.keyboard.press('Enter');
+  // The filtered list arrives with the next fetch: wait for it rather than a fixed time.
+  const found = await page.waitForFunction(() => document.querySelectorAll('.my-topics li').length === 1, null, {timeout: 8000}).then(() => true, () => false);
+  check(found, 'search finds the topic');
   await page.locator('.my-topics li').first().getByRole('button', {name: '归档'}).click(); await page.waitForTimeout(600);
   check(await page.locator('.my-topics li').count() === 0, 'an archived topic leaves the list');
   await page.getByLabel(/看已归档/).check(); await page.locator('.my-topics li').first().waitFor();

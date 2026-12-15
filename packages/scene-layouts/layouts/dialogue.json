@@ -1,0 +1,13 @@
+{
+  "id": "dialogue",
+  "name": "对话",
+  "use": "人和 AI、用户和产品、两个角色之间的几句对话",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18, "optional": true},
+    "messages": {"type": "rows", "label": "对话", "items": [2, 4], "fields": {
+      "speaker": {"type": "text", "label": "说话人", "max": 8},
+      "text": {"type": "text", "label": "内容", "max": 30},
+      "side": {"type": "choice", "label": "位置", "options": ["left", "right"]}
+    }}
+  }
+}

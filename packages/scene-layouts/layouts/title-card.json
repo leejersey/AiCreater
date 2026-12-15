@@ -1,0 +1,11 @@
+{
+  "id": "title-card",
+  "name": "章节标题卡",
+  "use": "开场或章节开头：点明这一章讲什么",
+  "fields": {
+    "index": {"type": "text", "label": "编号", "max": 4, "optional": true},
+    "kicker": {"type": "text", "label": "小标题", "max": 12, "optional": true},
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "subtitle": {"type": "text", "label": "副标题", "max": 30, "optional": true}
+  }
+}

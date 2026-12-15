@@ -17,6 +17,7 @@ from services.api.common import Body, InvalidInput, evidence_pack, owner, provid
 from services.api.manuscripts import router as manuscript_routes
 from services.api.review import router as review_routes
 from services.api.studio import router as studio_routes
+from services.api.templates import router as template_routes
 from services.api.visual import router as visual_routes
 from services.visual.store import VisualJobs
 from services.visual.course_review import CourseReview
@@ -44,6 +45,7 @@ class CreateProject(Body):
     evidence: list[dict] | None = Field(default=None, max_length=40)  # further evidence {text, source?}
     review: bool = False  # require a passed content review even without evidence
     topic_id: str | None = Field(default=None, max_length=40)  # the chosen topic (选题台) the video starts from
+    template_id: str | None = Field(default=None, max_length=40)  # the video template it follows (built-in id or own uuid)
 
 
 
@@ -108,7 +110,7 @@ def create_app(store=None, *, authentication=True):
     app = FastAPI(title='Teaching Projects', lifespan=lifespan, docs_url=None, redoc_url=None,
                   dependencies=[Depends(access)])
     app.state.authentication = authentication
-    for routes in (account_routes, visual_routes, manuscript_routes, studio_routes, review_routes, activity_routes):
+    for routes in (account_routes, visual_routes, manuscript_routes, studio_routes, template_routes, review_routes, activity_routes):
         app.include_router(routes)
     app.add_middleware(CORSMiddleware, allow_origins=sorted(ORIGINS),
                        allow_methods=['GET', 'POST', 'PATCH'], allow_headers=['Content-Type'])
@@ -159,9 +161,13 @@ def create_app(store=None, *, authentication=True):
     @app.post('/api/projects', status_code=201)
     def create(body: CreateProject, request: Request):
         evidence = evidence_pack(body.research, body.evidence)
+        template = None
+        if body.template_id is not None:
+            from services.studio.templates import Templates
+            template = Templates(request.app.state.store).snapshot(owner(request), body.template_id)
         project = request.app.state.store.create_project(body.title, body.source_text,
-            owner(request), teaching_style=body.teaching_style, theme_id=body.theme_id, origin=body.origin,
-            evidence=evidence, review_required=body.review, topic_id=body.topic_id,
+            owner(request), teaching_style=body.teaching_style, theme_id=body.theme_id if body.theme_id is not None else (template or {}).get('theme'),
+            origin=body.origin, evidence=evidence, review_required=body.review, topic_id=body.topic_id, template=template,
             **({'manuscript_format': 'markdown'} if body.manuscript_format == 'markdown' else {}))
         # Chapters right away (free, local): the workbench opens ready to voice.
         return request.app.state.visual.prepare(project['id'], project['revision'])

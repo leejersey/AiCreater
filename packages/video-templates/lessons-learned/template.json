@@ -1,0 +1,164 @@
+{
+ "id": "lessons-learned",
+ "name": "我踩过的坑",
+ "summary": "用亲身经历讲几个教训，真实可信",
+ "categories": [
+  "编程",
+  "产品",
+  "商业"
+ ],
+ "angle": "journey",
+ "duration": [
+  90,
+  210
+ ],
+ "theme": "paper-press",
+ "guide": "用时间线讲经过，用对话还原关键时刻，每个教训一条“误区与事实”，结尾给清单。",
+ "formula": {
+  "name": "我踩过的坑",
+  "fits": "经验分享、复盘",
+  "hook_pattern": "我花了【代价】才明白的【数量】件事",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 12,
+    "does": "说出代价，引起好奇",
+    "technique": "代价开场"
+   },
+   {
+    "role": "冲突",
+    "seconds": 30,
+    "does": "还原事情经过",
+    "technique": "时间线"
+   },
+   {
+    "role": "转折",
+    "seconds": 30,
+    "does": "关键时刻的对话",
+    "technique": "对话气泡"
+   },
+   {
+    "role": "总结",
+    "seconds": 25,
+    "does": "教训清单",
+    "technique": "逐条打勾"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 8,
+    "does": "邀请分享",
+    "technique": "提问互动"
+   }
+  ],
+  "rhythm": "故事先行，每个教训一个画面",
+  "visual_rules": [
+   "时间线交代经过",
+   "教训用清单逐条出现",
+   "对话气泡还原现场"
+  ],
+  "ending": "把教训收成可执行的清单",
+  "variations": "可以改成“如果重来一次”",
+  "avoid": [
+   "只讲情绪没有方法"
+  ]
+ },
+ "layouts": [
+  [
+   "big-number",
+   "title-card"
+  ],
+  [
+   "timeline",
+   "dialogue"
+  ],
+  [
+   "dialogue"
+  ],
+  [
+   "checklist"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "一个脚本删光了数据",
+  "chapters": [
+   {
+    "layout": "big-number",
+    "content": {
+     "label": "因为一个自动化脚本，我损失了",
+     "value": 3,
+     "suffix": "天",
+     "context": "所有测试数据被清空",
+     "source": "亲身经历"
+    }
+   },
+   {
+    "layout": "timeline",
+    "content": {
+     "title": "那三天发生了什么",
+     "events": [
+      {
+       "label": "周一",
+       "note": "让 AI 清理日志"
+      },
+      {
+       "label": "周二",
+       "note": "发现数据没了"
+      },
+      {
+       "label": "周三",
+       "note": "从备份恢复"
+      }
+     ],
+     "takeaway": "它只是照字面执行了我的话"
+    }
+   },
+   {
+    "layout": "dialogue",
+    "content": {
+     "title": "问题出在这句话",
+     "messages": [
+      {
+       "speaker": "我",
+       "text": "把没用的文件都删掉",
+       "side": "right"
+      },
+      {
+       "speaker": "AI",
+       "text": "好的，已删除 tmp、logs、data",
+       "side": "left"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "checklist",
+    "content": {
+     "title": "从那以后我会",
+     "items": [
+      "删除前先列出清单",
+      "只给它需要的目录",
+      "重要数据每天备份",
+      "先在副本上试"
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "你踩过什么坑？",
+     "action": "评论区分享，一起避坑",
+     "tags": [
+      "复盘"
+     ]
+    }
+   }
+  ]
+ }
+}

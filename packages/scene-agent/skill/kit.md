@@ -6,7 +6,7 @@ Tested parts you can import into Scene.tsx, so you spend turns on the idea inste
 import {
   Box, Arrow, Doc, Cross, Check, Strike, Bar, Counter, Spotlight, Camera,
   Badge, MetricCard, Terminal, Timeline, CompareCard, QuoteCard, SpeechBubble,
-  ease, win, at, listOpacity
+  ease, win, at, listOpacity, beats, textWidth, fitSize, wrapLines
 } from './kit';
 ```
 
@@ -52,6 +52,18 @@ cue its own action (something crossed out, filling up, moving, lighting up).
 | `win(frame, a, dur, cueEnd, curve?)` | 0→1 from a over dur frames, always done 2 frames before `cueEnd` |
 | `at(cue, f)` | the frame at fraction f of a cue (0 start, 1 end): phases that stretch with the sentence |
 | `listOpacity(frame, cues, k, dim?)` | opacity of an item spoken in cue k: hidden before, 1 while spoken, `dim` (0.4) after |
+| `beats(timing.cues, timing.durationInFrames, n)` | n `{start, end}` windows spread over the cues, for n items whatever the number of sentences |
+
+## Text helpers
+
+| Helper | Returns |
+| --- | --- |
+| `textWidth(s, size)` | rough width of `s` at `size` (CJK one em, others 0.6 em) |
+| `fitSize(s, width, max, min?)` | the largest font size up to `max` at which `s` fits in `width` on one line |
+| `wrapLines(s, width, size, maxLines?)` | `s` broken into lines no wider than `width`; the last one ends in … if it overflows |
+
+Keep a scene's words in one top-level `const content = {…}` (plain strings, numbers and lists, typed:
+`const content: Content = {…}`), and read them from there: the person can then edit the words without a new run.
 
 ## Parts
 

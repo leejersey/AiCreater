@@ -1,0 +1,9 @@
+{
+  "id": "checklist",
+  "name": "清单",
+  "use": "逐条打勾的清单：检查项、要点、注意事项",
+  "fields": {
+    "title": {"type": "text", "label": "标题", "max": 18},
+    "items": {"type": "list", "label": "清单项", "max": 20, "items": [3, 6]}
+  }
+}

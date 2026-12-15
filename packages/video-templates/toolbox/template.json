@@ -1,0 +1,170 @@
+{
+ "id": "toolbox",
+ "name": "工具清单",
+ "summary": "推荐几个工具，每个说清适合谁",
+ "categories": [
+  "AI",
+  "产品",
+  "编程"
+ ],
+ "angle": "list",
+ "duration": [
+  90,
+  180
+ ],
+ "theme": "warm-keynote",
+ "guide": "标题卡点题，每个工具用概念卡或步骤卡讲“它做什么、适合谁”，最后清单按场景给建议。",
+ "formula": {
+  "name": "工具清单",
+  "fits": "工具推荐、资源合集",
+  "hook_pattern": "做【事情】，这【数量】个工具就够了",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 8,
+    "does": "点出场景和数量",
+    "technique": "标题卡"
+   },
+   {
+    "role": "机制",
+    "seconds": 40,
+    "does": "逐个介绍工具",
+    "technique": "编号卡片"
+   },
+   {
+    "role": "证据",
+    "seconds": 25,
+    "does": "它们怎么串起来",
+    "technique": "流程图"
+   },
+   {
+    "role": "总结",
+    "seconds": 20,
+    "does": "按场景选",
+    "technique": "清单"
+   },
+   {
+    "role": "行动引导",
+    "seconds": 6,
+    "does": "引导收藏",
+    "technique": "行动号召"
+   }
+  ],
+  "rhythm": "每个工具 20 秒，用法 + 适合谁",
+  "visual_rules": [
+   "每个工具一张卡，编号贯穿",
+   "用对比说清差别",
+   "结尾给选择表"
+  ],
+  "ending": "给一张“按场景选工具”的清单",
+  "variations": "可以改成“按预算选”",
+  "avoid": [
+   "堆砌工具不给场景"
+  ]
+ },
+ "layouts": [
+  [
+   "title-card"
+  ],
+  [
+   "summary",
+   "steps"
+  ],
+  [
+   "flow"
+  ],
+  [
+   "checklist"
+  ],
+  [
+   "cta"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "四个做视频的 AI 工具",
+  "chapters": [
+   {
+    "layout": "title-card",
+    "content": {
+     "index": "4",
+     "kicker": "工具清单",
+     "title": "做视频，这四个 AI 工具就够了",
+     "subtitle": "从脚本到成片"
+    }
+   },
+   {
+    "layout": "summary",
+    "content": {
+     "title": "四个工具",
+     "points": [
+      {
+       "head": "写脚本",
+       "text": "对话模型，先列大纲"
+      },
+      {
+       "head": "配音",
+       "text": "语音合成，选两个音色"
+      },
+      {
+       "head": "画面",
+       "text": "动画生成，按句对齐"
+      },
+      {
+       "head": "剪辑",
+       "text": "加字幕和背景音乐"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "flow",
+    "content": {
+     "title": "串起来用",
+     "nodes": [
+      {
+       "label": "脚本",
+       "note": "对话模型"
+      },
+      {
+       "label": "配音",
+       "note": "语音合成"
+      },
+      {
+       "label": "画面",
+       "note": "动画生成"
+      },
+      {
+       "label": "成片",
+       "note": "剪辑导出"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "checklist",
+    "content": {
+     "title": "这样选",
+     "items": [
+      "只要口播：脚本 + 配音",
+      "讲知识：再加动画画面",
+      "发多平台：最后统一剪辑"
+     ]
+    }
+   },
+   {
+    "layout": "cta",
+    "content": {
+     "headline": "收藏这份清单",
+     "action": "关注，下期讲每个工具的细节",
+     "tags": [
+      "工具"
+     ]
+    }
+   }
+  ]
+ }
+}

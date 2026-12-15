@@ -1,0 +1,159 @@
+{
+ "id": "how-it-works",
+ "name": "原理拆解",
+ "summary": "把一个概念或系统拆开讲清楚",
+ "categories": [
+  "AI",
+  "科普",
+  "编程"
+ ],
+ "angle": "explain",
+ "duration": [
+  120,
+  240
+ ],
+ "theme": "blueprint",
+ "guide": "提问开场，概念拆解给定义和组成，流程图讲一次完整运行，误区与事实纠正常见误解，金句收尾。",
+ "formula": {
+  "name": "原理拆解",
+  "fits": "“它到底是怎么工作的”类话题",
+  "hook_pattern": "【东西】每天都在用，但它到底是怎么工作的？",
+  "steps": [
+   {
+    "role": "钩子",
+    "seconds": 10,
+    "does": "提出“到底怎么工作”",
+    "technique": "提问"
+   },
+   {
+    "role": "机制",
+    "seconds": 35,
+    "does": "定义和组成",
+    "technique": "概念拆解"
+   },
+   {
+    "role": "机制",
+    "seconds": 35,
+    "does": "一次完整的运行",
+    "technique": "流程图"
+   },
+   {
+    "role": "转折",
+    "seconds": 25,
+    "does": "最常见的误解",
+    "technique": "误区与事实"
+   },
+   {
+    "role": "总结",
+    "seconds": 12,
+    "does": "一句话复述",
+    "technique": "金句"
+   }
+  ],
+  "rhythm": "由浅入深，先比喻后结构",
+  "visual_rules": [
+   "先定义再拆解",
+   "流程图展示数据怎么走",
+   "每个部件只讲一个职责"
+  ],
+  "ending": "一句话复述原理",
+  "variations": "可以加“常见误解”一段",
+  "avoid": [
+   "术语堆砌不解释"
+  ]
+ },
+ "layouts": [
+  [
+   "question"
+  ],
+  [
+   "concept"
+  ],
+  [
+   "flow"
+  ],
+  [
+   "myth-fact"
+  ],
+  [
+   "quote"
+  ]
+ ],
+ "pacing": {
+  "transition": "crossfade",
+  "hold_seconds": 0.5
+ },
+ "example": {
+  "title": "RAG 是怎么工作的",
+  "chapters": [
+   {
+    "layout": "question",
+    "content": {
+     "question": "你每天都在用的 AI 搜索，是怎么找到答案的？",
+     "answers": [
+      "它背下了整个互联网？",
+      "它实时上网搜？"
+     ],
+     "reveal": "都只对了一半"
+    }
+   },
+   {
+    "layout": "concept",
+    "content": {
+     "term": "RAG",
+     "definition": "先从资料库里找到相关内容，再让模型根据这些内容回答",
+     "parts": [
+      "切分",
+      "检索",
+      "拼接",
+      "生成"
+     ]
+    }
+   },
+   {
+    "layout": "flow",
+    "content": {
+     "title": "一次提问的旅程",
+     "nodes": [
+      {
+       "label": "你的问题",
+       "note": "变成向量"
+      },
+      {
+       "label": "检索",
+       "note": "找最像的片段"
+      },
+      {
+       "label": "拼接",
+       "note": "放进提示词"
+      },
+      {
+       "label": "回答",
+       "note": "带上出处"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "myth-fact",
+    "content": {
+     "title": "常见误解",
+     "pairs": [
+      {
+       "myth": "资料越多回答越准",
+       "fact": "找得准比放得多重要"
+      }
+     ]
+    }
+   },
+   {
+    "layout": "quote",
+    "content": {
+     "tag": "一句话",
+     "quote": "RAG 就是开卷考试：先翻书，再答题",
+     "author": "本期结论"
+    }
+   }
+  ]
+ }
+}

@@ -134,3 +134,12 @@ CREATE TABLE IF NOT EXISTS search_calls (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS search_calls_owner_idx ON search_calls(owner_id, created_at DESC);
+-- 2026-12-14：我的模版（从爆款公式或复刻存下的整片做法；内置模版在 packages/video-templates，不进数据库）。
+CREATE TABLE IF NOT EXISTS video_templates (
+    id uuid PRIMARY KEY,
+    owner_id uuid REFERENCES users(id) ON DELETE CASCADE,
+    source text NOT NULL CHECK (source IN ('formula', 'recreate', 'manual')),
+    spec jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS video_templates_owner_idx ON video_templates(owner_id, created_at DESC);
