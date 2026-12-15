@@ -217,7 +217,8 @@ def _compile_batch(items: list[dict]) -> dict[str, tuple[str | None, str | None]
         return {}
     node_bin = os.environ.get('AICREATER_NODE_BIN', 'node')
     proc = subprocess.run(
-        [node_bin, str(COMPILE_SCRIPT)],
+        # tsx loads the scene contract (TypeScript) the compiler checks every source against.
+        [node_bin, '--import', 'tsx', str(COMPILE_SCRIPT)],
         input=json.dumps({'items': items}, ensure_ascii=False),
         capture_output=True,
         text=True,

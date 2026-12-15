@@ -98,5 +98,21 @@ class LiveScenesTests(unittest.TestCase):
                 self.assertIn('不允许导入模块', c2['error'] or '')
 
 
+    def test_the_scene_contract_refuses_globals_that_a_regex_would_miss(self):
+        """Compiled with the export's checkSource: a global reached through string concatenation is refused. (What static
+        checks cannot catch still only runs in the sandboxed preview frame, with no cookies or access to the API.)"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scenes_dir = root / 'ws-proj' / 'scenes'
+            scenes_dir.mkdir(parents=True)
+            (scenes_dir / 'chapter-1.tsx').write_text(
+                "import React from 'react';\n"
+                "export default function Scene() { const f = globalThis['fet' + 'ch']; return <svg/>; }\n", encoding='utf-8')
+            with mock.patch.object(live_scenes, 'AGENT_ROOT', root):
+                c1 = live_scenes.build_live_scenes(_sample_project(project_id='ws-proj'))['chapters']['s1']
+            self.assertIsNone(c1['code'])
+            self.assertIn('globalThis', c1['error'] or '')
+
+
 if __name__ == '__main__':
     unittest.main()

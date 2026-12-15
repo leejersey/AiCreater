@@ -1,9 +1,8 @@
 'use client';
-// Executes compiled CJS Scene components (17 built-in layouts + custom workspace Scene.tsx) at 30fps inside
-// @remotion/player with a strict require allowlist (react, remotion, ./kit) and a React ErrorBoundary.
+// Shows compiled Scene components (17 built-in layouts + custom workspace Scene.tsx) at 30fps inside @remotion/player.
+// The scene code itself runs in a sandboxed iframe (apps/web/live-runtime), never in this page.
 import React from 'react';
 import * as Remotion from 'remotion';
-import * as SceneKit from '../../../../packages/scene-kit/kit';
 import type {KitTheme} from '../../../../packages/scene-kit/kit';
 
 export type {KitTheme};
@@ -36,50 +35,34 @@ export type SceneTiming = {
   cues: {start: number; end: number}[];
 };
 
-type SceneComponent = React.ComponentType<{
-  frame: number;
-  fps: number;
-  width: number;
-  height: number;
-  theme: KitTheme;
-  timing: SceneTiming;
-}>;
-
-type CompiledSlot = {Component?: SceneComponent; error?: string};
-
-const MODULE_CACHE = new Map<string, CompiledSlot>();
-const CACHE_LIMIT = 256;
-
-function safeRequire(id: string): unknown {
-  if (id === 'react') return React;
-  if (id === 'remotion') return Remotion;
-  if (id === './kit') return SceneKit;
-  throw new Error(`实时预览不允许导入模块「${id}」（仅允许 react / remotion / ./kit）`);
+/** Runs one compiled Scene in a sandboxed iframe (opaque origin: no cookies, no storage, no access to this page or the
+ *  API), sized 1920×1080 like the composition; the frame and props are posted on every frame. Errors come back as
+ *  messages and are shown here. Agent-written code never runs in this page. */
+function SandboxedScene({entry, props, onError}: {entry: LiveSceneEntry; props: Omit<SceneProps, 'width' | 'height'>; onError: (message: string) => void}) {
+  const frameRef = React.useRef<HTMLIFrameElement>(null);
+  const [ready, setReady] = React.useState(false);
+  React.useEffect(() => {
+    const listen = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const data = event.data as {type?: string; sha256?: string; message?: string};
+      if (data?.type === 'ready') setReady(true);
+      else if (data?.type === 'error' && data.sha256 === entry.sha256 && typeof data.message === 'string') onError(data.message);
+    };
+    window.addEventListener('message', listen);
+    return () => window.removeEventListener('message', listen);
+  }, [entry.sha256, onError]);
+  React.useEffect(() => {
+    if (ready) frameRef.current?.contentWindow?.postMessage({type: 'scene', sha256: entry.sha256, code: entry.code}, '*');
+  }, [ready, entry.sha256, entry.code]);
+  React.useEffect(() => {
+    if (ready) frameRef.current?.contentWindow?.postMessage({type: 'frame', props}, '*');
+  });
+  return <iframe ref={frameRef} title="实时画面" src="/live-runtime/frame.html" sandbox="allow-scripts"
+    // The same color-scheme on both sides: otherwise Chrome paints an opaque backdrop behind a cross-origin frame.
+    style={{position: 'absolute', left: 0, top: 0, width: 1920, height: 1080, border: 0, background: 'transparent', colorScheme: 'normal', pointerEvents: 'none'}}/>;
 }
 
-function loadSceneComponent(sha256: string, code: string): CompiledSlot {
-  const cached = MODULE_CACHE.get(sha256);
-  if (cached) return cached;
-  let slot: CompiledSlot;
-  try {
-    const exportsObj: Record<string, unknown> = {};
-    const moduleObj: {exports: Record<string, unknown>} = {exports: exportsObj};
-    const factory = new Function('require', 'exports', 'module', 'React', code);
-    factory(safeRequire, exportsObj, moduleObj, React);
-    const mod = moduleObj.exports;
-    const candidate = (typeof mod === 'function' ? mod : mod?.default) as SceneComponent | undefined;
-    if (typeof candidate !== 'function') {
-      slot = {error: '场景文件必须默认导出一个 React 组件（export default function Scene）'};
-    } else {
-      slot = {Component: candidate};
-    }
-  } catch (err) {
-    slot = {error: err instanceof Error ? err.message : String(err)};
-  }
-  if (MODULE_CACHE.size >= CACHE_LIMIT) MODULE_CACHE.clear();
-  MODULE_CACHE.set(sha256, slot);
-  return slot;
-}
+type SceneProps = {frame: number; fps: number; width: number; height: number; theme: KitTheme; timing: SceneTiming};
 
 const CAPTION_TOP = 980;
 
@@ -220,56 +203,6 @@ function SceneErrorCard({
   );
 }
 
-class SceneErrorBoundary extends React.Component<
-  {
-    resetKey: string;
-    chapterIndex: number;
-    sourcePath: string | null;
-    theme: KitTheme;
-    onAskFix?: (errorMessage: string) => void;
-    children: React.ReactNode;
-  },
-  {error: string | null}
-> {
-  constructor(props: {
-    resetKey: string;
-    chapterIndex: number;
-    sourcePath: string | null;
-    theme: KitTheme;
-    onAskFix?: (errorMessage: string) => void;
-    children: React.ReactNode;
-  }) {
-    super(props);
-    this.state = {error: null};
-  }
-
-  static getDerivedStateFromError(error: Error): {error: string} {
-    return {error: error?.message || String(error)};
-  }
-
-  componentDidUpdate(prevProps: {resetKey: string}) {
-    if (prevProps.resetKey !== this.props.resetKey && this.state.error !== null) {
-      this.setState({error: null});
-    }
-  }
-
-  render() {
-    if (this.state.error) {
-      const msg = this.state.error;
-      return (
-        <SceneErrorCard
-          chapterIndex={this.props.chapterIndex}
-          sourcePath={this.props.sourcePath}
-          message={msg}
-          theme={this.props.theme}
-          onAskFix={this.props.onAskFix ? () => this.props.onAskFix!(msg) : undefined}
-        />
-      );
-    }
-    return this.props.children;
-  }
-}
-
 export function LiveSceneRenderer({
   entry,
   chapterIndex,
@@ -293,6 +226,9 @@ export function LiveSceneRenderer({
     const loc = entry?.source_path ? `（文件 ${entry.source_path}）` : '';
     return `第 ${chapterIndex + 1} 章的实时预览画面${loc}渲染报错，请帮我修复：\n\`\`\`\n${errMsg.slice(0, 320)}\n\`\`\``;
   };
+  // An error the sandbox reported for this version of the scene (cleared when the scene changes).
+  const [failure, setFailure] = React.useState<{sha256: string; message: string} | null>(null);
+  const onError = React.useCallback((message: string) => setFailure({sha256: entry?.sha256 ?? '', message}), [entry?.sha256]);
 
   if (!entry) {
     return (
@@ -301,9 +237,8 @@ export function LiveSceneRenderer({
       </Remotion.AbsoluteFill>
     );
   }
-
-  if (entry.error || !entry.code) {
-    const errMsg = entry.error || '实时场景编译结果为空';
+  const errMsg = entry.error || (!entry.code ? '实时场景编译结果为空' : failure?.sha256 === entry.sha256 ? failure.message : null);
+  if (errMsg) {
     return (
       <SceneErrorCard
         chapterIndex={chapterIndex}
@@ -314,36 +249,11 @@ export function LiveSceneRenderer({
       />
     );
   }
-
-  const slot = loadSceneComponent(entry.sha256, entry.code);
-  if (slot.error || !slot.Component) {
-    const errMsg = slot.error || '无法实例化场景组件';
-    return (
-      <SceneErrorCard
-        chapterIndex={chapterIndex}
-        sourcePath={entry.source_path}
-        message={errMsg}
-        theme={theme}
-        onAskFix={onAskAgent ? () => onAskAgent(buildFixPrompt(errMsg)) : undefined}
-      />
-    );
-  }
-
-  const Scene = slot.Component;
   const over = decoration === 'scanlines';
-
   return (
     <Remotion.AbsoluteFill style={{background: theme.background, overflow: 'hidden'}}>
       {!over && <ThemeDecoration decoration={decoration} rule={theme.rule} />}
-      <SceneErrorBoundary
-        resetKey={entry.sha256}
-        chapterIndex={chapterIndex}
-        sourcePath={entry.source_path}
-        theme={theme}
-        onAskFix={onAskAgent ? msg => onAskAgent(buildFixPrompt(msg)) : undefined}
-      >
-        <Scene frame={frame} fps={fps} width={1920} height={1080} theme={theme} timing={timing} />
-      </SceneErrorBoundary>
+      <SandboxedScene entry={entry} props={{frame, fps, theme, timing}} onError={onError} />
       {over && <ThemeDecoration decoration={decoration} rule={theme.rule} />}
     </Remotion.AbsoluteFill>
   );

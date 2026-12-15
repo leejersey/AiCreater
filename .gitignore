@@ -42,3 +42,6 @@ examples/comparison-demo.json
 examples/comparison-demo-props.json
 examples/general-demo.json
 examples/general-demo-props.json
+
+# built by scripts/build-live-runtime.mjs before npm run web
+apps/web/public/live-runtime/

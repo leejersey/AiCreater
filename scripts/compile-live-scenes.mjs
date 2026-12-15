@@ -1,11 +1,14 @@
 // Batch-compiles Scene TSX sources (custom workspace files or built-in layouts with injected content)
 // into browser-executable CJS strings for 30fps live preview in @remotion/player.
-// Security: enforces an import/require allowlist (react, remotion, ./kit) and blocks dangerous globals.
+// Security: every source passes the scene contract the export uses (checkSource: allowed imports and APIs, no globals,
+// no external resources), plus the patterns below. The compiled code still only runs in the sandboxed preview iframe
+// (apps/web/live-runtime): these checks are guardrails, the sandbox is the boundary.
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import esbuild from 'esbuild';
 import ts from 'typescript';
+import {checkSource} from '../packages/custom-scenes/src/contract.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LAYOUT_DIR = path.join(ROOT, 'packages', 'scene-layouts', 'layouts');
@@ -80,6 +83,7 @@ function compileOne(item) {
     }
 
     validateImports(source);
+    checkSource(source);
 
     const out = esbuild.transformSync(source, {
       loader: 'tsx',
