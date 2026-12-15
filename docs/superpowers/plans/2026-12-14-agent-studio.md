@@ -2,7 +2,7 @@
 
 设计见 `docs/superpowers/specs/2026-12-14-agent-studio-design.md`。取代 `2026-12-14-templates-editing-recreate-mcp.md` 的第二至第四期（第一期保留）。分五期，每期测试通过后提交并记 CHANGELOG。付费调用（配音、检索、拆解）只在用户说「开始」后做验收；Codex / Antigravity 用用户自己的账号，跑真实会话前同样先问。
 
-进度：第一期完成（Python 单元 295、数据库 80、TS 259 全部通过；用个人令牌让真实的 Codex 经 MCP 读取模版与项目，答对）。与计划的差别：工具名不加 `aicreater_` 前缀（服务名已区分）；定制画面作为第三种免费版本 `model = 'custom'`；外部 Agent 的付费请求暂时在现有工作台顶部确认，第四期移到左侧面板。
+进度：第一期完成（Python 单元 295、数据库 80、TS 259 全部通过；用个人令牌让真实的 Codex 经 MCP 读取模版与项目，答对）。与计划的差别：工具名不加 `aicreater_` 前缀（服务名已区分）；定制画面作为第三种免费版本 `model = 'custom'`；外部 Agent 的付费请求暂时在现有工作台顶部确认，第四期移到左侧面板。第二期完成：网页后端启动真实的 Codex（50 秒）和 Antigravity（23 秒）会话，经 MCP 读出项目并答对；Codex 的用户自有 MCP 服务在我们的会话里关闭；agy 调我们自己的工具自动放行，其他权限问用户。
 
 ## 第一期：MCP 服务与令牌
 - [x] 1. 探路：录下 `codex exec --json` 和 `agy acp` 的真实输出（新建会话、续接、工具调用、权限请求、MCP 挂载），写成契约样本，确认协议细节后再定适配层的接口。
@@ -13,11 +13,11 @@
 - [x] 6. 测试：MCP 客户端走一遍 stdio 往返，覆盖工具清单、免费工具、付费工具确认前后、令牌作用域和过期。
 
 ## 第二期：Agent 会话
-- [ ] 7. `agent_sessions` / `agent_events` 表；会话管理（每个项目一个工作目录，同步 `AGENTS.md` 和 skills），进程的启停、超时和清理。
-- [ ] 8. Codex 适配：`codex exec --json --sandbox workspace-write -C <dir> -c mcp_servers.aicreater…`，用 `resume` 续接；事件转换为统一格式。
-- [ ] 9. Antigravity 适配：`agy acp`（ACP stdio）。新建会话时带上 MCP 服务；权限请求转成确认卡。
-- [ ] 10. 接口：创建会话、发消息、停止、确认 / 拒绝、事件 SSE（可以从任意序号续看）、检测本机 Agent（是否已安装、已登录、可用模型）。
-- [ ] 11. 测试：用录下的样本回放两个适配器；会话的续接与停止；付费确认走通全链路（用模拟工具）。
+- [x] 7. `agent_sessions` / `agent_events` 表；会话管理（每个项目一个工作目录，同步 `AGENTS.md` 和 skills），进程的启停、超时和清理。
+- [x] 8. Codex 适配：`codex exec --json --sandbox workspace-write -C <dir> -c mcp_servers.aicreater…`，用 `resume` 续接；事件转换为统一格式。
+- [x] 9. Antigravity 适配：`agy acp`（ACP stdio）。新建会话时带上 MCP 服务；权限请求转成确认卡。
+- [x] 10. 接口：创建会话、发消息、停止、确认 / 拒绝、事件 SSE（可以从任意序号续看）、检测本机 Agent（是否已安装、已登录、可用模型）。
+- [x] 11. 测试：用录下的样本回放两个适配器；会话的续接与停止；付费确认走通全链路（用模拟工具）。
 
 ## 第三期：skill
 - [ ] 12. `packages/agent-skills/`：`video-workflow`、`script-writing`（整理自内容 skill）、`templates`（由 `template.json` 生成）、`layouts`（由版式 JSON 生成）、`scene-craft`（整理自 Scene Agent 的 skill）。

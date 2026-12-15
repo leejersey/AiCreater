@@ -19,6 +19,7 @@ from services.api.review import router as review_routes
 from services.api.studio import router as studio_routes
 from services.api.templates import router as template_routes
 from services.api.agent_access import router as agent_access_routes
+from services.api.agent import router as agent_routes
 from services.api.visual import router as visual_routes
 from services.visual.store import VisualJobs
 from services.visual.course_review import CourseReview
@@ -114,6 +115,10 @@ def create_app(store=None, *, authentication=True):
         from services.studio.hotwall import HotWall
         app.state.hotwall = HotWall(configured)
         app.state.studio = Studio(configured)
+        from services.agent.sessions import AgentSessions
+        from services.api.local import API_PORT
+        app.state.agents = AgentSessions(configured, api=f'http://127.0.0.1:{API_PORT}')
+        app.state.agents.recover()
         from services.workflow import usage_log
         usage_log.install(configured)
         try: yield
@@ -122,7 +127,7 @@ def create_app(store=None, *, authentication=True):
     app = FastAPI(title='Teaching Projects', lifespan=lifespan, docs_url=None, redoc_url=None,
                   dependencies=[Depends(access)])
     app.state.authentication = authentication
-    for routes in (account_routes, visual_routes, manuscript_routes, studio_routes, template_routes, agent_access_routes, review_routes, activity_routes):
+    for routes in (account_routes, visual_routes, manuscript_routes, studio_routes, template_routes, agent_access_routes, agent_routes, review_routes, activity_routes):
         app.include_router(routes)
     app.add_middleware(CORSMiddleware, allow_origins=sorted(ORIGINS),
                        allow_methods=['GET', 'POST', 'PATCH'], allow_headers=['Content-Type'])
