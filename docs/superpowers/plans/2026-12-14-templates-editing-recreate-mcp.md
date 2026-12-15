@@ -1,5 +1,7 @@
 # 模版、编辑、复刻与 MCP（开发计划，2026-12-14）
 
+> 2026-12-15：第二至第四期由 `2026-12-15-agent-studio.md` 取代（左边 Agent、右边编辑；MCP 提前为核心）。下面保留原文作记录。
+
 设计见 `docs/superpowers/specs/2026-12-14-templates-editing-recreate-mcp-design.md`。按 模版 → 编辑 → 复刻 → MCP 分四期，每期测试通过后提交并记 CHANGELOG。付费调用只在用户说「开始」后做验收。
 
 进度：第一期完成并通过付费验收（2026-12-14：模版建课 → 按版式填写 → 配音并按版式生成 → 改字 → 导出；Python 单元 295、数据库 72、TS 257、浏览器 78 项全部通过，未发出付费请求）。第一期与原计划的差别：文字放在 `const content` 字面量里而不是 props（见设计 §0 实现说明）；第 10 项里的章节 `layout / content` 实际存在课程的版式计划（`config.layout_plan`）和各版本任务里；第 16 项的前半（Agent 画面的文字放进 content）已提前写进 `scene-contract` 与 `kit` skill。
