@@ -29,7 +29,13 @@ export default async function ({page, check, shot}) {
     await page.locator('.lp-editor').getByLabel(/^金句/).fill('循环比模型重要');
     await page.locator('.lp-editor').getByRole('button', {name: '保存'}).click();
     await page.locator('.ed-inspector').getByText(/「金句」/).waitFor({timeout: 10000});
-    const plan = (await api(page, '/api/projects/' + made.id + '/visual/layouts')).body;
+    // The label can show before the save has returned: wait for the saved plan itself.
+    let plan;
+    for (let i = 0; i < 40; i++) {
+      plan = (await api(page, '/api/projects/' + made.id + '/visual/layouts')).body;
+      if (plan.chapters[0]?.layout === 'quote') break;
+      await page.waitForTimeout(250);
+    }
     check(plan.chapters[0].layout === 'quote' && plan.chapters[0].content.quote === '循环比模型重要', 'a chapter\'s layout and words are saved from the studio inspector');
     await page.locator('.ed-inspector').getByRole('button', {name: '改版式'}).click();
     await page.locator('.lp-editor').getByLabel(/^金句/).fill('字'.repeat(50));

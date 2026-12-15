@@ -6,6 +6,7 @@
 
 ## 2026-12-15
 
+- **06:26** 浏览器检查跟上新界面：模版组「在检视器里保存版式」改为等接口里真的存好再断言（页面上的「金句」字样在保存返回前就会出现，原来会偶发失败）；热点墙「点卡片收进灵感篮」改为等状态变化而不是固定等 400 毫秒。用 12-15 的最新代码跑全部浏览器检查 65 项通过（沙箱预览之后）。
 - **06:09** 实时预览的画面代码改在沙箱里执行。原先 Agent 写的场景代码编译后用 `new Function` 直接在项目页里执行，与登录会话同源，编译时只有正则黑名单（`globalThis["fet"+"ch"]` 这类拼接即可绕过），可能带着用户的 cookie 调本项目接口（如提交付费配音、删除项目）。现在：场景代码只在一个 `sandbox="allow-scripts"`（不带 `allow-same-origin`）的 iframe 里运行，源为 `null`，读不到 cookie 和存储、调不通接口、碰不到父页面；页面逐帧把画面参数用 postMessage 发过去，报错传回来仍显示原来的报错卡与「发给 Agent 修复」。沙箱运行时（React、Remotion 工具函数、组件库、与导出相同的主题字体）由 `scripts/build-live-runtime.mjs` 在 `npm run web` 之前打包到 `apps/web/public/live-runtime/`（不提交），这个目录的字体带 CORS 头。编译时另加导出流程用的语法树检查 `checkSource`（编译脚本经 `node --import tsx` 运行）。真实浏览器验证：iframe 内源为 null，读 cookie、调 `/api/auth/me`、访问父页面都被拦截；画面、主题色与中文字体正常，播放与暂停逐帧都同步；顺带修掉深色页面里跨源 iframe 被 Chrome 垫白底的问题（两侧 color-scheme 一致）。测试：TS 258、Python 单元 325（新增拼接全局变量被拒、页面内不执行场景代码）全部通过。
 - **03:42** （用户提交 `757b2a2`）实时画面预览引擎：后端按章编译画面源码（定制、版式计划或自动版式，`services/visual/live_scenes.py` + `scripts/compile-live-scenes.mjs`），右侧 Remotion Player 30fps 直接播放真实场景，配音和出片之前也能看到画面；画布与 Agent 双向定位章节。
 - **02:17** （用户提交 `315b06d`）README 按暗房 Agent 工作室重写，加首页与项目页截图，删除旧流程的段落。

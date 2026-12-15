@@ -23,8 +23,9 @@ export default async function ({page, check, shot}) {
   // click and keyboard selection; quiet actions
   const first = page.locator('.hot-github .hot-items li').first();
   check(await first.locator('.hot-actions').evaluate(e => getComputedStyle(e).opacity) === '0', 'actions stay hidden until hover');
-  await first.locator('.hot-meta').click(); await page.waitForTimeout(400);
-  check(await first.getAttribute('aria-checked') === 'true', 'clicking a card puts it in the basket');
+  await first.locator('.hot-meta').click();
+  const picked = await first.evaluate(el => new Promise(done => { const t0 = Date.now(); const tick = () => el.getAttribute('aria-checked') === 'true' ? done(true) : Date.now() - t0 > 5000 ? done(false) : setTimeout(tick, 100); tick(); }));
+  check(picked, 'clicking a card puts it in the basket');
   const second = page.locator('.hot-github .hot-items li').nth(1);
   await second.focus(); await page.keyboard.press(' '); await page.waitForTimeout(500);
   check(await second.getAttribute('aria-checked') === 'true', '7 the keyboard can select a card (space)');
