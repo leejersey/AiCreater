@@ -20,9 +20,9 @@
 - [x] 11. 测试：用录下的样本回放两个适配器；会话的续接与停止；付费确认走通全链路（用模拟工具）。
 
 ## 第三期：skill
-- [ ] 12. `packages/agent-skills/`：`video-workflow`、`script-writing`（整理自内容 skill）、`templates`（由 `template.json` 生成）、`layouts`（由版式 JSON 生成）、`scene-craft`（整理自 Scene Agent 的 skill）。
-- [ ] 13. 项目里的自定义 skill（工作目录的 `skills/`），左侧输入 `/skill` 可以选。
-- [ ] 14. 测试：skill 生成脚本的输出与源文件一致；`AGENTS.md` 里列出的工具与 MCP 工具清单一致。
+- [x] 12. `packages/agent-skills/`：`video-workflow`、`script-writing`（整理自内容 skill）、`templates`（由 `template.json` 生成）、`layouts`（由版式 JSON 生成）、`scene-craft`（整理自 Scene Agent 的 skill）。
+- [x] 13. 项目里的自定义 skill（工作目录的 `skills/`），左侧输入 `/skill` 可以选。
+- [x] 14. 测试：skill 生成脚本的输出与源文件一致；`AGENTS.md` 里列出的工具与 MCP 工具清单一致。
 
 ## 第四期：项目页（左 Agent、右编辑）
 - [ ] 15. `/p/:id` 双栏布局，宽度可拖动，窄屏时上下排列。

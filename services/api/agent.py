@@ -24,6 +24,11 @@ class Message(Body):
     text: str = Field(min_length=1, max_length=8000)
 
 
+class SkillWrite(Body):
+    name: str = Field(min_length=1, max_length=40)
+    markdown: str = Field(min_length=1, max_length=32768)
+
+
 class PermissionAnswer(Body):
     option_id: str | None = Field(default=None, max_length=200)  # None refuses
 
@@ -84,3 +89,37 @@ async def events(session_id: str, request: Request, after: int = 0, stream: bool
             await asyncio.sleep(0.5)
             page = await asyncio.to_thread(agents.events, user, session_id, last)
     return StreamingResponse(feed(), media_type='text/event-stream', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+
+
+def _owned(request, project_id):
+    from services.projects.store import identifier
+    _agents(request)
+    try: key = identifier(project_id)
+    except StoreError: raise StoreError('not_found', '项目不存在') from None
+    with request.app.state.store.connection() as conn:
+        if not conn.execute('SELECT 1 FROM projects WHERE id=%s AND owner_id=%s', [key, owner(request)]).fetchone():
+            raise StoreError('not_found', '项目不存在')
+
+
+@router.get('/api/projects/{project_id}/agent/skills')
+def skills(project_id: str, request: Request):
+    from services.agent.workdir import skills as listed
+    _owned(request, project_id)
+    return JSONResponse({'skills': listed(project_id)}, headers=NO_STORE)
+
+
+@router.post('/api/projects/{project_id}/agent/skills', status_code=201)
+def write_skill(project_id: str, body: SkillWrite, request: Request):
+    from services.agent.workdir import write_skill as write
+    _owned(request, project_id)
+    try: return write(project_id, body.name, body.markdown)
+    except ValueError as problem: raise StoreError('validation', str(problem)) from None
+
+
+@router.post('/api/projects/{project_id}/agent/skills/{name}/delete')
+def delete_skill(project_id: str, name: str, request: Request):
+    from services.agent.workdir import delete_skill as delete
+    _owned(request, project_id)
+    try: return delete(project_id, name)
+    except ValueError as problem: raise StoreError('validation', str(problem)) from None
+    except FileNotFoundError: raise StoreError('not_found', '没有这个 skill') from None

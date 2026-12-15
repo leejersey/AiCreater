@@ -32,6 +32,9 @@ AGENTS_MD = """# AI Creater 项目
 - 回答用中文，简短说明你做了什么、下一步是什么。
 
 ## skill
+先读 `skills/agent/video-workflow.md`（做视频的顺序和判断）和 `skills/agent/script-writing.md`（分镜稿写法）；
+模版看 `skills/agent/templates.md`，版式看 `skills/agent/layouts.md`，写定制画面前读 `skills/scene-craft/`。
+
 {skills}
 """
 
@@ -48,8 +51,40 @@ def sync(project_id):
         if not source.is_dir(): continue
         target = skills / name
         if target.exists(): shutil.rmtree(target)
-        shutil.copytree(source, target, ignore=shutil.ignore_patterns('*.py', '__pycache__'))
+        shutil.copytree(source, target, ignore=shutil.ignore_patterns('*.py', '__pycache__', 'README.md'))
+        if name == 'agent':
+            from services.agent.skills import write
+            write(target)  # templates.md and layouts.md, generated from the repository's data
         listed += [f'- `skills/{name}/{p.relative_to(target)}`' for p in sorted(target.rglob('*.md'))]
     listed += [f'- `skills/mine/{p.relative_to(skills / "mine")}`（用户自己的）' for p in sorted((skills / 'mine').rglob('*.md'))]
     (root / 'AGENTS.md').write_text(AGENTS_MD.format(project_id=project_id, skills='\n'.join(listed) or '（暂无）'), encoding='utf-8')
     return root
+
+
+import re as _re
+SKILL_NAME = _re.compile(r'[\w\u4e00-\u9fff-]{1,40}')
+MAX_SKILL = 32 * 1024
+
+
+def skills(project_id):
+    """Every skill an agent of this project can read: the repository's and the person's own (skills/mine/)."""
+    root = sync(project_id) / 'skills'
+    return [{'name': p.stem, 'path': str(p.relative_to(root.parent)), 'mine': p.parent.name == 'mine' and p.parent.parent == root}
+            for p in sorted(root.rglob('*.md'))]
+
+
+def write_skill(project_id, name, markdown):
+    if not isinstance(name, str) or not SKILL_NAME.fullmatch(name): raise ValueError('skill 名称须为 1–40 个字母、数字、汉字或连字符')
+    if not isinstance(markdown, str) or not markdown.strip() or len(markdown.encode('utf-8')) > MAX_SKILL: raise ValueError('skill 内容须为 1–32 KB 的 Markdown')
+    path = sync(project_id) / 'skills' / 'mine' / f'{name}.md'
+    path.write_text(markdown, encoding='utf-8')
+    sync(project_id)  # list it in AGENTS.md
+    return {'name': name, 'path': str(path.relative_to(AGENT_ROOT / project_id))}
+
+
+def delete_skill(project_id, name):
+    if not isinstance(name, str) or not SKILL_NAME.fullmatch(name): raise ValueError('skill 名称无效')
+    path = AGENT_ROOT / project_id / 'skills' / 'mine' / f'{name}.md'
+    if not path.is_file(): raise FileNotFoundError(name)
+    path.unlink(); sync(project_id)
+    return {'deleted': name}
