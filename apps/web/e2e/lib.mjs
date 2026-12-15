@@ -89,3 +89,17 @@ export async function deleteCourse(page, id) {
   const p = (await api(page, '/api/projects/' + id)).body;
   if (p?.revision) await api(page, '/api/projects/' + id + '/delete', {expected_revision: p.revision, confirmed: true});
 }
+
+/** Stand-in local agents for the project page: available, a session per project, messages recorded (never a real
+ *  Codex / Antigravity run). Returns the list of messages sent. */
+export async function mockAgent(page, events = []) {
+  const sent = [];
+  const session = pid => ({id: '00000000-0000-4000-8000-000000000001', project_id: pid, agent: 'codex', model: null, state: 'idle', title: null, created_at: new Date().toISOString()});
+  await page.route('**/api/agent/available', r => r.fulfill({json: {codex: {installed: true, version: 'codex 1', signed_in: true, login_hint: ''}, agy: {installed: true, version: '1', signed_in: true, login_hint: '', models: []}}}));
+  await page.route(/\/api\/projects\/[^/]+\/agent\/sessions$/, r => r.request().method() === 'POST'
+    ? r.fulfill({status: 201, json: session(r.request().url().split('/')[5])}) : r.fulfill({json: {sessions: []}}));
+  await page.route(/\/api\/agent\/sessions\/[^/]+\/messages$/, r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({status: 202, json: {state: 'running'}}); });
+  await page.route(/\/api\/agent\/sessions\/[^/]+\/events/, r => r.fulfill({status: 200, headers: {'Content-Type': 'text/event-stream'},
+    body: `event: events\ndata: ${JSON.stringify(events)}\n\n`}));
+  return sent;
+}

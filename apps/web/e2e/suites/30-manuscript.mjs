@@ -12,12 +12,12 @@ export default async function ({page, check, shot}) {
   if (confirmed) await api(page, '/api/studio/formula/carry', {formula: confirmed});
   await page.goto(BASE + '/studio'); await page.getByLabel('选择一批选题卡').selectOption(feed); await page.waitForTimeout(500);
   if (confirmed) check((await page.locator('.idea-cards .idea-use').first().innerText()).includes('+ 公式'), 'a carried formula shows on 定下');
-  await page.locator('.idea-cards .idea-use').first().click(); await page.waitForURL(/\/courses\/new\?topic=/);
-  const topicA = new URL(page.url()).searchParams.get('topic');
+  // The manuscript page is no longer on the main path (topics open the project page); it still opens by its address.
+  const topicA = (await pick(0)).id;
+  await page.goto(BASE + '/courses/new?topic=' + topicA);
   await page.locator('.ideation .idea-card.chosen').waitFor();
   check(await page.getByRole('button', {name: '想几种讲法'}).count() === 0, "the card's 讲法 is already chosen: no second round");
   check((await page.locator('.ideation .idea-card.chosen').innerText()).includes('常见误区 / 真相是什么 / 怎么做才对') && await page.getByRole('button', {name: '生成大纲'}).count() === 1, 'its chapters are there; next is the outline');
-  if (confirmed) check((await api(page, '/api/studio/formula/carry')).body.formula === null, 'the chosen topic took the formula');
   // tools by stage, then a draft per topic
   check(await page.getByText('📦 发布套件').count() === 0, 'no publish kit before there is a video');
   await page.locator('textarea[required]').fill(STORYBOARD); await page.waitForTimeout(700);

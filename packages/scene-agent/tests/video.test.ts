@@ -19,3 +19,24 @@ test('mismatched timing, narration or audio is refused before any model call',()
  assert.throws(()=>agentChapter({source:'',brief,cues,scene:{...scene,narration:{...scene.narration,audio_start_frame:30}},audioFile:'/tmp/a.wav'}),/audio starts after/);
  assert.throws(()=>agentChapter({source:'',brief,cues,scene,audioFile:'/tmp/a.exe'}),/unsupported audio/);
 });
+
+test('an edit holds chapters, chooses transitions, adds music and caption style to the manifest',async()=>{
+ const {courseManifest}=await import('../src/render/video');
+ const {musicVolume}=await import('../../custom-scenes/src/workbench-video');
+ const input={source:'x',brief,cues,scene,audioFile:'/tmp/a.wav'};
+ const plain=courseManifest([input,input]);
+ assert.equal(plain.durationInFrames,240);assert.equal(plain.chapters[1].from,120);assert.equal(plain.bgm,undefined);
+ const edited=courseManifest([input,input],{chapters:[{hold:30,transition:'crossfade'},{hold:0,transition:'cut'}],bgm:{file:'/m/song.MP3',volume:0.5,duck:0.2},caption:{position:'raised',size:36}});
+ assert.equal(edited.chapters[1].from,150);assert.equal(edited.durationInFrames,270);
+ assert.equal(edited.chapters[1].transition,'cut');assert.equal(edited.chapters[0].hold,30);
+ assert.deepEqual(edited.bgm,{audio:'music.mp3',volume:0.5,duck:0.2,fade:45});
+ assert.deepEqual(edited.caption,{position:'raised',size:36});
+ // Music: silent at the very start, lowered while someone speaks, full between chapters (the hold), faded at the end.
+ const bgm=edited.bgm!;
+ assert.equal(musicVolume(0,edited,bgm),0);
+ assert.ok(Math.abs(musicVolume(60,edited,bgm)-0.1)<1e-9);           // narration of chapter 1
+ assert.ok(Math.abs(musicVolume(130,edited,bgm)-0.5)<1e-9);          // the hold after chapter 1
+ assert.ok(musicVolume(269,edited,bgm)<0.01);
+ for(const bad of [{chapters:[{hold:91}]},{chapters:[{hold:0},{hold:0},{hold:0}]},{bgm:{file:'x',volume:2,duck:0}},{caption:{position:'top',size:30}}])
+  assert.throws(()=>courseManifest([input,input],bad as never),/edit/);
+});

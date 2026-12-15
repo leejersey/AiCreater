@@ -21,7 +21,7 @@
 AI Creater 是一个面向**中文知识教学**的 AI 视频生成系统。输入教学文稿或主题，系统拆分章节、配音并按真实音频对齐字幕，再由 Scene Agent 逐章生成画面并出片，最终输出 **1080P / 30FPS 的 MP4 视频与 SRT 字幕文件**。
 
 ```
-选题（热点墙 → 灵感篮 → 选题卡 → 定下选题，可选模版）→ 文稿（按模版结构）→ 内容审核 → 整理口播章节 → 火山 TTS 配音 + 实测对齐 → 逐章出画面（版式画面免费 / Scene Agent 定制付费）→ 人工确认 → 完整视频 MP4 + SRT
+一句话或一个选题 → 项目页：左边 Agent（本机 Codex / Antigravity，经 MCP 调本项目的工具）写文稿、套模版、出画面（版式或定制代码，过自动检查）、申请配音（付费，你确认）→ 右边时间线与属性面板随时手改 → 导出 MP4 + SRT
 ```
 
 **Scene Agent**：像 Codex 一样，给 Agent 一份分镜稿（口播 + 实测时间轴）和一套 skill，它在工作目录里自己写场景代码、渲染、看审计报告、修改，直到通过客观检查，再用现有配音和字幕出片。换模型只改配置；设计目标是模型越强、画面越好（尚未用更强模型对照验证）。RAG 课程 8 章已全部由 DeepSeek（开启思考）独立完成。
@@ -82,12 +82,19 @@ Markdown 使用固定格式：每段 `## [s1] 标题`（ID 唯一），依次包
 - **按版式出画面**：工作台「画面版式」里，一次内容模型调用（计费、几秒到几十秒）为每章挑版式并写出画面文字（套了模版时按模版每一步建议的版式）；每章的版式和文字都能手改；出画面在本机进行，**不调用模型、免费**，同样经过编译、几何审计、空白帧和另一套时间轴的检查。也可以「配音并按版式生成整片」：只有配音计费。
 - **改画面文字（免费）**：已通过检查的版本，版式画面按字段改，Agent 画面按它自己的 `content` 改（字段不变、文字可改），保存后本机重新检查并渲染；文字放不下会说明是哪项检查没过，原版本保留。
 
+### 💬 项目页（`/p/:id`）：左边 Agent，右边视频
+
+- **开始**：首页写一句「想做一支什么样的视频」，或在灵感页定下一个选题，就会新建项目并打开项目页，这句话（或选题、角度、想法、文章正文）就是给 Agent 的第一条消息。
+- **左边 Agent**：选 Codex 或 Antigravity（Gemini，可选模型），用的是你本机 CLI 的登录账号，本项目不付模型费。后端为每个项目准备工作目录（`output/agent/<项目>/`：`AGENTS.md`、skill、`scenes/`），启动 `codex exec` / `agy acp` 并挂上本项目的 MCP；对话里能看到 Agent 的消息、思考、每次工具调用（参数和结果）、权限请求（允许 / 拒绝）、本轮用量；配音等付费请求在对话里弹出确认。输入框里 `/` 引用 skill、`@` 引用章节；可随时停止、开新对话；刷新页面后接着上次的对话。
+- **右边编辑**：预览（当前章的视频，或已导出的整片）；章节时间线（按时长成比例，拖动排序，章与章之间点一下切换交叠 / 硬切，停留时长以斜纹显示，背景音乐轨可上传音乐、调音量和说话时的压低比例）；属性面板（口播、画面版本与确认、版式与字段、按版式出画面、改画面文字、配音、停留、转场、字幕位置和字号）。停留、转场、音乐、字幕在导出整片时生效。另有「文稿」（整份分镜稿，保存后重建章节）、「灵感」（GitHub / Hacker News / B站热点，一键发给 Agent）、「任务与费用」（导出、内容审核、发布文案、花费）。
+- 原来的分步工作台在项目页右上角「经典工作台」（连续审片、按时刻提意见等还在那里）。
+
 ### 🔌 MCP：让 Codex / Antigravity / Claude Code 来做视频
 
 - 本项目是一个 MCP 服务（`python -m services.mcp`，stdio），28 个工具：项目与文稿（建项目、读写整份分镜稿、改 / 拆 / 合 / 删章节）、模版与主题、版式（设版式和文字）、画面（`check_scene` 检查自己写的 `Scene.tsx` 并返回审计和关键帧、`render_chapter` 按版式或定制源码出画面、改画面文字、确认版本）、配音（付费，见下）、内容审核、导出与任务等待、免费热点源。
 - 连接：个人中心「连接 Agent」创建令牌，复制给出的命令（`codex mcp add …` / `agy mcp add …` / `claude mcp add …`）。令牌只能用一份白名单里的接口：读取、免费编辑、本机渲染和导出；服务端花钱的接口（配音、Agent、内容模型、付费检索）一律不可达。
 - 付费操作经确认：Agent 调用 `request_voice` 只会生成一条带估价的确认，网页顶部出现「Agent 请求：为第 x 章配音，约 ¥…」，你点确认后 Agent 再 `run_confirmed` 执行一次（30 分钟内有效）。创建令牌时勾选「允许它自己确认付费操作」后，由 Agent 客户端自己的工具确认来把关。
-- 网页里的 Agent 面板（左对话、右编辑）在开发中，见 [Agent 工作室计划](docs/superpowers/plans/2026-12-14-agent-studio.md)。
+- 网页里的项目页（`/p/:id`）就是用同一套工具：左边 Agent，右边编辑，见下一节。
 
 ### 🤖 Scene Agent：分镜稿 + skill → 视频
 
@@ -169,7 +176,7 @@ npm run workbench:status   # 只查看状态
 
 本机 8000 端口被其他服务占用时，用 `AICREATER_API_PORT=8010 npm run workbench` 换端口启动（网页代理会跟着改）；3000 被占用时用 `AICREATER_WEB_PORT=3100`（接口允许的网页来源会跟着改）。
 
-浏览器访问 **http://127.0.0.1:3000** → 注册 / 登录 → 开始选题 → 定下一个选题 → 写文稿 → 创建视频。
+浏览器访问 **http://127.0.0.1:3000** → 注册 / 登录 → 首页写一句想做的视频（或在「灵感」里定下选题）→ 项目页里和 Agent 对话。Agent 需要本机装好并登录 Codex CLI（`codex login`）或 Antigravity 的 `agy`（`agy login`）。
 
 - **任务执行器**（`python -m services.runner`）每 2 秒向 PostgreSQL 领一个排队任务：workflow 队列跑配音、对齐和 Agent，render 队列跑完整视频导出和主题重渲染，每条队列同时只跑一个。它只会执行你在网页上确认过的任务，本身不产生费用。
 - **启动时如果已有排队中的任务**（比如上次关机前提交的），`npm run workbench` 不会自动启动执行器，先在网页上看一下这些任务，再手动运行 `.venv/bin/python -m services.runner`。
@@ -271,7 +278,7 @@ npm run e2e              # 浏览器检查（先 npm run workbench）；npm run 
 
 ```
 apps/
-  web/                     Next.js 工作台（前端）：app/（页面；workbench/ 工作台子组件、studio/ 选题页、styles/ 按区域拆分的样式）、lib/（数据与校验）、tests/、e2e/（浏览器检查）
+  web/                     Next.js 工作台（前端）：app/（页面；p/ 项目页（左 Agent、右编辑）、workbench/ 工作台子组件、studio/ 选题页、styles/ 按区域拆分的样式）、lib/（数据与校验）、tests/、e2e/（浏览器检查）
   renderer/public/         本机媒体缓存：配音音频（generated/），火山 TOS 为主副本
 
 output/visual-workbench/   本机渲染缓存：每个 Agent / 导出任务一个目录，发布的文件同时存入 TOS
@@ -282,12 +289,14 @@ packages/
   scene-themes/            课程主题：主题 JSON、可读性校验（对比度、字体已打包）、注册表
   scene-kit/               画面组件库 kit.tsx：画面可 import './kit' 的预制部件与分拍、排字工具，按版本冻结
   scene-layouts/           版式：layouts/<id>.tsx（参数化画面）+ <id>.json（字段），src/ 读写画面里的 content
+  agent-skills/            给 Agent 读的 skill：做视频的顺序、分镜稿写法（模版与版式说明在会话开始时生成）
   video-templates/         内置模版：<id>/template.json（结构、版式、主题、节奏、示例文字）与 preview/ 示例画面
   content-skills/          内容 skill：选题、文案与审核的方法（SKILL.md），可替换、可升级、可改编开源 skill；来源与许可证见 NOTICE.md
   contracts/               前后端共用的数据限制（limits.json：爆款公式、参考简报）
 
 services/
   mcp/                     MCP 服务（stdio）：Agent 用的工具，经 HTTP API 操作项目
+  agent/                   Agent 会话：Codex（codex exec）与 Antigravity（ACP）适配、事件、工作目录与 skill 生成；fixtures/ 是录下的真实输出
   api/                     FastAPI 后端：app.py（应用与课程）、agent_access.py（令牌与付费确认）、manuscripts.py（文稿）、studio.py（选题与拆解）、templates.py（模版）、review.py（内容审核）、activity.py（任务与用量）、visual.py（画面）、accounts.py、common.py
   accounts/                用户注册、认证与会话、访问令牌（tokens.py）、付费确认（confirmations.py）
   projects/                项目、配音/对齐任务、统一任务表与租约（leases.py）、费用参考、TOS 存储（storage.py）与补传命令（sync_storage.py）

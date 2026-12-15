@@ -282,6 +282,77 @@ class VisualJobs:
             return self._free(conn, project, scene, 'custom',
                               {'custom': {'source': source, 'sha256': hashlib.sha256(source.encode('utf-8')).hexdigest()}})
 
+    # The video edit (projects.config.edit): per chapter hold and transition, background music, caption style. A change
+    # is a new revision, so an export made before it is no longer current.
+    def set_edit(self, project_id, expected_revision, patch):
+        if not isinstance(patch, dict) or set(patch) - {'chapters', 'bgm', 'caption'}: raise StoreError('validation', '只能改 chapters、bgm、caption')
+        with self.store.connection() as conn:
+            project = self.store._structure_project(conn, project_id, expected_revision)
+            edit = copy.deepcopy(project['config'].get('edit') or {})
+            ids = {s['id'] for s in project['scenes']}
+            for scene_id, change in (patch.get('chapters') or {}).items():
+                if scene_id not in ids or not isinstance(change, dict) or set(change) - {'hold_seconds', 'transition'}: raise StoreError('validation', '章节编辑无效')
+                entry = edit.setdefault('chapters', {}).setdefault(scene_id, {})
+                if 'hold_seconds' in change:
+                    hold = change['hold_seconds']
+                    if type(hold) not in (int, float) or not 0 <= hold <= 3: raise StoreError('validation', '停留须为 0–3 秒')
+                    entry['hold_seconds'] = round(hold, 1)
+                if 'transition' in change:
+                    if change['transition'] not in ('crossfade', 'cut'): raise StoreError('validation', '转场只能是 crossfade 或 cut')
+                    entry['transition'] = change['transition']
+            if 'bgm' in patch:
+                bgm = patch['bgm']
+                if bgm is None: edit.pop('bgm', None)
+                else:
+                    if not edit.get('bgm'): raise StoreError('not_ready', '先上传背景音乐')
+                    if not isinstance(bgm, dict) or set(bgm) - {'volume', 'duck'}: raise StoreError('validation', '背景音乐只能改 volume、duck')
+                    for key in bgm:
+                        if type(bgm[key]) not in (int, float) or not 0 <= bgm[key] <= 1: raise StoreError('validation', f'{key} 须为 0–1')
+                        edit['bgm'][key] = round(bgm[key], 2)
+            if 'caption' in patch:
+                cap = patch['caption']
+                if cap is None: edit.pop('caption', None)
+                elif not isinstance(cap, dict) or cap.get('position') not in ('bottom', 'raised') or type(cap.get('size')) is not int or not 22 <= cap['size'] <= 44 or set(cap) - {'position', 'size'}:
+                    raise StoreError('validation', '字幕样式：position 为 bottom / raised，size 为 22–44')
+                else: edit['caption'] = cap
+            conn.execute("UPDATE projects SET config=jsonb_set(config,'{edit}',%s),revision=revision+1 WHERE id=%s", [Jsonb(edit), project['id']])
+            return self.store._read(conn, project['id'])
+
+    def set_music(self, project_id, expected_revision, filename, sha256):
+        """Records an uploaded music file (stored by the caller under output/agent/<project>/)."""
+        with self.store.connection() as conn:
+            project = self.store._structure_project(conn, project_id, expected_revision)
+            edit = copy.deepcopy(project['config'].get('edit') or {})
+            edit['bgm'] = {'file': filename, 'sha256': sha256, 'volume': (edit.get('bgm') or {}).get('volume', 0.25), 'duck': (edit.get('bgm') or {}).get('duck', 0.35)}
+            conn.execute("UPDATE projects SET config=jsonb_set(config,'{edit}',%s),revision=revision+1 WHERE id=%s", [Jsonb(edit), project['id']])
+            return self.store._read(conn, project['id'])
+
+    def move_chapter(self, project_id, expected_revision, scene_id, to):
+        """Moves a chapter to position `to` (0-based); its voice and pictures stay."""
+        with self.store.connection() as conn:
+            project, row = self._editable(conn, project_id, expected_revision, scene_id)
+            if type(to) is not int or not 0 <= to < len(project['scenes']): raise StoreError('validation', '位置无效')
+            order = [s['id'] for s in project['scenes'] if s['id'] != row['id']]
+            order.insert(to, row['id'])
+            for position, sid in enumerate(order): conn.execute('UPDATE scenes SET position=%s WHERE id=%s', [position + 100, sid])
+            for position, sid in enumerate(order): conn.execute('UPDATE scenes SET position=%s WHERE id=%s', [position, sid])
+            conn.execute('UPDATE projects SET revision=revision+1 WHERE id=%s', [project['id']])
+            return self.store._read(conn, project['id'])
+
+    @staticmethod
+    def export_edit(project):
+        """The edit as the export job takes it: per chapter in order (frames), the music file, the caption style."""
+        from services.visual.scene_check import CHECK_ROOT
+        edit = project['config'].get('edit') or {}
+        chapters = [{'hold': int(round((edit.get('chapters', {}).get(s['id'], {}).get('hold_seconds') or 0) * 30)),
+                     'transition': edit.get('chapters', {}).get(s['id'], {}).get('transition', 'crossfade')} for s in project['scenes']]
+        out = {'chapters': chapters}
+        if edit.get('bgm'):
+            out['bgm'] = {'file': str(CHECK_ROOT / project['id'] / edit['bgm']['file']), 'sha256': edit['bgm']['sha256'],
+                          'volume': edit['bgm']['volume'], 'duck': edit['bgm']['duck']}
+        if edit.get('caption'): out['caption'] = edit['caption']
+        return out
+
     UNDO_SECONDS = 600
 
     def retime_stale(self):
@@ -450,7 +521,7 @@ class VisualJobs:
                 data = {k: copy.deepcopy(base[k]) for k in ('scene', 'asset', 'fingerprint', 'brief', 'cues')}
                 chapters.append({**data, 'agent_id': str(accepted['id']), 'sha256': accepted['result']['sha256'], 'scene_id': scene['id']})
             return self._submit(conn, project, None, 'export', {'chapters': chapters, 'project_revision': expected_revision,
-                                'theme': themes.course_snapshot(project)}, expected_revision)
+                                'theme': themes.course_snapshot(project), 'edit': self.export_edit(project)}, expected_revision)
 
     def restyle(self, project_id, job_id, expected_revision):
         """Re-renders a passed Agent version of a chapter in the course's current theme: its own source, audio and captions,

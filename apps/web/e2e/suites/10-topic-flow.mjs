@@ -1,13 +1,14 @@
 // 选题 → 文稿 → 视频: the entry, the hot wall columns, the basket, a batch of cards, choosing a topic, the course it
 // starts, and the quick ways in (typed-in topic, an article).
-import {BASE, api, deleteCourse, insertFeed, mockSearchColumns} from '../lib.mjs';
+import {BASE, api, deleteCourse, insertFeed, mockAgent, mockSearchColumns} from '../lib.mjs';
 
 export default async function ({page, check, shot}) {
   const feedId = insertFeed({prefix: '选题'});
   await mockSearchColumns(page);
   await api(page, '/api/studio/basket/*/remove', {});
+  const sent = await mockAgent(page);
   await page.goto(BASE + '/');
-  await page.getByRole('link', {name: '开始选题'}).click();
+  await page.locator('.home-nav-links').getByRole('link', {name: '灵感'}).click();
   await page.waitForURL(/\/studio/);
   check((await page.getByRole('tab').allInnerTexts()).join('|') === '热点|对标拆解|我的选题', 'tabs: 热点 · 对标拆解 · 我的选题');
   check((await page.locator('.flow-bar li[data-state=current]').innerText()).includes('选题'), 'flow bar marks 选题');
@@ -33,34 +34,32 @@ export default async function ({page, check, shot}) {
   await page.reload(); await page.waitForTimeout(800);
   check(await page.getByRole('radio', {name: '编程'}).getAttribute('aria-checked') === 'true', 'a reload keeps the type');
   await page.getByRole('radio', {name: 'AI'}).click();
-  // a batch → 定下这个选题 → 文稿 → 视频
+  // a batch → 定下这个选题 → the project page, where the topic is the agent's first message
   await page.getByLabel('选择一批选题卡').selectOption(feedId); await page.waitForTimeout(500);
   await page.locator('.idea-cards .topic-card').first().getByRole('button', {name: /定下这个选题/}).click();
-  await page.waitForURL(/\/courses\/new\?topic=/); await page.locator('.topic-bar').waitFor();
-  check((await page.locator('.topic-bar').innerText()).includes('选题：选题1'), 'the manuscript page shows the chosen topic');
-  check((await page.locator('.flow-bar li[data-state=current]').innerText()).includes('文稿'), 'flow bar marks 文稿');
-  check(await page.getByText(/已带入资料 · 1 条事实/).count() === 1, "the card's evidence came along");
-  await page.locator('textarea[required]').fill('## [s1] 开场\n\n### 口播\n先讲问题。再讲办法。\n\n### 画面素材\n问题卡片\n\n### 画面意图\n说到问题时出现卡片。');
-  await page.getByRole('button', {name: /创建视频（免费）/}).first().click();
-  await page.waitForURL(/\/courses\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/p\/[0-9a-f-]{36}$/, {timeout: 20000});
   const course = new URL(page.url()).pathname.split('/').pop();
-  await page.locator('.course-steps').waitFor();
-  check((await page.locator('.course-steps li').first().innerText()).includes('选题'), 'the workbench steps start with 选题');
+  await page.locator('.chat-panel').waitFor();
+  await page.waitForFunction(() => true, null, {timeout: 1000}).catch(() => {});
+  for (let i = 0; i < 20 && !sent.length; i++) await page.waitForTimeout(250);
+  check((sent[0]?.text ?? '').includes('围绕选题「选题1」做一支视频'), 'the chosen topic becomes the agent\'s first message');
+  const made = (await api(page, '/api/projects/' + course)).body;
+  check(made.config.topic?.title === '选题1', 'the project records its topic');
   await deleteCourse(page, course);
-  // no topic → back to choosing; the quick ways in
-  await page.goto(BASE + '/courses/new'); await page.waitForURL(/\/studio/, {timeout: 15000});
-  check(true, 'the manuscript page without a topic goes back to 选题');
-  await page.getByRole('button', {name: '我已经有选题'}).click();
+  // the quick ways in: a typed-in topic, an article (its text goes to the agent)
+  await page.goto(BASE + '/studio'); await page.getByRole('button', {name: '我已经有选题'}).click();
   await page.getByLabel('选题 *').fill('自己想的：MCP 到底解决了什么');
   await page.getByRole('button', {name: '定下这个选题 →'}).last().click();
-  await page.waitForURL(/\/courses\/new\?topic=/); await page.locator('.topic-bar').waitFor();
-  check((await page.locator('.topic-bar').innerText()).includes('自己的选题'), 'a typed-in topic is recorded and opened');
+  await page.waitForURL(/\/p\/[0-9a-f-]{36}$/, {timeout: 20000});
+  for (let i = 0; i < 20 && sent.length < 2; i++) await page.waitForTimeout(250);
+  check((sent[1]?.text ?? '').includes('MCP 到底解决了什么'), 'a typed-in topic opens a project and goes to the agent');
+  await deleteCourse(page, new URL(page.url()).pathname.split('/').pop());
   await page.goto(BASE + '/studio'); await page.getByRole('button', {name: '从文章开始'}).click();
   await page.getByLabel(/文章正文/).fill('这是一篇关于检索增强生成的笔记。\n' + 'RAG 先检索再生成。'.repeat(10));
   await page.getByRole('button', {name: /用这篇文章定选题/}).click();
-  await page.waitForURL(/\/courses\/new\?topic=/); await page.locator('.topic-bar').waitFor();
-  await page.getByRole('button', {name: '按文章生成文稿'}).click(); await page.waitForTimeout(400);
-  check(await page.locator('textarea').evaluateAll(ts => ts.some(t => t.value.includes('检索增强生成'))), 'the article is filled into the conversion dialog');
-  await page.keyboard.press('Escape');
+  await page.waitForURL(/\/p\/[0-9a-f-]{36}$/, {timeout: 20000});
+  for (let i = 0; i < 20 && sent.length < 3; i++) await page.waitForTimeout(250);
+  check((sent[2]?.text ?? '').includes('检索增强生成'), 'an article\'s text goes to the agent to be rewritten');
+  await deleteCourse(page, new URL(page.url()).pathname.split('/').pop());
   await api(page, '/api/studio/basket/*/remove', {});
 }

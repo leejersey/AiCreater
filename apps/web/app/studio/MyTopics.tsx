@@ -3,6 +3,8 @@
 // search, archive (undoable, and its hot items stop showing 「已用过」) and delete.
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
+import {useRouter} from 'next/navigation';
+import {startVideo,topicAsk} from '../QuickStart';
 import {request} from '../../lib/editor';
 import {useConfirm} from '../ConfirmContext';
 import {useToast} from '../ToastContext';
@@ -10,7 +12,7 @@ import {ORIGIN_LABELS,ago,type ChosenTopic} from '../../lib/hot';
 import {Search} from '../Icons';
 
 export function MyTopics(){
-  const confirm=useConfirm(),toast=useToast();
+  const confirm=useConfirm(),toast=useToast(),router=useRouter();
   const [topics,setTopics]=useState<ChosenTopic[]|null>(null),[hidden,setHidden]=useState(0),[q,setQ]=useState(''),[archived,setArchived]=useState(false),[error,setError]=useState('');
   // Only the newest request's answer is shown: a slow first load must not overwrite a search typed meanwhile.
   const latest=useRef(0);
@@ -40,8 +42,9 @@ export function MyTopics(){
       {!!t.sources.length&&<p className="idea-line"><span>来源</span>{t.sources.map(s=>s.title).slice(0,3).join('；')}{t.sources.length>3?` 等 ${t.sources.length} 条`:''}</p>}
       {t.formula&&<p className="idea-line"><span>公式</span>{t.formula.name}</p>}
       <div className="my-topic-foot">
-        {t.project_id?<Link className="primary-link" href={'/courses/'+t.project_id}>继续制作「{t.project_title}」 →</Link>
-          :<Link className="primary-link" href={'/courses/new?topic='+t.id}>去写文稿 →</Link>}
+        {t.project_id?<Link className="primary-link" href={'/p/'+t.project_id}>继续制作「{t.project_title}」 →</Link>
+          :<button type="button" className="primary-link" onClick={()=>void request<ChosenTopic>('/api/studio/chosen/'+t.id+'?article=true').catch(()=>t)
+            .then(full=>startVideo(topicAsk(full),{topic_id:t.id},t.title)).then(url=>router.push(url)).catch(e=>setError(e instanceof Error?e.message:'创建失败'))}>开始做视频 →</button>}
         <button type="button" className="link-button" onClick={()=>void archive(t,!archived)}>{archived?'恢复':'归档'}</button>
         <button type="button" className="link-button" onClick={()=>void remove(t)}>删除</button>
       </div>

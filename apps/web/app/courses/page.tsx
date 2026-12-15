@@ -28,7 +28,7 @@ export default function Courses(){
   const [creatingSample,setCreatingSample]=useState(false);
   async function createSample(){
     setCreatingSample(true);setError('');
-    try{const p=await request<{id:string}>('/api/projects',{title:SAMPLE_TITLE,source_text:SAMPLE_SOURCE,mode:'script',teaching_style:'popular',manuscript_format:'markdown'});router.push('/courses/'+p.id);}
+    try{const p=await request<{id:string}>('/api/projects',{title:SAMPLE_TITLE,source_text:SAMPLE_SOURCE,mode:'script',teaching_style:'popular',manuscript_format:'markdown'});router.push('/p/'+p.id);}
     catch(e){setError(e instanceof Error?e.message:'创建示例课失败');setCreatingSample(false);}
   }
   async function load(){setLoading(true);setError('');try{setProjects(parseProjectSummaries(await request('/api/projects')));}catch(e){setError(e instanceof Error?e.message:'读取课程失败');}finally{setLoading(false);}}
@@ -72,7 +72,7 @@ export default function Courses(){
         <span className="studio-badge">共 {projects.length} 个作品</span>
       </div>
       <div>
-        <Link className="primary-link btn-accent" href="/studio">
+        <Link className="primary-link btn-accent" href="/">
           <Plus size={16} /> 新选题
         </Link>
       </div>
@@ -132,13 +132,13 @@ export default function Courses(){
         <li><b>出视频</b>：工作台里配音，Agent 逐章生成画面，确认后导出完整视频 MP4。</li>
       </ol>
       <div className="empty-actions">
-        <Link href="/studio"><Plus size={16} />开始选题</Link>
+        <Link href="/"><Plus size={16} />新建视频</Link>
         <button type="button" disabled={creatingSample} onClick={()=>void createSample()}>{creatingSample?'正在创建…':'用示例文稿创建一门课（免费）'}</button>
       </div>
       <p className="hint">示例课只创建草稿和章节，不调用模型；配音和生成画面时才计费。</p></section>}
     {!loading&&projects.length>0&&!visible.length&&<p className="muted" style={{textAlign:'center',padding:'32px'}}>没有符合当前条件的视频项目。</p>}
     <div className="course-grid">{visible.map(p=>{const job=activeJobLabel(p);const theme=themes.find(t=>t.id===p.theme_id);return <article key={p.id} className="course-card">
-      <Link href={'/courses/'+p.id} className="course-card-main">
+      <Link href={'/p/'+p.id} className="course-card-main">
         <div className="course-thumb" style={theme?{background:theme.preview.background}:undefined}>
          {p.thumbnail?<img alt="" loading="lazy" src={visualFileUrl(p.id,p.thumbnail.job_id,p.thumbnail.file)}/>
           :theme&&<span aria-hidden="true"><i style={{background:theme.preview.surface}}/><i style={{background:theme.preview.accent}}/></span>}
@@ -159,7 +159,7 @@ export default function Courses(){
       {p.active_job_state==='queued'&&<p className="hint">任务在排队。未启动 Worker 时会一直等待；可进课程查看进度或取消。</p>}
       <p className="hint" style={{marginTop:'8px'}}><Clock size={12} /> 最近修改：{p.updated_at?new Date(p.updated_at).toLocaleString('zh-CN'):'旧项目时间未知'}</p>
       <div className="course-card-actions">
-        <Link href={'/courses/'+p.id} className="primary-link" style={{fontSize:'12.5px',padding:'6px 12px'}}>继续制作 <ChevronRight size={14} /></Link>
+        <Link href={'/p/'+p.id} className="primary-link" style={{fontSize:'12.5px',padding:'6px 12px'}}>继续制作 <ChevronRight size={14} /></Link>
         <button type="button" className="course-delete-btn" disabled={loading||deletingId===p.id||p.revision==null} onClick={()=>void deleteProject(p)} aria-label={'删除 '+p.title}>
           {deletingId===p.id?<Spinner size={13} className="icon-spin"/>:<Trash2 size={13}/>} 删除
         </button>

@@ -1,4 +1,5 @@
 'use client';
+import {QuickStart} from './QuickStart';
 import Link from 'next/link';
 import {useAccount} from './AccountSession';
 import {
@@ -22,7 +23,10 @@ export default function Home(){
         <nav className="home-nav-links">
           {user ? <>
             <Link href="/studio" className="home-nav-link" style={{display:'inline-flex',alignItems:'center',gap:'6px'}}>
-              <Zap size={14} /> 选题
+              <Zap size={14} /> 灵感
+            </Link>
+            <Link href="/templates" className="home-nav-link" style={{display:'inline-flex',alignItems:'center',gap:'6px'}}>
+              <Sparkles size={14} /> 模版
             </Link>
             <Link href="/courses" className="home-nav-link" style={{display:'inline-flex',alignItems:'center',gap:'6px'}}>
               <BookOpen size={14} /> 我的视频
@@ -52,13 +56,11 @@ export default function Home(){
         </h1>
 
         <p className="hero-desc">
-          面向中文知识创作者的暗房剪辑工作台。从全网热点拆解、人设口播与分镜卡片，到字级配音对齐与 Scene Agent 逐章自主绘制动画，端到端输出 1080P 成片与字幕。
+          面向中文知识创作者：用一句话告诉 Agent 你想做什么，它通过本项目的工具写文稿、套模版、出画面、配音和导出，你在右边看着、改着，输出 1080P 成片与字幕。
         </p>
 
+        <QuickStart />
         <div className="hero-cta-group">
-          <Link className="home-primary-btn" href="/studio">
-            <Zap size={18} /> 开始选题
-          </Link>
           <Link className="home-secondary-btn" href="/courses">
             <BookOpen size={16} /> 进入我的作品库
           </Link>
@@ -70,8 +72,8 @@ export default function Home(){
               <span className="bento-index">01</span>
               <div className="bento-icon-wrapper"><Sparkles size={16} /></div>
             </div>
-            <h3>从热点开始选题</h3>
-            <p>X、抖音、GitHub、YouTube 的热点一屏看完，收进灵感篮发散成选题卡；也能拆解对标视频、提炼爆款公式。</p>
+            <h3>对话做视频</h3>
+            <p>左边是你本机的 Codex 或 Antigravity，说出想法，它写文稿、套模版、出画面；右边实时看到视频怎么变，随时手改。</p>
           </div>
 
           <div className="bento-card">
@@ -79,8 +81,8 @@ export default function Home(){
               <span className="bento-index">02</span>
               <div className="bento-icon-wrapper"><Code size={16} /></div>
             </div>
-            <h3>Scene Agent 自主绘片</h3>
-            <p>内置指标大卡、对比双栏、时间轴与代码终端组件，自动渲染、几何审计并迭代修改。</p>
+            <h3>版式与定制画面</h3>
+            <p>17 个设计好的版式免费出画面、文字随时改；要更特别的画面，让 Agent 写代码，过自动检查后再出片。</p>
           </div>
 
           <div className="bento-card">
@@ -97,8 +99,8 @@ export default function Home(){
               <span className="bento-index">04</span>
               <div className="bento-icon-wrapper"><Film size={16} /></div>
             </div>
-            <h3>连续审片与一键成片</h3>
-            <p>全键盘连续审片、按画面时刻提意见，完整视频本机 1080P 导出并附带多平台发布套件。</p>
+            <h3>时间线与一键成片</h3>
+            <p>拖动调整章节顺序、停留和转场，加背景音乐，本机导出 1080P 成片和字幕；终端或 IDE 里的 Agent 也能经 MCP 连进来。</p>
           </div>
         </div>
       </section>

@@ -12,7 +12,7 @@ export default async function ({page, check}) {
   check(await page.locator('.usage-period').count() === 2 && (await page.locator('.usage-period').first().innerText()).includes('检索（Tavily）'), '1 usage shows today, this month and search calls');
   await page.route('**/api/projects', r => r.request().method() === 'GET' ? r.fulfill({json: []}) : r.continue());
   await page.goto(BASE + '/courses'); await page.getByRole('button', {name: /用示例文稿创建一门课/}).click();
-  await page.waitForURL(/\/courses\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/p\/[0-9a-f-]{36}$/);
   const id = new URL(page.url()).pathname.split('/').pop();
   check((await api(page, '/api/projects/' + id)).body.scenes.length === 3, 'an empty course list offers a free sample course');
   await deleteCourse(page, id);

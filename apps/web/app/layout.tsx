@@ -30,6 +30,7 @@ import './styles/19-steps.css';
 import './styles/20-account.css';
 import './styles/21-hotwall.css';
 import './styles/22-layouts.css';
+import './styles/23-agent-studio.css';
 import {AccountSession} from './AccountSession';
 import {ConfirmProvider} from './ConfirmContext';
 import {ToastProvider} from './ToastContext';

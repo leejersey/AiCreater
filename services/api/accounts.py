@@ -40,8 +40,8 @@ TOKEN_ROUTES=[(m,re.compile('^'+r+'$')) for m,r in [
     ('GET',r'/api/auth/me'),('GET',r'/api/themes'),('GET',r'/api/templates(/.*)?'),('GET',r'/api/projects(/.*)?'),
     ('GET',r'/api/jobs/'+_P),('GET',r'/api/studio/hot'),('GET',r'/api/confirmations/'+_P),
     ('POST',r'/api/projects'),('POST',r'/api/projects/'+_P+r'/(script|template|review)'),
-    ('POST',r'/api/projects/'+_P+r'/visual/(prepare|layout|custom|check|export|layouts/render|layouts/chapters/'+_P+')'),
-    ('POST',r'/api/projects/'+_P+r'/visual/chapters/'+_P+r'/(split|merge-next|delete|restore)'),
+    ('POST',r'/api/projects/'+_P+r'/visual/(prepare|layout|custom|check|export|edit|layouts/render|layouts/chapters/'+_P+')'),
+    ('POST',r'/api/projects/'+_P+r'/visual/chapters/'+_P+r'/(split|merge-next|delete|restore|move)'),
     ('POST',r'/api/projects/'+_P+r'/visual/'+_P+r'/(text|accept|restyle|cancel)'),
     ('POST',r'/api/scenes/'+_P+r'/timing'),('POST',r'/api/confirmations'),('POST',r'/api/confirmations/'+_P+r'/(approve|execute)'),
     ('PATCH',r'/api/projects/'+_P+r'/visual/chapters/'+_P),('PATCH',r'/api/projects/'+_P+r'/theme'),
@@ -58,7 +58,8 @@ def access(request:Request):
     if not request.app.state.authentication: return
     if request.url.path=='/health': return
     kind=request.headers.get('content-type','').split(';')[0]
-    upload=request.method=='POST' and request.url.path=='/api/studio/breakdowns/upload' and (kind.startswith('video/') or kind=='application/octet-stream')
+    upload=request.method=='POST' and ((request.url.path=='/api/studio/breakdowns/upload' and (kind.startswith('video/') or kind=='application/octet-stream'))
+        or (re.fullmatch(r'/api/projects/[^/]+/visual/music',request.url.path) is not None and kind.startswith('audio/')))
     if request.method not in ('GET','HEAD','OPTIONS') and kind!='application/json' and not upload:
         raise StoreError('content_type','写入请求必须为JSON')
     if request.url.path in ('/api/auth/register','/api/auth/login'): return

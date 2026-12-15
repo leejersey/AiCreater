@@ -212,7 +212,13 @@ def command_input(jobs,job):
         return {'chapters':[{'kind':'agent','source_file':str(source),'sha256':data['sha256'],'brief':data['brief'],'cues':data['cues'],
                              'scene':data['scene'],'audio_file':str(audio),**_kit(jobs,agent)}],'theme':data['theme']}
     if any('agent_id' not in chapter for chapter in data['chapters']):raise StoreError('conflict','导出章节必须都是已确认的 Agent 视频')
-    return {'chapters':[_agent_chapter(jobs,job['project_id'],chapter) for chapter in data['chapters']],**({'theme':data['theme']} if data.get('theme') else {})}
+    edit=data.get('edit')
+    if edit and edit.get('bgm'):
+        music=Path(edit['bgm']['file'])
+        if not music.is_file() or _hash(music)!=edit['bgm']['sha256']:raise StoreError('assets','背景音乐文件已改变或丢失，请重新上传')
+        edit={**edit,'bgm':{k:v for k,v in edit['bgm'].items() if k!='sha256'}}
+    return {'chapters':[_agent_chapter(jobs,job['project_id'],chapter) for chapter in data['chapters']],**({'theme':data['theme']} if data.get('theme') else {}),
+            **({'edit':edit} if edit else {})}
 
 
 def _stop(process):

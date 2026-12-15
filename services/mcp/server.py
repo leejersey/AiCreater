@@ -280,6 +280,44 @@ def accept_chapters(chapters: list[int] | None = None, project_id: str | None = 
     return {'chapters': done}
 
 
+# ---- edit -----------------------------------------------------------------------------------------------------------
+
+@server.tool()
+def set_chapter_timing(chapter: int, hold_seconds: float | None = None, transition: str | None = None, project_id: str | None = None) -> dict:
+    """How a chapter sits in the video: hold its last picture for 0–3 s after the narration, and come in after the
+    previous chapter with a 'crossfade' (default) or a hard 'cut'. Free; applies on the next export."""
+    p = _project(project_id); s = _scene(p, chapter)
+    change = {k: v for k, v in (('hold_seconds', hold_seconds), ('transition', transition)) if v is not None}
+    done = _post(f'/api/projects/{p["id"]}/visual/edit', {'expected_revision': p['revision'], 'chapters': {s['id']: change}})
+    return (done['config'].get('edit') or {}).get('chapters', {}).get(s['id'], {})
+
+
+@server.tool()
+def move_chapter(chapter: int, to: int, project_id: str | None = None) -> dict:
+    """Move a chapter to position `to` (1-based); its voice and pictures stay."""
+    p = _project(project_id); s = _scene(p, chapter)
+    done = _post(f'/api/projects/{p["id"]}/visual/chapters/{s["id"]}/move', {'expected_revision': p['revision'], 'to': to - 1})
+    return {'order': [x['scene']['narration']['text'][:20] for x in done['scenes']]}
+
+
+@server.tool()
+def set_music(volume: float | None = None, duck: float | None = None, remove: bool = False, project_id: str | None = None) -> dict:
+    """Background music (the user uploads the file on the web page): volume 0–1 (default 0.25) and `duck`, the share of
+    that volume kept while someone speaks (default 0.35). remove=True takes the music out."""
+    p = _project(project_id)
+    body = {'expected_revision': p['revision'], **({'clear': ['bgm']} if remove else {'bgm': {k: v for k, v in (('volume', volume), ('duck', duck)) if v is not None}})}
+    done = _post(f'/api/projects/{p["id"]}/visual/edit', body)
+    return {'bgm': (done['config'].get('edit') or {}).get('bgm')}
+
+
+@server.tool()
+def set_captions(position: str = 'bottom', size: int = 30, project_id: str | None = None) -> dict:
+    """Caption style for the whole video: position 'bottom' or 'raised', font size 22–44."""
+    p = _project(project_id)
+    done = _post(f'/api/projects/{p["id"]}/visual/edit', {'expected_revision': p['revision'], 'caption': {'position': position, 'size': size}})
+    return {'caption': (done['config'].get('edit') or {}).get('caption')}
+
+
 # ---- voice (paid) --------------------------------------------------------------------------------------------------
 
 @server.tool()
@@ -367,7 +405,7 @@ def wait_tasks(seconds: int = 60, project_id: str | None = None) -> dict:
 
 @server.tool()
 def hot_topics(source: str = 'github', category: str = 'ai', window: str = 'week', keyword: str = '') -> dict:
-    """Hot items for ideas from free sources: github, hackernews, bilibili (category ai / coding / product / business /
+    """Hot items for ideas from free sources: github, hackernews, bilibili (category ai / code / product / business /
     science; window day / week). Paid search sources are not available here."""
     from urllib.parse import urlencode
     col = _get('/api/studio/hot?' + urlencode({'source': source, 'category': category, 'window': window, **({'q': keyword} if keyword else {})}))

@@ -12,7 +12,7 @@ import type {Cue} from '../../../custom-scenes/src/cues';
 import {repositoryRoot,typecheckSource} from '../../../custom-scenes/src/files';
 import {renderTimeouts} from '../../../custom-scenes/src/render-timeout';
 import {assertCaptionCueBinding,workbenchCaptionLines,type WorkbenchCaption} from '../../../custom-scenes/src/workbench-captions';
-import {workbenchSrt,type WorkbenchManifest,type WorkbenchScene} from '../../../custom-scenes/src/workbench';
+import {checkEdit,workbenchSrt,type VideoEdit,type WorkbenchManifest,type WorkbenchScene} from '../../../custom-scenes/src/workbench';
 import {sourceSha256} from './stills';
 import {sceneTiming} from '../../../custom-scenes/src/timing';
 import {fontImports,hostTheme,jobTheme,type SceneTheme} from '../../../scene-themes/src/index';
@@ -35,19 +35,23 @@ function chapterScene(input:AgentVideoInput):WorkbenchScene{
  return{duration_frames:duration,narration:{text:brief.narration,audio_start_frame:scene.narration.audio_start_frame},captions};
 }
 
-/** Chapters back to back; each keeps its own measured audio and captions. */
-export function courseManifest(inputs:AgentVideoInput[]):WorkbenchManifest{
+/** Chapters back to back; each keeps its own measured audio and captions. `edit`: holds, transitions, music, captions. */
+export function courseManifest(inputs:AgentVideoInput[],editValue?:VideoEdit):WorkbenchManifest{
  if(!inputs.length||inputs.length>20)throw Error('agent video: 1..20 chapters');
+ const edit=checkEdit(editValue,inputs.length);
  let from=0;
  const chapters=inputs.map((input,i)=>{
   const scene=chapterScene(input);
   // The scene animates from these cue frames: the current voice-over's, whichever voice-over it was generated on.
   const chapter={artifact:`chapter-${i}/Scene.tsx`,sha256:sourceSha256(input.source),design_sha256:'',audio:`chapter-${i}/audio${path.extname(input.audioFile).toLowerCase()}`,from,scene,
-   timing:sceneTiming(scene.duration_frames,input.cues)};
-  from+=scene.duration_frames;
+   timing:sceneTiming(scene.duration_frames,input.cues),
+   ...(edit.chapters?{hold:edit.chapters[i].hold,transition:edit.chapters[i].transition}:{})};
+  from+=scene.duration_frames+(edit.chapters?.[i].hold??0);
   return chapter;
  });
- return{durationInFrames:from,chapters};
+ return{durationInFrames:from,chapters,
+  ...(edit.bgm?{bgm:{audio:`music${path.extname(edit.bgm.file).toLowerCase()}`,volume:edit.bgm.volume,duck:edit.bgm.duck,fade:edit.bgm.fade??45}}:{}),
+  ...(edit.caption?{caption:edit.caption}:{})};
 }
 export const agentChapter=(input:AgentVideoInput)=>courseManifest([input]);
 
@@ -57,9 +61,9 @@ export function renderAgentVideo(input:AgentVideoInput,directory:string,theme:Sc
 const chrome=()=>process.env.REMOTION_BROWSER_EXECUTABLE??(existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined);
 
 /** Bundles the course host with each chapter's scene and audio in `theme`; the caller removes `temp`. */
-async function bundleCourse(inputs:AgentVideoInput[],theme:SceneTheme){
+async function bundleCourse(inputs:AgentVideoInput[],theme:SceneTheme,edit?:VideoEdit){
  for(const input of inputs){checkSource(input.source);await typecheckSource(input.source,input.kit);}
- const manifest=courseManifest(inputs);
+ const manifest=courseManifest(inputs,edit);
  const temp=await mkdtemp(path.join(repositoryRoot,'.scene-agent-render-'));
  try{
   const publicDir=path.join(temp,'public');
@@ -71,6 +75,10 @@ async function bundleCourse(inputs:AgentVideoInput[],theme:SceneTheme){
    await writeFile(path.join(temp,`chapter-${i}`,'Scene.tsx'),input.source);
    await writeFile(path.join(temp,`chapter-${i}`,'kit.tsx'),input.kit??await currentKit());
   }
+  if(manifest.bgm&&edit?.bgm){
+   if(!AUDIO.test(edit.bgm.file))throw Error('agent video: unsupported music file');
+   await copyFile(edit.bgm.file,path.join(publicDir,manifest.bgm.audio));
+  }
   const host=path.join(repositoryRoot,'packages/custom-scenes/src/workbench-video').split(path.sep).join('/');
   const names=inputs.map((_,i)=>`Scene${i}`);
   const entryPoint=path.join(temp,'index.tsx');
@@ -81,8 +89,8 @@ async function bundleCourse(inputs:AgentVideoInput[],theme:SceneTheme){
 }
 
 /** Writes video.mp4 and video.srt for chapters played back to back into `directory`, in one theme. */
-export async function renderCourseVideo(inputs:AgentVideoInput[],directory:string,theme:SceneTheme=jobTheme(undefined)):Promise<{video:'video.mp4';srt:'video.srt';durationInFrames:number}>{
- const {manifest,temp,serveUrl}=await bundleCourse(inputs,theme);
+export async function renderCourseVideo(inputs:AgentVideoInput[],directory:string,theme:SceneTheme=jobTheme(undefined),edit?:VideoEdit):Promise<{video:'video.mp4';srt:'video.srt';durationInFrames:number}>{
+ const {manifest,temp,serveUrl}=await bundleCourse(inputs,theme,edit);
  let browser:Awaited<ReturnType<typeof openBrowser>>|undefined;
  const {cancel,cancelSignal}=makeCancelSignal();
  const timer=setTimeout(cancel,renderTimeouts(manifest.durationInFrames).cancelMs);

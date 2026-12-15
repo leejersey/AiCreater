@@ -1,6 +1,7 @@
 """Loopback-only HTTP boundary, including bounded streamed request bodies."""
 import asyncio
 import os
+import re
 from starlette.responses import JSONResponse
 
 API_PORT = int(os.environ.get('AICREATER_API_PORT') or 8000)  # see services/workbench.py
@@ -11,6 +12,7 @@ ORIGINS = {f'http://localhost:{WEB_PORT}', f'http://127.0.0.1:{WEB_PORT}',
 MAX_BODY = 512 * 1024
 # Video uploads stream straight to the route, which writes them to disk with its own size and time limits.
 STREAMED = {('POST', '/api/studio/breakdowns/upload')}
+STREAMED_MUSIC = re.compile(r'/api/projects/[^/]+/visual/music')  # background music, streamed by its route (20 MB cap)
 BODY_TIMEOUT = 15
 
 
@@ -29,7 +31,7 @@ class LocalRequestsMiddleware:
         if (not peer or peer[0] not in {'127.0.0.1', '::1'} or host not in HOSTS or
                 (origin is not None and origin.decode('latin-1') not in ORIGINS)):
             return await reject(403, 'local_only')
-        if (scope.get('method'), scope.get('path')) in STREAMED:
+        if (scope.get('method'), scope.get('path')) in STREAMED or (scope.get('method') == 'POST' and STREAMED_MUSIC.fullmatch(scope.get('path', ''))):
             return await self.app(scope, receive, send)
         deadline = asyncio.get_running_loop().time() + BODY_TIMEOUT
         chunks, size = [], 0

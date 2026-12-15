@@ -14,6 +14,7 @@ import {DEFAULT_VIEW,readView,writeView,type ChosenTopic,type HotView} from '../
 import type {Formula} from '../../lib/studio';
 import {readPendingTemplate,writePendingTemplate,type PendingTemplate} from '../../lib/layouts';
 import Link from 'next/link';
+import {startVideo,topicAsk} from '../QuickStart';
 
 const TABS:{id:HotView['tab'];label:string}[]=[{id:'hot',label:'热点'},{id:'breakdowns',label:'对标拆解'},{id:'mine',label:'我的选题'}];
 
@@ -34,7 +35,10 @@ export default function Studio(){
     const carried=body.origin!=='article'?formula:null;
     const topic=await request<ChosenTopic>('/api/studio/chosen',{...body,...(carried?{formula:carried}:{})});
     if(carried)await request('/api/studio/formula/carry',{formula:null}).catch(()=>{});
-    router.push('/courses/new?topic='+topic.id);
+    // The topic becomes a project; the agent on the project page takes it from there (template picked in advance included).
+    const pending=readPendingTemplate();writePendingTemplate(null);
+    const full=topic.origin==='article'?await request<ChosenTopic>('/api/studio/chosen/'+topic.id+'?article=true').catch(()=>topic):topic;
+    router.push(await startVideo(topicAsk(full),{topic_id:topic.id,...(pending?{template_id:pending.id}:{})},topic.title));
   }
   async function useFormula(f:Formula){
     setFormula((await request<{formula:Formula|null}>('/api/studio/formula/carry',{formula:f})).formula);change({...view,tab:'hot'});

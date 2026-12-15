@@ -77,6 +77,17 @@ class TextEdit(Revision):
     content:dict
 
 
+class EditPatch(Revision):
+    chapters:dict|None=None
+    bgm:dict|None=Field(default=None)
+    caption:dict|None=None
+    clear:list[str]=Field(default_factory=list,max_length=2)  # 'bgm' / 'caption' to remove
+
+
+class ChapterMove(Revision):
+    to:int=Field(ge=0,le=19)
+
+
 class SceneSource(Body):
     scene_id:str=Field(min_length=1,max_length=80)
     source:str=Field(min_length=1,max_length=204800)
@@ -194,6 +205,48 @@ def layouts_render(project_id:str,body:Revision,request:Request):
         job=request.app.state.visual.layout(project_id,scene['id'],body.expected_revision,entry['layout'],entry['content'])
         submitted.append(job['id'])
     return {'submitted':submitted,'skipped':skipped}
+
+
+@router.post('/edit')
+def edit(project_id:str,body:EditPatch,request:Request):
+    """Holds, transitions, music volume and caption style (a new revision: earlier exports are no longer current)."""
+    patch={k:v for k,v in (('chapters',body.chapters),('bgm',body.bgm),('caption',body.caption)) if v is not None}
+    for key in body.clear:
+        if key not in ('bgm','caption'):raise StoreError('validation','clear 只能是 bgm 或 caption')
+        patch[key]=None
+    return request.app.state.visual.set_edit(project_id,body.expected_revision,patch)
+
+
+@router.post('/chapters/{scene_id}/move')
+def move_chapter(project_id:str,scene_id:str,body:ChapterMove,request:Request):
+    return request.app.state.visual.move_chapter(project_id,body.expected_revision,scene_id,body.to)
+
+
+MUSIC_TYPES={'audio/mpeg':'.mp3','audio/mp3':'.mp3','audio/wav':'.wav','audio/x-wav':'.wav','audio/mp4':'.m4a','audio/x-m4a':'.m4a','audio/aac':'.aac','audio/ogg':'.ogg'}
+MAX_MUSIC=20*1024*1024
+
+
+@router.post('/music')
+async def music(project_id:str,request:Request,expected_revision:int):
+    """Background music as the raw request body (Content-Type audio/*), up to 20 MB; stored with the project's agent files."""
+    import asyncio as _asyncio
+    from starlette.concurrency import run_in_threadpool
+    from services.visual.scene_check import CHECK_ROOT
+    ext=MUSIC_TYPES.get(request.headers.get('content-type','').split(';')[0])
+    if not ext:raise StoreError('content_type','只支持 mp3、wav、m4a、aac、ogg')
+    folder=CHECK_ROOT/project_id;folder.mkdir(parents=True,exist_ok=True)
+    temp=folder/f'.upload-{hashlib.sha256(project_id.encode()).hexdigest()[:8]}{ext}'
+    digest,size=hashlib.sha256(),0
+    try:
+        with temp.open('wb') as out:
+            async for chunk in request.stream():
+                size+=len(chunk)
+                if size>MAX_MUSIC:raise StoreError('validation','背景音乐不能超过 20MB')
+                digest.update(chunk);out.write(chunk)
+        if size==0:raise StoreError('validation','没有收到音频内容')
+        name=f'music-{digest.hexdigest()[:12]}{ext}';temp.replace(folder/name)
+        return await run_in_threadpool(request.app.state.visual.set_music,project_id,expected_revision,name,digest.hexdigest())
+    finally:temp.unlink(missing_ok=True)
 
 
 @router.post('/check')
