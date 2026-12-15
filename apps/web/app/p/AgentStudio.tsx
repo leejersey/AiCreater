@@ -18,9 +18,10 @@ import {PublishKitModal} from './PublishKitModal';
 import {ArrowLeft,Sliders,Spinner} from '../Icons';
 import type {AgentConfirmation} from '../workbench/AgentConfirmations';
 import type {CourseCosts} from '../workbench/status';
-import {ChatPanel} from './ChatPanel';
+import {ChatPanel,type AgentFocusEvent} from './ChatPanel';
 import {takeFirstAsk} from '../QuickStart';
 import {EditorPanel} from './EditorPanel';
+import type {LiveScenesBundle} from './LiveSceneRenderer';
 import {IdeasTab,ScriptTab,TasksTab} from './SideTabs';
 
 const TABS=[{id:'edit',label:'编辑'},{id:'script',label:'文稿'},{id:'ideas',label:'灵感'},{id:'tasks',label:'任务与费用'}] as const;
@@ -31,17 +32,26 @@ export default function AgentStudio({id}:{id:string}){
   const confirm=useConfirm(),toast=useToast();
   const base='/api/projects/'+encodeURIComponent(id);
   const [project,setProject]=useState<Project|null>(null),[jobs,setJobs]=useState<VisualJob[]>([]),[plan,setPlan]=useState<LayoutPlan|null>(null);
+  const [liveScenes,setLiveScenes]=useState<LiveScenesBundle|null>(null);
   const [costs,setCosts]=useState<CourseCosts|null>(null),[asks,setAsks]=useState<AgentConfirmation[]>([]),[themes,setThemes]=useState<ThemeSummary[]>([]);
   const [review,setReview]=useState<ReviewState|null>(null),[reviewOpen,setReviewOpen]=useState(false),[publishOpen,setPublishOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
   const [tab,setTab]=useState<Tab>('edit'),[selected,setSelected]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [split,setSplit]=useState(32),[inject,setInject]=useState<{text:string;at:number}|null>(null),[initialAsk,setInitialAsk]=useState<string|null>(null);
+  const [agentFocus,setAgentFocus]=useState<AgentFocusEvent|null>(null);
   const alive=useRef(true),lock=useRef(false);
   const refresh=useCallback(async()=>{
-    const [p,visual,layouts,spent,pending]=await Promise.all([request<Project>(base),request<unknown>(base+'/visual'),request<LayoutPlan>(base+'/visual/layouts').catch(()=>null),
+    const [p,visual,layouts,live,spent,pending]=await Promise.all([request<Project>(base),request<unknown>(base+'/visual'),request<LayoutPlan>(base+'/visual/layouts').catch(()=>null),
+      request<LiveScenesBundle>(base+'/visual/live-scenes').catch(()=>null),
       request<CourseCosts>(base+'/visual/costs').catch(()=>null),request<{confirmations:AgentConfirmation[]}>(base+'/confirmations').catch(()=>null)]);
     if(!alive.current)return;
-    setProject(p);setJobs(parseVisualJobs(visual,id));if(layouts)setPlan(layouts);setCosts(spent);if(pending)setAsks(pending.confirmations);
+    setProject(p);setJobs(parseVisualJobs(visual,id));if(layouts)setPlan(layouts);if(live)setLiveScenes(live);setCosts(spent);if(pending)setAsks(pending.confirmations);
   },[base,id]);
+  const askAgent=useCallback((text:string)=>setInject({text,at:Date.now()}),[]);
+  const handleAgentFocus=useCallback((focus:AgentFocusEvent)=>{
+    setTab('edit');
+    setSelected(focus.chapterIndex);
+    setAgentFocus(focus);
+  },[]);
   useEffect(()=>{
     alive.current=true;
     const stored=Number(localStorage.getItem(SPLIT));if(stored>=25&&stored<=60)setSplit(stored);
@@ -94,12 +104,12 @@ export default function AgentStudio({id}:{id:string}){
     {error&&<p role="alert" className="dk-studio-error">{error}</p>}
     <div className="studio-split dk-studio-split" style={{gridTemplateColumns:`${split}% 6px minmax(0,1fr)`}}>
       <ChatPanel projectId={project.id} chapters={project.scenes.map(s=>s.scene.narration.text)} confirmations={asks} act={act} confirm={confirm}
-        onChanged={()=>void refresh().catch(()=>{})} initialAsk={initialAsk} inject={inject}/>
+        onChanged={()=>void refresh().catch(()=>{})} onAgentFocus={handleAgentFocus} initialAsk={initialAsk} inject={inject}/>
       <div className="studio-divider dk-studio-divider" role="separator" aria-orientation="vertical" aria-label="拖动调整宽度" onPointerDown={drag}/>
       <section className="studio-right dk-studio-right" aria-label="视频">
         <div className={`studio-tab-body dk-studio-body${tab==='edit'?' is-edit':''}`}>
-          {tab==='edit'&&<EditorPanel project={project} jobs={jobs} plan={plan} themes={themes} selected={Math.min(selected,Math.max(0,project.scenes.length-1))} onSelect={setSelected}
-            disabled={busy} act={act} confirm={confirm} onProject={setProject} toast={toast}/>}
+          {tab==='edit'&&<EditorPanel project={project} jobs={jobs} plan={plan} liveScenes={liveScenes} themes={themes} selected={Math.min(selected,Math.max(0,project.scenes.length-1))} onSelect={setSelected}
+            disabled={busy} act={act} confirm={confirm} onProject={setProject} toast={toast} onAskAgent={askAgent} agentFocus={agentFocus}/>}
           {tab==='script'&&<ScriptTab project={project} disabled={busy||active} act={act} confirm={confirm} onProject={setProject}/>}
           {tab==='ideas'&&<IdeasTab onSend={text=>setInject({text,at:Date.now()})}/>}
           {tab==='tasks'&&<TasksTab project={project} jobs={jobs} costs={costs} disabled={busy} act={act} onReview={()=>setReviewOpen(true)} onPublish={()=>setPublishOpen(true)}/>}

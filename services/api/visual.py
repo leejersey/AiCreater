@@ -164,6 +164,14 @@ def layout_plan(project_id:str,request:Request):
     return JSONResponse(public_plan(request.app.state.store.get_project(project_id)),headers={'Cache-Control':'no-store'})
 
 
+@router.get('/live-scenes')
+def live_scenes(project_id:str,request:Request):
+    """Compiled browser-runnable 30fps live preview scenes (custom workspace TSX, layout plan, or smart auto-layout)."""
+    from services.visual.live_scenes import build_live_scenes
+    project=request.app.state.store.get_project(project_id)
+    return JSONResponse(build_live_scenes(project),headers={'Cache-Control':'no-store'})
+
+
 @router.post('/layouts/fill')
 def layout_fill(project_id:str,body:LayoutFill,request:Request):
     """One content-model call (billed): a layout and on-screen words for every chapter, kept as the plan."""

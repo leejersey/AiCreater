@@ -29,6 +29,7 @@ export function OverlayInspector({
   onSeek,
   onSplit,
   onDelete,
+  onAskAgent,
   onClose,
 }: {
   item: OverlayItem;
@@ -39,6 +40,7 @@ export function OverlayInspector({
   onSeek: (frame: number) => void;
   onSplit: () => void;
   onDelete: () => void;
+  onAskAgent?: () => void;
   onClose: () => void;
 }) {
   const [textDraft, setTextDraft] = useState(item.text ?? '');
@@ -72,6 +74,11 @@ export function OverlayInspector({
           {formatTimecode(item.from)} – {formatTimecode(item.from + item.duration)}
         </span>
         <div className="ov-insp-actions">
+          {onAskAgent && (
+            <button type="button" className="tl-chip-btn ed-ask-agent-chip" disabled={disabled} title="让左侧 Agent 修改此叠加项" onClick={onAskAgent}>
+              ✦ 让 Agent 改
+            </button>
+          )}
           {canSplit && (
             <button type="button" className="tl-chip-btn" disabled={disabled} title="在播放头位置拆分为两段" onClick={onSplit}>
               拆分

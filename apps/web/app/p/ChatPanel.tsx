@@ -91,9 +91,48 @@ function Item({item,onAnswer,disabled}:{item:ChatItem;onAnswer:(id:string,option
   </details>;
 }
 
-export function ChatPanel({projectId,chapters,confirmations,act,confirm,onChanged,initialAsk,inject}:{projectId:string;chapters:string[];
-  confirmations:AgentConfirmation[];act:(fn:()=>Promise<unknown>)=>Promise<void>;confirm:(o:ConfirmOptions)=>Promise<boolean>;onChanged:()=>void;initialAsk?:string|null;
-  inject?:{text:string;at:number}|null}){
+export type AgentFocusEvent={chapterIndex:number;label:string;at:number};
+
+const MUTATING_TOOLS:Record<string,string>={
+  set_chapter_layout:'已更新版式',
+  edit_chapter:'已修改口播',
+  render_chapter:'已触发画面渲染',
+  edit_scene_text:'已修改画面文字',
+  set_chapter_timing:'已调整节奏',
+  check_scene:'已检查定制画面',
+  set_overlays:'已更新叠加轨',
+  write_script:'已更新分镜稿',
+  apply_template:'已套用模版',
+  set_theme:'已切换主题',
+};
+
+function extractAgentFocus(fresh:AgentEvent[]):AgentFocusEvent|null{
+  for(let i=fresh.length-1;i>=0;i--){
+    const ev=fresh[i];
+    if(ev.kind!=='tool'||ev.payload.status==='running'||ev.payload.error)continue;
+    const name=String(ev.payload.name??'');
+    const args=(ev.payload.args&&typeof ev.payload.args==='object'?ev.payload.args:{}) as Record<string,unknown>;
+    const rawChapter=typeof args.chapter==='number'?args.chapter:typeof args.chapter==='string'?Number(args.chapter):NaN;
+    const pathCandidates=[args.path,args.file_path,args.file,args.target_file,args.Path].filter((v):v is string=>typeof v==='string');
+    const sceneMatch=pathCandidates.map(p=>p.match(/scenes\/chapter[-_](\d+)/i)).find(Boolean);
+    if(ev.payload.server==='aicreater'&&name in MUTATING_TOOLS){
+      const chapterNum=Number.isFinite(rawChapter)&&rawChapter>=1?Math.floor(rawChapter):sceneMatch?Number(sceneMatch[1]):1;
+      const prefix=Number.isFinite(rawChapter)&&rawChapter>=1||sceneMatch?`第 ${chapterNum} 章`:'项目';
+      return {chapterIndex:Math.max(0,chapterNum-1),label:`Agent ${MUTATING_TOOLS[name]}（${prefix}）`,at:Date.now()};
+    }
+    if(sceneMatch){
+      const chapterNum=Number(sceneMatch[1]);
+      if(Number.isFinite(chapterNum)&&chapterNum>=1){
+        return {chapterIndex:chapterNum-1,label:`Agent 已更新定制画面（第 ${chapterNum} 章）`,at:Date.now()};
+      }
+    }
+  }
+  return null;
+}
+
+export function ChatPanel({projectId,chapters,confirmations,act,confirm,onChanged,onAgentFocus,initialAsk,inject}:{projectId:string;chapters:string[];
+  confirmations:AgentConfirmation[];act:(fn:()=>Promise<unknown>)=>Promise<void>;confirm:(o:ConfirmOptions)=>Promise<boolean>;onChanged:()=>void;
+  onAgentFocus?:(focus:AgentFocusEvent)=>void;initialAsk?:string|null;inject?:{text:string;at:number}|null}){
   const [available,setAvailable]=useState<Availability|null>(null);
   const [availLoading,setAvailLoading]=useState(true);
   const [choice,setChoice]=useState<Choice>(DEFAULT_CHOICE);
@@ -187,9 +226,10 @@ export function ChatPanel({projectId,chapters,confirmations,act,confirm,onChange
         if(!fresh.length)return;
         lastSeq.current=fresh[fresh.length-1].seq;
         setEvents(prev=>[...prev,...fresh]);
-        // A tool of ours finished: the right side may have changed.
-        if(fresh.some(ev=>ev.kind==='tool'&&ev.payload.server==='aicreater'&&ev.payload.status!=='running'||ev.kind==='done')){
-          clearTimeout(changed);changed=setTimeout(()=>{onChanged();loadMemory();},400);
+        // A tool of ours (or a workspace scene edit) finished: refresh the right side and focus the edited chapter.
+        const focus=extractAgentFocus(fresh);
+        if(focus||fresh.some(ev=>ev.kind==='tool'&&ev.payload.server==='aicreater'&&ev.payload.status!=='running'||ev.kind==='done')){
+          clearTimeout(changed);changed=setTimeout(()=>{onChanged();loadMemory();if(focus)onAgentFocus?.(focus);},400);
         }
       });
       source.addEventListener('session',e=>{

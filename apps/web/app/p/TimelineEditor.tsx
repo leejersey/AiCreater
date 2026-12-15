@@ -143,6 +143,7 @@ export function TimelineEditor({
   onUpdateOverlay,
   onSplitOverlay,
   onDeleteOverlay,
+  onAskAgentOverlay,
   onMoveChapter,
   onChangeHold,
   onToggleTransition,
@@ -181,6 +182,7 @@ export function TimelineEditor({
   onUpdateOverlay: (item: OverlayItem) => void;
   onSplitOverlay: (id: string) => void;
   onDeleteOverlay: (id: string) => void;
+  onAskAgentOverlay?: (item: OverlayItem) => void;
   onMoveChapter: (fromIndex: number, toIndex: number) => void;
   onChangeHold: (sceneId: string, holdSeconds: number) => void;
   onToggleTransition: (sceneId: string, next: 'crossfade' | 'cut') => void;
@@ -890,6 +892,7 @@ export function TimelineEditor({
           onSeek={onSeek}
           onSplit={() => onSplitOverlay(selectedOverlay.id)}
           onDelete={() => onDeleteOverlay(selectedOverlay.id)}
+          onAskAgent={onAskAgentOverlay ? () => onAskAgentOverlay(selectedOverlay) : undefined}
           onClose={() => onSelectOverlay(null)}
         />
       )}

@@ -16,6 +16,13 @@ import {
   type TimelineChapter,
   type TimelineModel,
 } from '../../lib/timeline';
+import {
+  LiveSceneRenderer,
+  type KitTheme,
+  type LiveSceneDecoration,
+  type LiveSceneEntry,
+  type LiveScenesBundle,
+} from './LiveSceneRenderer';
 
 export type PreviewTheme = {
   background: string;
@@ -33,6 +40,40 @@ const DEFAULT_THEME: PreviewTheme = {
   dark: true,
 };
 
+function fallbackKitTheme(theme: PreviewTheme): KitTheme {
+  return {
+    background: theme.background,
+    surface: theme.surface,
+    surface2: theme.surface,
+    foreground: theme.foreground,
+    muted: theme.dark ? '#8b949e' : '#475569',
+    faint: theme.dark ? '#484f58' : '#94a3b8',
+    rule: theme.dark ? '#21262d' : '#cbd5e1',
+    accent: theme.accent,
+    accentSoft: `${theme.accent}1f`,
+    secondary: '#a78bfa',
+    positive: '#34d399',
+    negative: '#fb7185',
+    fontDisplay: '"Noto Sans SC", sans-serif',
+    fontBody: '"Noto Sans SC", sans-serif',
+    fontMono: '"JetBrains Mono", "Noto Sans SC", monospace',
+    radius: 12,
+    ruleWidth: 2,
+    ruleDash: 'none',
+    dark: theme.dark,
+  };
+}
+
+export function shouldPreferLiveScene(chapter: TimelineChapter, entry: LiveSceneEntry | undefined): boolean {
+  if (!chapter.videoUrl) return true;
+  // When the Agent writes or updates a custom scenes/chapter-N.tsx after the last MP4 render, preview live code immediately.
+  if (entry?.source_kind === 'workspace' && entry.mtime) {
+    const renderedAt = chapter.job?.created_at ? Date.parse(chapter.job.created_at) / 1000 : 0;
+    if (!renderedAt || entry.mtime > renderedAt + 1) return true;
+  }
+  return false;
+}
+
 function splitCaptionLines(text: string): string[] {
   const explicit = text.split(/\r?\n/).filter(Boolean);
   if (explicit.length > 1) return explicit.slice(0, 2);
@@ -42,125 +83,25 @@ function splitCaptionLines(text: string): string[] {
   return [chars.slice(0, mid).join(''), chars.slice(mid).join('')];
 }
 
-function DraftSceneStage({chapter, theme, frame}: {chapter: TimelineChapter; theme: PreviewTheme; frame: number}) {
-  const enter = interpolate(frame, [0, 14], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic)});
-  const bodyIn = interpolate(frame, [6, 22], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic)});
-  const progress = Math.min(1, frame / Math.max(1, chapter.durationFrames));
-  const headline = chapter.contentSummary || chapter.row.scene.narration.text.slice(0, 32);
-  const sub = chapter.row.scene.narration.text;
-  const muted = theme.dark ? 'rgba(240, 246, 252, 0.65)' : 'rgba(15, 23, 42, 0.65)';
-  const rule = theme.dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.1)';
-
-  return (
-    <AbsoluteFill style={{background: theme.background, color: theme.foreground, fontFamily: '"Noto Sans SC", system-ui, sans-serif'}}>
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          bottom: 100,
-          opacity: 0.45,
-          backgroundImage: `linear-gradient(${rule} 1px, transparent 1px), linear-gradient(90deg, ${rule} 1px, transparent 1px)`,
-          backgroundSize: '64px 64px',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          left: 120,
-          top: 120,
-          right: 120,
-          bottom: 180,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          gap: 28,
-        }}
-      >
-        <div style={{display: 'flex', alignItems: 'center', gap: 18, opacity: enter, transform: `translateY(${(1 - enter) * 18}px)`}}>
-          <span
-            style={{
-              padding: '8px 20px',
-              borderRadius: 999,
-              background: `${theme.accent}22`,
-              border: `2px solid ${theme.accent}`,
-              color: theme.accent,
-              fontSize: 28,
-              fontWeight: 700,
-              letterSpacing: '0.04em',
-            }}
-          >
-            第 {chapter.index + 1} 章
-          </span>
-          <span style={{fontSize: 28, color: muted, fontWeight: 500}}>
-            {chapter.layoutTitle ? `版式 · ${chapter.layoutTitle}` : chapter.statusLabel}
-          </span>
-          <span
-            style={{
-              marginLeft: 'auto',
-              fontSize: 24,
-              color: muted,
-              padding: '6px 16px',
-              borderRadius: 8,
-              background: theme.surface,
-              border: `1px solid ${rule}`,
-            }}
-          >
-            草稿实时预览（渲染后显示成片画面）
-          </span>
-        </div>
-
-        <div
-          style={{
-            fontSize: headline.length > 22 ? 56 : 72,
-            fontWeight: 800,
-            lineHeight: 1.24,
-            opacity: enter,
-            transform: `translateY(${(1 - enter) * 24}px)`,
-          }}
-        >
-          {headline}
-        </div>
-
-        <div
-          style={{
-            padding: '28px 34px',
-            borderRadius: 18,
-            background: theme.surface,
-            border: `1px solid ${rule}`,
-            borderLeft: `6px solid ${theme.accent}`,
-            fontSize: 34,
-            lineHeight: 1.6,
-            color: muted,
-            opacity: bodyIn,
-            transform: `translateY(${(1 - bodyIn) * 16}px)`,
-          }}
-        >
-          {sub.length > 130 ? `${sub.slice(0, 130)}…` : sub}
-        </div>
-
-        <div style={{height: 6, borderRadius: 999, background: rule, overflow: 'hidden', marginTop: 10}}>
-          <div style={{width: `${progress * 100}%`, height: '100%', background: theme.accent}} />
-        </div>
-      </div>
-    </AbsoluteFill>
-  );
-}
-
 function CaptionBar({
   text,
   style,
   theme,
+  captionColors,
   opaqueMask,
 }: {
   text: string;
   style: {position: 'bottom' | 'raised'; size: number};
   theme: PreviewTheme;
+  captionColors?: {background: string; foreground: string};
   opaqueMask: boolean;
 }) {
   const size = style.size ?? 30;
   const bottom = style.position === 'raised' ? 64 : 4;
-  const bg = opaqueMask ? theme.background : theme.dark ? 'rgba(9, 12, 18, 0.84)' : 'rgba(255, 255, 255, 0.88)';
-  const fg = theme.foreground;
+  const bg = opaqueMask
+    ? theme.background
+    : captionColors?.background || (theme.dark ? 'rgba(9, 12, 18, 0.84)' : 'rgba(255, 255, 255, 0.88)');
+  const fg = captionColors?.foreground || theme.foreground;
   const lines = splitCaptionLines(text);
   return (
     <div
@@ -198,28 +139,46 @@ function CaptionBar({
 function ChapterVisual({
   chapter,
   theme,
+  kitTheme,
+  decoration,
+  captionColors,
+  liveEntry,
   captionStyle,
   showCaptionOverlay,
   mutedVoice,
+  onAskAgent,
 }: {
   chapter: TimelineChapter;
   theme: PreviewTheme;
+  kitTheme: KitTheme;
+  decoration: LiveSceneDecoration;
+  captionColors?: {background: string; foreground: string};
+  liveEntry?: LiveSceneEntry;
   captionStyle: {position: 'bottom' | 'raised'; size: number};
   showCaptionOverlay: boolean;
   mutedVoice: boolean;
+  onAskAgent?: (prompt: string) => void;
 }) {
   const now = useCurrentFrame();
   const clamped = Math.min(now, Math.max(0, chapter.durationFrames - 1));
   const activeCue = captionAtFrame(chapter, now);
-  // Rendered chapter videos already burn in original measured captions. Draw live overlay when unrendered, when user
-  // overrode captions/style on the timeline, or when caption track is toggled on for live editing feedback.
-  const drawCaption = Boolean(activeCue) && (!chapter.videoUrl || chapter.hasCustomCaptions || showCaptionOverlay);
+  const useLive = shouldPreferLiveScene(chapter, liveEntry);
+  // Rendered chapter videos already burn in original measured captions. Draw live overlay when rendering live scene,
+  // when user overrode captions/style on the timeline, or when caption track is toggled on for live editing feedback.
+  const drawCaption = Boolean(activeCue) && (useLive || chapter.hasCustomCaptions || showCaptionOverlay);
   // Mute the <Video> audio whenever we play the dedicated voice <Audio> track or when voice track is muted.
   const muteVideo = mutedVoice || Boolean(chapter.audioUrl);
+  const timing = useMemo(
+    () => ({
+      durationInFrames: chapter.durationFrames,
+      cues: chapter.captions.map(c => ({start: c.start_frame, end: c.end_frame})),
+    }),
+    [chapter.durationFrames, chapter.captions],
+  );
 
   return (
     <AbsoluteFill>
-      {chapter.videoUrl ? (
+      {!useLive && chapter.videoUrl ? (
         <Html5Video
           src={chapter.videoUrl}
           muted={muteVideo}
@@ -227,7 +186,16 @@ function ChapterVisual({
           style={{width: '100%', height: '100%', objectFit: 'contain', background: theme.background}}
         />
       ) : (
-        <DraftSceneStage chapter={chapter} theme={theme} frame={clamped} />
+        <LiveSceneRenderer
+          entry={liveEntry}
+          chapterIndex={chapter.index}
+          frame={clamped}
+          fps={FPS}
+          theme={kitTheme}
+          decoration={decoration}
+          timing={timing}
+          onAskAgent={onAskAgent}
+        />
       )}
       {chapter.audioUrl && !mutedVoice && chapter.voiceVolume > 0 && (
         <Sequence
@@ -243,7 +211,8 @@ function ChapterVisual({
           text={activeCue.text}
           style={captionStyle}
           theme={theme}
-          opaqueMask={Boolean(chapter.videoUrl && (chapter.hasCustomCaptions || showCaptionOverlay))}
+          captionColors={captionColors}
+          opaqueMask={Boolean(!useLive && chapter.videoUrl && (chapter.hasCustomCaptions || showCaptionOverlay))}
         />
       )}
       {now >= chapter.durationFrames && chapter.holdFrames > 0 && (
@@ -268,16 +237,36 @@ function ChapterVisual({
   );
 }
 
-function HandoverFade({chapter, theme}: {chapter: TimelineChapter; theme: PreviewTheme}) {
+function HandoverFade({
+  chapter,
+  theme,
+  kitTheme,
+  decoration,
+  liveEntry,
+}: {
+  chapter: TimelineChapter;
+  theme: PreviewTheme;
+  kitTheme: KitTheme;
+  decoration: LiveSceneDecoration;
+  liveEntry?: LiveSceneEntry;
+}) {
   const frame = useCurrentFrame();
   const opacity = interpolate(frame, [0, HANDOVER_FRAMES], [1, 0], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
     easing: Easing.inOut(Easing.sin),
   });
+  const useLive = shouldPreferLiveScene(chapter, liveEntry);
+  const timing = useMemo(
+    () => ({
+      durationInFrames: chapter.durationFrames,
+      cues: chapter.captions.map(c => ({start: c.start_frame, end: c.end_frame})),
+    }),
+    [chapter.durationFrames, chapter.captions],
+  );
   return (
     <AbsoluteFill style={{opacity, pointerEvents: 'none'}}>
-      {chapter.videoUrl ? (
+      {!useLive && chapter.videoUrl ? (
         <Html5Video
           src={chapter.videoUrl}
           muted
@@ -285,7 +274,15 @@ function HandoverFade({chapter, theme}: {chapter: TimelineChapter; theme: Previe
           style={{width: '100%', height: '100%', objectFit: 'contain', background: theme.background}}
         />
       ) : (
-        <DraftSceneStage chapter={chapter} theme={theme} frame={Math.max(0, chapter.durationFrames - 1)} />
+        <LiveSceneRenderer
+          entry={liveEntry}
+          chapterIndex={chapter.index}
+          frame={Math.max(0, chapter.durationFrames - 1)}
+          fps={FPS}
+          theme={kitTheme}
+          decoration={decoration}
+          timing={timing}
+        />
       )}
     </AbsoluteFill>
   );
@@ -428,40 +425,59 @@ function LiveOverlayVisual({
 export type CompositionProps = {
   model: TimelineModel;
   theme: PreviewTheme;
+  liveScenes: LiveScenesBundle | null;
   mutedVoice: boolean;
   mutedBgm: boolean;
   mutedSfx: boolean;
   showCaptions: boolean;
   showOverlays: boolean;
   forceLiveCaptionMask: boolean;
+  onAskAgent?: (prompt: string) => void;
 };
 
 export const CoursePreviewComposition: React.FC<CompositionProps> = ({
   model,
   theme,
+  liveScenes,
   mutedVoice,
   mutedBgm,
   mutedSfx,
   showCaptions,
   showOverlays,
   forceLiveCaptionMask,
+  onAskAgent,
 }) => {
+  const kitTheme = useMemo(() => liveScenes?.theme ?? fallbackKitTheme(theme), [liveScenes, theme]);
+  const decoration: LiveSceneDecoration = liveScenes?.decoration ?? 'grid';
+  const captionColors = liveScenes?.caption;
+
   return (
-    <AbsoluteFill style={{background: theme.background, overflow: 'hidden'}}>
+    <AbsoluteFill style={{background: kitTheme.background, overflow: 'hidden'}}>
       {model.chapters.map((chapter, i) => (
         <React.Fragment key={chapter.id}>
           {i > 0 && chapter.transition !== 'cut' && (
             <Sequence from={chapter.from} durationInFrames={Math.min(HANDOVER_FRAMES, chapter.durationFrames)} layout="none">
-              <HandoverFade chapter={model.chapters[i - 1]} theme={theme} />
+              <HandoverFade
+                chapter={model.chapters[i - 1]}
+                theme={theme}
+                kitTheme={kitTheme}
+                decoration={decoration}
+                liveEntry={liveScenes?.chapters?.[model.chapters[i - 1].id]}
+              />
             </Sequence>
           )}
           <Sequence from={chapter.from} durationInFrames={chapter.totalFrames}>
             <ChapterVisual
               chapter={chapter}
               theme={theme}
+              kitTheme={kitTheme}
+              decoration={decoration}
+              captionColors={captionColors}
+              liveEntry={liveScenes?.chapters?.[chapter.id]}
               captionStyle={model.captionStyle}
               showCaptionOverlay={showCaptions && forceLiveCaptionMask}
               mutedVoice={mutedVoice}
+              onAskAgent={onAskAgent}
             />
           </Sequence>
         </React.Fragment>
@@ -485,6 +501,7 @@ export function RemotionPreview({
   playerRef,
   model,
   theme,
+  liveScenes,
   mutedVoice,
   mutedBgm,
   mutedSfx,
@@ -493,11 +510,13 @@ export function RemotionPreview({
   forceLiveCaptionMask,
   onFrame,
   onPlayingChange,
+  onAskAgent,
   stageOverlay,
 }: {
   playerRef: React.RefObject<PlayerRef | null>;
   model: TimelineModel;
   theme?: PreviewTheme;
+  liveScenes?: LiveScenesBundle | null;
   mutedVoice: boolean;
   mutedBgm: boolean;
   mutedSfx: boolean;
@@ -506,12 +525,24 @@ export function RemotionPreview({
   forceLiveCaptionMask: boolean;
   onFrame: (frame: number) => void;
   onPlayingChange: (playing: boolean) => void;
+  onAskAgent?: (prompt: string) => void;
   stageOverlay?: React.ReactNode;
 }) {
   const safeTheme = theme ?? DEFAULT_THEME;
   const inputProps = useMemo<CompositionProps>(
-    () => ({model, theme: safeTheme, mutedVoice, mutedBgm, mutedSfx, showCaptions, showOverlays, forceLiveCaptionMask}),
-    [model, safeTheme, mutedVoice, mutedBgm, mutedSfx, showCaptions, showOverlays, forceLiveCaptionMask],
+    () => ({
+      model,
+      theme: safeTheme,
+      liveScenes: liveScenes ?? null,
+      mutedVoice,
+      mutedBgm,
+      mutedSfx,
+      showCaptions,
+      showOverlays,
+      forceLiveCaptionMask,
+      onAskAgent,
+    }),
+    [model, safeTheme, liveScenes, mutedVoice, mutedBgm, mutedSfx, showCaptions, showOverlays, forceLiveCaptionMask, onAskAgent],
   );
 
   useEffect(() => {

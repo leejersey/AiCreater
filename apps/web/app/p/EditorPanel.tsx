@@ -1,7 +1,7 @@
 'use client';
 // The right side's 「编辑」 tab: a live 30fps Remotion Player preview synchronized with a 4-track frame-accurate
 // timeline (Visual scenes, Captions, Voice waveforms, BGM) and the selected chapter's property panel.
-import {useCallback,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {PlayerRef} from '@remotion/player';
 import type {Caption,Project} from '../../lib/editor';
 import {request} from '../../lib/editor';
@@ -11,18 +11,22 @@ import {blankContent,layoutName,type Content,type LayoutPlan} from '../../lib/la
 import type {ThemeSummary} from '../../lib/themes';
 import {
   buildTimeline,
+  captionAtFrame,
   chapterAtFrame,
   createDefaultOverlay,
+  formatTimecode,
   splitOverlayAtFrame,
   type EditConfig,
   type OverlayItem,
 } from '../../lib/timeline';
 import type {ConfirmOptions} from '../ConfirmContext';
 import {LayoutEditor,summarize,TextEditModal} from '../workbench/LayoutPlan';
+import type {AgentFocusEvent} from './ChatPanel';
 import {CanvasOverlayStage} from './CanvasOverlayStage';
-import {RemotionPreview,type PreviewTheme} from './RemotionPreview';
+import type {LiveScenesBundle} from './LiveSceneRenderer';
+import {RemotionPreview,shouldPreferLiveScene,type PreviewTheme} from './RemotionPreview';
 import {TimelineEditor} from './TimelineEditor';
-import {Columns,Film} from '../Icons';
+import {Columns,Film,Sparkles} from '../Icons';
 
 export type Edit=EditConfig;
 type Act=(fn:()=>Promise<unknown>)=>Promise<void>;
@@ -34,9 +38,9 @@ export function chapterSeconds(project:Project,i:number){
   return measuredReady(s)&&s.scene.duration_frames?s.scene.duration_frames/30:estimatedSeconds(s.scene.narration.text);
 }
 
-export function EditorPanel({project,jobs,plan,themes,selected,onSelect,disabled,act,confirm,onProject,toast}:{project:Project;jobs:VisualJob[];plan:LayoutPlan|null;
-  themes?:ThemeSummary[];selected:number;onSelect:(i:number)=>void;disabled:boolean;act:Act;confirm:(o:ConfirmOptions)=>Promise<boolean>;onProject:(p:Project)=>void;
-  toast:(m:string,o?:{variant?:'success'|'info'|'error'})=>void}){
+export function EditorPanel({project,jobs,plan,liveScenes,themes,selected,onSelect,disabled,act,confirm,onProject,toast,onAskAgent,agentFocus}:{project:Project;jobs:VisualJob[];plan:LayoutPlan|null;
+  liveScenes?:LiveScenesBundle|null;themes?:ThemeSummary[];selected:number;onSelect:(i:number)=>void;disabled:boolean;act:Act;confirm:(o:ConfirmOptions)=>Promise<boolean>;onProject:(p:Project)=>void;
+  toast:(m:string,o?:{variant?:'success'|'info'|'error'})=>void;onAskAgent?:(prompt:string)=>void;agentFocus?:AgentFocusEvent|null}){
   const base='/api/projects/'+encodeURIComponent(project.id);
   const edit:Edit=(project.config as {edit?:Edit}|undefined)?.edit??{};
   const row=project.scenes[selected]??project.scenes[0];
@@ -58,7 +62,10 @@ export function EditorPanel({project,jobs,plan,themes,selected,onSelect,disabled
   const [undoStack,setUndoStack]=useState<Edit[]>([]);
   const [redoStack,setRedoStack]=useState<Edit[]>([]);
   const [inspectorOpen,setInspectorOpen]=useState(true);
+  const [syncBanner,setSyncBanner]=useState<string|null>(null);
   const playerRef=useRef<PlayerRef|null>(null);
+  const lastFocusAt=useRef(0);
+  const initPreviewed=useRef(false);
 
   const effectiveEdit=useMemo<Edit>(()=>{
     if(!liveOverlay)return edit;
@@ -193,12 +200,67 @@ export function EditorPanel({project,jobs,plan,themes,selected,onSelect,disabled
     else p.play();
   },[]);
 
+  useEffect(()=>{
+    if(initPreviewed.current||!model.chapters.length)return;
+    const ch=model.chapters[0];
+    if(!ch)return;
+    initPreviewed.current=true;
+    // Start on a settled hero frame (~55% into ch1) instead of frame 0's blank fade-in.
+    const hero=ch.from+Math.max(18,Math.min(ch.durationFrames-1,Math.floor(ch.durationFrames*0.55)));
+    setFrame(hero);
+    const raf=requestAnimationFrame(()=>playerRef.current?.seekTo(hero));
+    return()=>cancelAnimationFrame(raf);
+  },[model.chapters]);
+
+  useEffect(()=>{
+    if(!agentFocus||agentFocus.at===lastFocusAt.current)return;
+    lastFocusAt.current=agentFocus.at;
+    setViewMode('live');
+    setSyncBanner(agentFocus.label);
+    const ch=model.chapters[agentFocus.chapterIndex]??model.chapters[0];
+    if(ch){
+      const mid=ch.from+Math.max(18,Math.min(ch.durationFrames-1,Math.floor(ch.durationFrames*0.62)));
+      setFrame(mid);
+      playerRef.current?.seekTo(mid);
+    }
+    const timer=setTimeout(()=>setSyncBanner(null),3800);
+    return()=>clearTimeout(timer);
+  },[agentFocus,model.chapters]);
+
+  const askAgentAtCurrentContext=useCallback((overlay?:OverlayItem)=>{
+    if(!onAskAgent||!row)return;
+    const ch=model.chapters[index];
+    const localFrame=ch?Math.max(0,Math.min(ch.durationFrames-1,frame-ch.from)):0;
+    const cue=ch&&frame>=ch.from&&frame<ch.from+ch.totalFrames?captionAtFrame(ch,localFrame):null;
+    const liveEntry=liveScenes?.chapters?.[row.id];
+    const parts:string[]=[`请帮我修改第 ${index+1} 章（时间码 ${formatTimecode(frame)}）`];
+    if(overlay){
+      const kindMap:Record<OverlayItem['kind'],string>={text:'文字贴片',callout:'高亮标注',image:'贴图',sfx:'音效'};
+      parts.push(`当前选中的${kindMap[overlay.kind]}${overlay.text?`「${overlay.text}」`:''}（范围 ${formatTimecode(overlay.from)}–${formatTimecode(overlay.from+overlay.duration)}，位置 ${Math.round(overlay.x)}%, ${Math.round(overlay.y)}%）`);
+    }else if(liveEntry?.source_path){
+      parts.push(`定制画面 ${liveEntry.source_path}`);
+    }else if(entry?.layout&&plan){
+      parts.push(`当前版式「${layoutName(plan.layouts,entry.layout)}」`);
+    }else if(liveEntry?.label){
+      parts.push(`当前画面（${liveEntry.label}）`);
+    }
+    if(cue?.text){
+      parts.push(`当前口播：「${cue.text.slice(0,48)}」`);
+    }
+    onAskAgent(`${parts.join('，')}：\n`);
+  },[onAskAgent,row,model.chapters,index,frame,liveScenes,entry,plan]);
+
   if(!row)return <div className="ed-empty-stage">
     <div className="ed-empty-icon"><Film size={22}/></div>
     <p className="ed-empty-title">还没有视频章节</p>
     <p className="ed-empty-desc">在左侧对话告诉 Agent 你想做的主题或结构，它会自动生成分镜稿、版式和画面，这里将实时呈现 16:9 舞台与多轨时间轴。</p>
   </div>;
   const status=chapterStatus(row,jobs);
+  const currentLiveEntry=liveScenes?.chapters?.[row.id];
+  const currentTimelineChapter=model.chapters[index];
+  const stageSourceLabel=currentTimelineChapter&&!shouldPreferLiveScene(currentTimelineChapter,currentLiveEntry)
+    ?'已渲染 MP4'
+    :(currentLiveEntry?.label??'实时预览');
   const hold=edit.chapters?.[row.id]?.hold_seconds??0,transition=edit.chapters?.[row.id]?.transition??'crossfade';
   const voiceVolume=edit.chapters?.[row.id]?.voice_volume??1;
   const forceLiveCaptionMask=Boolean(edit.caption)||(model.chapters.some(c=>c.hasCustomCaptions));
@@ -212,7 +274,12 @@ export function EditorPanel({project,jobs,plan,themes,selected,onSelect,disabled
             <button type="button" role="tab" aria-selected={viewMode==='exported'} className={viewMode==='exported'?'is-active':undefined} disabled={!exported} title={exported?undefined:'导出后可以看成片 MP4'} onClick={()=>setViewMode('exported')}>成片 MP4</button>
           </div>
           <div className="editor-preview-meta ed-stage-meta">
+            {syncBanner&&<span className="ed-sync-pill" role="status">✦ {syncBanner}</span>}
+            <span className="ed-live-badge" data-kind={currentLiveEntry?.source_kind??'live'}>{stageSourceLabel}</span>
             <span className="ed-stage-chapter">第 {index+1} / {project.scenes.length} 章</span>
+            {onAskAgent&&<button type="button" className="ed-ask-agent-btn" onClick={()=>askAgentAtCurrentContext()} title="把当前章节、时间码与口播上下文发给左侧 Agent">
+              <Sparkles size={12}/><span>让 Agent 改这里</span>
+            </button>}
             {exported&&<a className="dk-studio-link" href={visualFileUrl(project.id,exported.id,exported.result!.video!)} download>下载整片 MP4</a>}
             <button
               type="button"
@@ -228,8 +295,8 @@ export function EditorPanel({project,jobs,plan,themes,selected,onSelect,disabled
         <div className="ed-stage-canvas">
           {viewMode==='exported'&&exported
             ?<video key={exported.id} controls preload="metadata" src={visualFileUrl(project.id,exported.id,exported.result!.video!)}/>
-            :<RemotionPreview playerRef={playerRef} model={model} theme={previewTheme} mutedVoice={mutedVoice} mutedBgm={mutedBgm} mutedSfx={mutedSfx}
-              showCaptions={showCaptions} showOverlays={showOverlays} forceLiveCaptionMask={forceLiveCaptionMask} onFrame={handleFrame} onPlayingChange={setPlaying}
+            :<RemotionPreview playerRef={playerRef} model={model} theme={previewTheme} liveScenes={liveScenes} mutedVoice={mutedVoice} mutedBgm={mutedBgm} mutedSfx={mutedSfx}
+              showCaptions={showCaptions} showOverlays={showOverlays} forceLiveCaptionMask={forceLiveCaptionMask} onFrame={handleFrame} onPlayingChange={setPlaying} onAskAgent={onAskAgent}
               stageOverlay={<CanvasOverlayStage overlays={model.overlays} frame={frame} selectedId={selectedOverlayId} disabled={disabled}
                 showOverlays={showOverlays} onSelect={setSelectedOverlayId} onLivePreview={setLiveOverlay} onCommit={handleUpdateOverlay}/>}/>}
         </div>
@@ -266,6 +333,7 @@ export function EditorPanel({project,jobs,plan,themes,selected,onSelect,disabled
           onUpdateOverlay={handleUpdateOverlay}
           onSplitOverlay={handleSplitOverlay}
           onDeleteOverlay={handleDeleteOverlay}
+          onAskAgentOverlay={onAskAgent?item=>askAgentAtCurrentContext(item):undefined}
           onMoveChapter={(fromIdx,toIdx)=>{
             const moved=project.scenes[fromIdx];
             if(!moved)return;
@@ -291,7 +359,12 @@ export function EditorPanel({project,jobs,plan,themes,selected,onSelect,disabled
     {inspectorOpen&&<aside className="editor-props ed-inspector" aria-label={`第 ${index+1} 章属性`}>
       <div className="ed-insp-head">
         <h3>第 {index+1} 章</h3>
-        <span className="vw-chapter-badge ed-insp-status" data-status={status.key}>{status.label}</span>
+        <div className="ed-insp-head-right">
+          {onAskAgent&&<button type="button" className="ed-ask-agent-btn is-compact" onClick={()=>askAgentAtCurrentContext()} title="让左侧 Agent 协助修改这一章">
+            <Sparkles size={11}/><span>让 Agent 改</span>
+          </button>}
+          <span className="vw-chapter-badge ed-insp-status" data-status={status.key}>{status.label}</span>
+        </div>
       </div>
 
       <section className="ed-insp-sec">
