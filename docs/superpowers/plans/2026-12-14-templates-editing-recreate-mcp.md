@@ -1,6 +1,6 @@
 # 模版、编辑、复刻与 MCP（开发计划，2026-12-14）
 
-> 2026-12-15：第二至第四期由 `2026-12-15-agent-studio.md` 取代（左边 Agent、右边编辑；MCP 提前为核心）。下面保留原文作记录。
+> 2026-12-14：第二至第四期由 `2026-12-14-agent-studio.md` 取代（左边 Agent、右边编辑；MCP 提前为核心）。下面保留原文作记录。
 
 设计见 `docs/superpowers/specs/2026-12-14-templates-editing-recreate-mcp-design.md`。按 模版 → 编辑 → 复刻 → MCP 分四期，每期测试通过后提交并记 CHANGELOG。付费调用只在用户说「开始」后做验收。
 

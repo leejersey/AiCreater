@@ -1,6 +1,6 @@
-# Agent 工作室（开发计划，2026-12-15）
+# Agent 工作室（开发计划，2026-12-14）
 
-设计见 `docs/superpowers/specs/2026-12-15-agent-studio-design.md`。取代 `2026-12-14-templates-editing-recreate-mcp.md` 的第二至第四期（第一期保留）。分五期，每期测试通过后提交并记 CHANGELOG。付费调用（配音、检索、拆解）只在用户说「开始」后做验收；Codex / Antigravity 用用户自己的账号，跑真实会话前同样先问。
+设计见 `docs/superpowers/specs/2026-12-14-agent-studio-design.md`。取代 `2026-12-14-templates-editing-recreate-mcp.md` 的第二至第四期（第一期保留）。分五期，每期测试通过后提交并记 CHANGELOG。付费调用（配音、检索、拆解）只在用户说「开始」后做验收；Codex / Antigravity 用用户自己的账号，跑真实会话前同样先问。
 
 进度：未开始。
 
