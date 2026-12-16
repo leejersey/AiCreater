@@ -32,8 +32,6 @@ class Confirmations:
         from services.projects.estimates import combine_estimates, estimate_payload
         from services.projects.jobs import Jobs
         project = self.store._read(conn, project_id)
-        if str(conn.execute('SELECT owner_id FROM projects WHERE id=%s', [project['id']]).fetchone()['owner_id']) != str(user_id):
-            raise StoreError('not_found', '项目不存在')
         rows = project['scenes'] if not scene_ids else [self.store._scene(project, identifier(s)) for s in scene_ids]
         rows = [r for r in rows if r['state'] == 'needs_voice']
         if not rows: raise StoreError('not_ready', '没有需要配音的章节')

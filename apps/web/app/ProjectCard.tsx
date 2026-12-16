@@ -105,10 +105,10 @@ export function ProjectCard({
 
     <div className="dk-card-foot">
       <span className="dk-card-time" title={p.updated_at?new Date(p.updated_at).toLocaleString('zh-CN'):undefined}>
-        {formatRelativeTime(p.updated_at)}
+        {formatRelativeTime(p.updated_at)}{p.creator&&<> · {p.mine?'我':p.creator}</>}
       </span>
       <div className="dk-card-actions">
-        {onDelete&&(
+        {onDelete&&p.mine!==false&&(
           <button
             type="button"
             className="dk-icon-btn dk-icon-btn-danger course-delete-btn"

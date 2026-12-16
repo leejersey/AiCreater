@@ -54,7 +54,7 @@ class ProjectDeleteApiOfflineTests(unittest.TestCase):
         store = MagicMock()
         store.initialize = MagicMock()
 
-        def delete_impl(_project_id, _expected_revision, confirmed):
+        def delete_impl(_project_id, _expected_revision, confirmed, by=None):
             if confirmed is not True:
                 raise StoreError('validation', 'Explicit project deletion confirmation required')
 
@@ -65,12 +65,12 @@ class ProjectDeleteApiOfflineTests(unittest.TestCase):
             ok = client.post('/api/projects/p/delete', json={'expected_revision': 1, 'confirmed': True})
             self.assertEqual(ok.status_code, 200)
             self.assertEqual(ok.json(), {'ok': True})
-            store.delete_project.assert_called_once_with('p', 1, True)
+            store.delete_project.assert_called_once_with('p', 1, True, by=None)  # authentication is off here
 
             store.delete_project.reset_mock()
             bad = client.post('/api/projects/p/delete', json={'expected_revision': 1, 'confirmed': False})
             self.assertEqual(bad.status_code, 422)
-            store.delete_project.assert_called_once_with('p', 1, False)
+            store.delete_project.assert_called_once_with('p', 1, False, by=None)
 
         with TestClient(
             create_app(store, authentication=False),

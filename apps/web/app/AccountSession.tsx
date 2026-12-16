@@ -89,7 +89,7 @@ export function AccountNav(){
               <Home size={14}/><span>首页</span>
             </Link>
             <Link href="/courses" className="dk-nav-link" data-active={isCourses?'true':undefined} aria-current={isCourses?'page':undefined}>
-              <BookOpen size={14}/><span>我的视频</span>
+              <BookOpen size={14}/><span>全部视频</span>
             </Link>
             <Link href="/studio" className="dk-nav-link" data-active={isStudio?'true':undefined} aria-current={isStudio?'page':undefined}>
               <Zap size={14}/><span>灵感</span>

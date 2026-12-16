@@ -148,7 +148,7 @@ class AgentSessions:
         if agent not in AGENTS: raise StoreError('validation', '只支持 codex 或 agy')
         if model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 80): raise StoreError('validation', '模型名无效')
         with self.store.connection() as conn:
-            if not conn.execute('SELECT 1 FROM projects WHERE id=%s AND owner_id=%s', [identifier(project_id), user_id]).fetchone():
+            if not conn.execute('SELECT 1 FROM projects WHERE id=%s', [identifier(project_id)]).fetchone():
                 raise StoreError('not_found', '项目不存在')
             row = conn.execute("""INSERT INTO agent_sessions (id,user_id,project_id,agent,model,state) VALUES (%s,%s,%s,%s,%s,'idle') RETURNING *""",
                                [str(uuid.uuid4()), user_id, identifier(project_id), agent, model]).fetchone()
@@ -290,6 +290,18 @@ class AgentSessions:
         if row['state'] == 'running': self.emit(sid, 'notice', {'message': '已停止'})
         self._state(sid, 'idle')
         return {'state': 'idle'}
+
+    def close_all(self):
+        """The API is shutting down: end every agent process (agy keeps one per session) and release waiting questions,
+        so nothing holds the server open."""
+        for q in list(self.questions.values()): q['answer'] = None; q['event'].set()
+        for live in list(self.live.values()):
+            process = live.get('process')
+            if process and process.poll() is None:
+                try: os.killpg(process.pid, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError): pass
+            if live.get('acp'): live['acp'].close()
+        self.live.clear()
 
     # -- permissions ----------------------------------------------------------------------------------------------
     def _ask(self, session_id, question):

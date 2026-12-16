@@ -67,9 +67,11 @@ class AccountTests(unittest.TestCase):
         user=self.register(self.username.upper());self.assertEqual(user['username'],self.username)
         self.assertNotIn('password',str(user));self.assertNotIn('token',str(user))
         self.assertEqual(self.client.get('/api/auth/me').json(),user)
-        self.assertEqual(self.client.get('/api/projects').json(),[])
-        self.assertEqual(self.client.get('/api/projects/'+legacy['id']).status_code,404)
-        project=self.create();self.assertEqual([p['id'] for p in self.client.get('/api/projects').json()],[project['id']])
+        # The workspace is shared: older projects without an owner are listed too, and stay unowned.
+        listed=lambda:[(p['id'],p['creator'],p['mine']) for p in self.client.get('/api/projects').json()]
+        self.assertIn((legacy['id'],None,False),listed())
+        self.assertEqual(self.client.get('/api/projects/'+legacy['id']).status_code,200)
+        project=self.create();self.assertEqual(listed()[0],(project['id'],user['username'],True))
         self.assertEqual(self.client.post('/api/auth/register',json={'username':self.username,'password':self.password}).status_code,409)
         with self.store.connection() as conn:
             row=conn.execute('SELECT * FROM users WHERE id=%s',[user['id']]).fetchone()
@@ -142,6 +144,22 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(limited.status_code,429)
         self.assertEqual(limited.headers.get('retry-after'),'900')
 
+    def test_every_account_sees_and_edits_every_project_but_only_the_creator_deletes_it(self):
+        first=self.register();mine=self.create()
+        second='other_'+uuid.uuid4().hex[:16];self.client.cookies.clear();self.register(second)
+        listed=[p for p in self.client.get('/api/projects').json() if p['id']==mine['id']]
+        self.assertEqual([(p['creator'],p['mine']) for p in listed],[(first['username'],False)])
+        self.assertEqual(self.client.get('/api/projects/'+mine['id']).status_code,200)
+        renamed=self.client.patch('/api/projects/'+mine['id']+'/title',json={'expected_revision':mine['revision'],'title':'大家一起改'})
+        self.assertEqual(renamed.status_code,200,renamed.text)
+        self.assertEqual(self.client.post('/api/projects/'+mine['id']+'/agent/sessions',json={'agent':'codex'}).status_code,201)
+        refused=self.client.post('/api/projects/'+mine['id']+'/delete',json={'expected_revision':mine['revision']+1,'confirmed':True})
+        self.assertEqual(refused.status_code,403,refused.text)
+        self.assertEqual(self.client.get('/api/projects/00000000-0000-4000-8000-000000000000').status_code,404)
+        self.client.cookies.clear()
+        self.assertEqual(self.client.post('/api/auth/login',json={'username':first['username'],'password':self.password}).status_code,200)
+        self.assertEqual(self.client.post('/api/projects/'+mine['id']+'/delete',json={'expected_revision':mine['revision']+1,'confirmed':True}).status_code,200)
+
     def test_claim_is_explicit_atomic_and_never_reassigns_owned_projects(self):
         from services.accounts.auth import Accounts
         first=self.register();owned=self.create();legacy=self.store.create_project('旧课','只显式认领。')
@@ -152,4 +170,4 @@ class AccountTests(unittest.TestCase):
         unowned=self.store.create_project('其他旧课','事务测试。')
         with self.assertRaisesRegex(ValueError,'owned'):accounts.claim(second,[unowned['id'],owned['id']])
         with self.store.connection() as conn:self.assertIsNone(conn.execute('SELECT owner_id FROM projects WHERE id=%s',[unowned['id']]).fetchone()['owner_id'])
-        self.assertEqual(self.client.get('/api/projects/'+legacy['id']).status_code,404)
+        self.assertEqual(self.client.get('/api/projects/'+legacy['id']).status_code,200)  # shared, but still owned by the first

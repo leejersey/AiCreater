@@ -84,7 +84,7 @@ export default function AgentStudio({id}:{id:string}){
   return <main className="studio-shell dk-studio">
     <header className="studio-head dk-studio-head">
       <div className="dk-studio-head-left">
-        <Link href="/courses" className="dk-studio-back" title="返回我的视频" aria-label="我的视频">
+        <Link href="/courses" className="dk-studio-back" title="返回全部视频" aria-label="全部视频">
           <ArrowLeft size={14}/>
         </Link>
         {naming===null

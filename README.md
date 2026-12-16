@@ -61,7 +61,7 @@
 
 ```
 浏览器（Next.js 16 · 纯暗房工作台）
-  / 启动台 · /courses 作品库 · /studio 灵感 · /templates 模版 · /account 个人中心
+  / 启动台 · /courses 全部视频 · /studio 灵感 · /templates 模版 · /account 个人中心
   /p/:id Agent 工作室（左：Codex / Antigravity 对话 · 右：Remotion Player + 6 轨时间轴）
         │ HTTP / SSE
         ▼
@@ -188,4 +188,5 @@ docs/                      设计文档、本地运维指南、界面截图（im
 - 本项目面向**个人使用**（Remotion 4.0.534 个人免费许可；字体采用 OFL 许可的 `@fontsource/noto-sans-sc`）。
 - 火山 TTS 配音、服务端模型调用与 TOS 存储会产生对应服务商费用，所有付费操作均需显式确认；项目页内本机 Codex / Antigravity 对话不额外计费。
 - Scene Agent 生成的场景代码在本机执行编译与渲染，具备源码约定检查但**非隔离安全沙箱**，所有成片导出前建议人工审看。
+- **共享工作区**：所有登录账号都能看到、打开和编辑全部视频（卡片显示创建者），只有创建者能删除；Agent 会话、付费确认和用量仍按各自账号记录。
 - 旧版 `/courses/:id` 经典工作台路由已下线并自动重定向至 `/p/:id`。

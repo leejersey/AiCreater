@@ -2,6 +2,7 @@
 import json
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -146,6 +147,16 @@ class AcpAdapterTests(unittest.TestCase):
             s._request({'id': 2, 'method': 'session/request_permission', 'params': {'toolCall': {'name': 'run_command', 'args': {}}, 'options': options}})
             self.assertEqual(len(asked), 1)
             self.assertEqual([m['result']['outcome'] for m in written], [{'outcome': 'selected', 'optionId': 'allow'}, {'outcome': 'selected', 'optionId': 'deny'}])
+
+    def test_shutting_down_ends_every_agent_process(self):
+        from services.agent.sessions import AgentSessions
+        sessions = AgentSessions.__new__(AgentSessions)
+        acp = type('Acp', (), {'closed': False, 'close': lambda self: setattr(self, 'closed', True)})()
+        waiting = threading.Event()
+        sessions.live, sessions.questions = {'s1': {'acp': acp}}, {'q': {'event': waiting, 'answer': 'allow', 'session': 's1'}}
+        sessions.close_all()
+        self.assertTrue(acp.closed); self.assertTrue(waiting.is_set()); self.assertIsNone(sessions.questions['q']['answer'])
+        self.assertEqual(sessions.live, {})
 
     def test_a_reply_that_arrives_before_the_caller_waits_is_not_lost(self):
         from services.agent import acp

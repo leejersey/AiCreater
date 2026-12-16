@@ -121,11 +121,9 @@ class Accounts:
                 if key not in params: continue
                 try: value=identifier(params[key])
                 except StoreError: raise StoreError('not_found','资源不存在') from None
-                if key=='project_id':
-                    query='SELECT 1 FROM projects WHERE id=%s AND owner_id=%s'
-                else:
-                    query=f'SELECT 1 FROM {table} r JOIN projects p ON p.id=r.{column} WHERE r.id=%s AND p.owner_id=%s'
-                if not conn.execute(query,[value,user_id]).fetchone(): raise StoreError('not_found','资源不存在')
+                # The workspace is shared: every signed-in account may open every project (deleting checks the creator).
+                query=f'SELECT 1 FROM {table} WHERE id=%s'
+                if not conn.execute(query,[value]).fetchone(): raise StoreError('not_found','资源不存在')
 
     def authorize_project(self, project_id, params):
         """A session token's limit: the project, scene or job in the path belongs to its one project."""

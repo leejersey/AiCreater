@@ -47,8 +47,8 @@ class VisualApiTests(unittest.TestCase):
         self.client.post('/api/auth/logout',json={})
         self.assertEqual(self.client.get(self.path).status_code,401)
         self.client.post('/api/auth/register',json={'username':'other_'+uuid.uuid4().hex[:16],'password':'test-password-2026'})
-        self.assertEqual(self.client.get(self.path).status_code,404)
-        self.assertEqual(self.client.post(self.path+'/prepare',json={'expected_revision':1}).status_code,404)
+        self.assertEqual(self.client.get(self.path).status_code,200)  # the workspace is shared between accounts
+        self.assertEqual(self.client.get('/api/projects/00000000-0000-4000-8000-000000000000/visual').status_code,404)
 
     def test_a_deleted_chapter_can_be_restored_in_place_for_ten_minutes(self):
         project=self.client.get('/api/projects/'+self.pid).json()

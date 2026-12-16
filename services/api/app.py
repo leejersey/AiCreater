@@ -127,7 +127,9 @@ def create_app(store=None, *, authentication=True):
         from services.workflow import usage_log
         usage_log.install(configured)
         try: yield
-        finally: usage_log.uninstall()
+        finally:
+            usage_log.uninstall()
+            app.state.agents.close_all()
 
     app = FastAPI(title='Teaching Projects', lifespan=lifespan, docs_url=None, redoc_url=None,
                   dependencies=[Depends(access)])
@@ -274,7 +276,7 @@ def create_app(store=None, *, authentication=True):
 
     @app.post('/api/projects/{project_id}/delete')
     def delete_project(project_id: str, body: DeleteProject, request: Request):
-        request.app.state.store.delete_project(project_id, body.expected_revision, body.confirmed)
+        request.app.state.store.delete_project(project_id, body.expected_revision, body.confirmed, by=owner(request))
         return {'ok': True}
 
     def public_job(row):

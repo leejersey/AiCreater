@@ -71,7 +71,7 @@ export default function Courses(){
   return <main className="courses-page dk-library">
     <header className="dk-lib-head">
       <div className="dk-lib-title-row">
-        <h1>我的视频</h1>
+        <h1>全部视频</h1>
         <span className="dk-count-tag">{projects.length}</span>
       </div>
       <div className="dk-lib-head-actions">
@@ -160,6 +160,6 @@ export default function Courses(){
       />)}
     </div>}
 
-    {projects.length>0&&<p className="dk-lib-foot">显示最近 {projects.length} 个项目（上限 100）· 本地未保存草稿暂存于当前浏览器</p>}
+    {projects.length>0&&<p className="dk-lib-foot">显示所有人最近的 {projects.length} 个视频（上限 100），只有创建者能删除 · 本地未保存草稿暂存于当前浏览器</p>}
   </main>;
 }

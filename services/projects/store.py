@@ -152,7 +152,8 @@ class Store:
     def profile_for(self, project):
         return {**copy.deepcopy(self.profile), 'voice': copy.deepcopy(project.get('voice') or self.profile['voice'])}
 
-    def list_projects(self, owner_id=None):
+    def list_projects(self, viewer_id=None):
+        """Every project (the workspace is shared), newest first, each with its creator and whether it is the viewer's."""
         with self.connection() as conn:
             # shortcut: local first page only; add pagination when users exceed 100 projects.
             rows = conn.execute('''SELECT p.id,p.title,p.revision,p.updated_at,
@@ -164,18 +165,20 @@ class Store:
                     AND v.result->'accepted'='true'::jsonb AND v.input->'scene'=s.scene)) AS confirmed_count,
                 a.kind AS active_job_kind, a.state AS active_job_state, a.kind IS NOT NULL AS active_jobs,
                 EXISTS(SELECT 1 FROM jobs e WHERE e.project_id=p.id AND e.kind='export' AND e.state='succeeded') AS exported,
-                t.id AS thumbnail_job, t.result->'frames' AS thumbnail_frames, p.config->>'theme_id' AS theme_id
-                FROM projects p LEFT JOIN LATERAL (
+                t.id AS thumbnail_job, t.result->'frames' AS thumbnail_frames, p.config->>'theme_id' AS theme_id,
+                u.username AS creator, p.owner_id
+                FROM projects p LEFT JOIN users u ON u.id=p.owner_id LEFT JOIN LATERAL (
                     SELECT kind,state FROM jobs WHERE project_id=p.id AND state IN ('queued','running')
                     ORDER BY created_at DESC NULLS LAST, id DESC LIMIT 1) a ON true
                 LEFT JOIN LATERAL (
                     SELECT id,result FROM jobs WHERE project_id=p.id AND kind='agent' AND state='succeeded'
                     AND jsonb_typeof(result->'frames')='array' AND jsonb_array_length(result->'frames')>0
-                    ORDER BY ended_at DESC NULLS LAST, id DESC LIMIT 1) t ON true''' + (' WHERE p.owner_id=%s' if owner_id else '') +
-                ' ORDER BY p.updated_at DESC NULLS LAST,p.id DESC LIMIT 100', [identifier(owner_id)] if owner_id else []).fetchall()
+                    ORDER BY ended_at DESC NULLS LAST, id DESC LIMIT 1) t ON true
+                ORDER BY p.updated_at DESC NULLS LAST,p.id DESC LIMIT 100''').fetchall()
             def summary(row):
                 # A course card shows a still from its latest passed Agent video (the middle review frame), or its theme.
-                frames = row.pop('thumbnail_frames') or []; job = row.pop('thumbnail_job')
+                frames = row.pop('thumbnail_frames') or []; job = row.pop('thumbnail_job'); owner = row.pop('owner_id')
+                row['mine'] = owner is not None and str(owner) == str(viewer_id)
                 still = frames[len(frames) // 2] if frames else None
                 return {**row, 'id': str(row['id']), 'updated_at': row['updated_at'].isoformat() if row['updated_at'] else None,
                         'theme_id': themes.effective({'theme_id': row['theme_id']}),
@@ -305,11 +308,15 @@ class Store:
         conn.execute('UPDATE projects SET revision=revision+1 WHERE id=%s', [project['id']])
         return self._read(conn, project['id'])
 
-    def delete_project(self, project_id, expected_revision, confirmed):
+    def delete_project(self, project_id, expected_revision, confirmed, by=None):
+        """Anyone may open and edit any project; only its creator deletes it (`by`, when signed in)."""
         revision(expected_revision)
         if confirmed is not True:
             raise StoreError('validation', 'Explicit project deletion confirmation required')
         with self.connection() as conn:
+            if by is not None:
+                row = conn.execute('SELECT owner_id FROM projects WHERE id=%s', [identifier(project_id)]).fetchone()
+                if row and str(row['owner_id']) != str(by): raise StoreError('forbidden', '只有创建者可以删除这个视频')
             project = self._read(conn, project_id, lock=True)
             if project['revision'] != expected_revision:
                 raise StoreError('conflict', 'Project revision changed')
