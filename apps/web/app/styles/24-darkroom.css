@@ -155,9 +155,9 @@ a.dk-btn-secondary:hover {
 
 .dk-nav-inner {
   width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 0 24px;
+  max-width: none;
+  margin: 0;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
