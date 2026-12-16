@@ -3,10 +3,11 @@
 import '../../../../scripts/loopback.cjs';
 import {bundle} from '@remotion/bundler';
 import {openBrowser,renderMedia,renderStill,selectComposition,makeCancelSignal} from '@remotion/renderer';
-import {copyFile,mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {copyFile,mkdir,rm,writeFile} from 'node:fs/promises';
 import {currentKit} from '../../../custom-scenes/src/kit';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
+import {renderTemp} from './temp';
 import {checkSource,type SceneBrief} from '../../../custom-scenes/src/contract';
 import type {Cue} from '../../../custom-scenes/src/cues';
 import {repositoryRoot,typecheckSource} from '../../../custom-scenes/src/files';
@@ -67,7 +68,7 @@ const chrome=()=>process.env.REMOTION_BROWSER_EXECUTABLE??(existsSync('/Applicat
 async function bundleCourse(inputs:AgentVideoInput[],theme:SceneTheme,edit?:VideoEdit){
  for(const input of inputs){checkSource(input.source);await typecheckSource(input.source,input.kit);}
  const manifest=courseManifest(inputs,edit);
- const temp=await mkdtemp(path.join(repositoryRoot,'.scene-agent-render-'));
+ const temp=await renderTemp();
  try{
   const publicDir=path.join(temp,'public');
   for(const [i,input] of inputs.entries()){
@@ -94,7 +95,7 @@ async function bundleCourse(inputs:AgentVideoInput[],theme:SceneTheme,edit?:Vide
   const names=inputs.map((_,i)=>`Scene${i}`);
   const entryPoint=path.join(temp,'index.tsx');
   await writeFile(entryPoint,`import React from 'react';import {Composition,registerRoot} from 'remotion';${fontImports(theme)}import {WorkbenchVideo} from ${JSON.stringify(host)};${names.map((n,i)=>`import ${n} from './chapter-${i}/Scene';`).join('')}const manifest=${JSON.stringify(manifest)};function Video(){return <WorkbenchVideo manifest={manifest} scenes={[${names.join(',')}]} fontText={${JSON.stringify(inputs.map(i=>i.source+i.brief.narration).join(''))}} theme={${JSON.stringify(hostTheme(theme))}}/>}registerRoot(()=> <Composition id="AgentVideo" component={Video} width={1920} height={1080} fps={30} durationInFrames={${manifest.durationInFrames}}/>);`);
-  const serveUrl=await bundle({entryPoint,publicDir,outDir:path.join(temp,'bundle')});
+  const serveUrl=await bundle({entryPoint,publicDir,outDir:path.join(temp,'bundle'),enableCaching:false}); // webpack's cache keeps ~200 MB per bundle and grew to ~90 GB
   return{manifest,temp,serveUrl};
  }catch(error){await rm(temp,{recursive:true,force:true});throw error;}
 }

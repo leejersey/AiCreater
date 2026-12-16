@@ -3,10 +3,11 @@
 import '../../../../scripts/loopback.cjs';
 import {bundle} from '@remotion/bundler';
 import {openBrowser,renderStill,selectComposition,makeCancelSignal} from '@remotion/renderer';
-import {copyFile,mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {copyFile,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
+import {renderTemp} from './temp';
 import {checkSource,type SceneBrief} from '../../../custom-scenes/src/contract';
 import {fontImports,fontOverrideCss,jobTheme,sceneThemeProps,themeFonts,type SceneTheme} from '../../../scene-themes/src/index';
 import {repositoryRoot} from '../../../custom-scenes/src/files';
@@ -101,7 +102,7 @@ export class RemotionStillRenderer implements StillRenderer{
   if(this.bundled?.sha===sha)return this.bundled.serveUrl;
   if(this.bundled)await rm(this.bundled.temp,{recursive:true,force:true});
   this.bundled=undefined;
-  const temp=await mkdtemp(path.join(repositoryRoot,'.scene-agent-render-'));
+  const temp=await renderTemp();
   try{
    await writeFile(path.join(temp,'Scene.tsx'),source);
    await writeFile(path.join(temp,'kit.tsx'),this.kit??await currentKit());
@@ -111,7 +112,7 @@ export class RemotionStillRenderer implements StillRenderer{
    const entryPoint=path.join(temp,'index.tsx');
    await writeFile(entryPoint,entrySource(this.brief,source,this.theme));
    const publicDir=path.join(temp,'public');await mkdir(publicDir);
-   const serveUrl=await bundle({entryPoint,publicDir,outDir:path.join(temp,'bundle')});
+   const serveUrl=await bundle({entryPoint,publicDir,outDir:path.join(temp,'bundle'),enableCaching:false}); // webpack's cache keeps ~200 MB per bundle and grew to ~90 GB
    this.bundled={sha,serveUrl,temp};
    return serveUrl;
   }catch(error){await rm(temp,{recursive:true,force:true});throw error;}
