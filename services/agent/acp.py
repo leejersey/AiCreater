@@ -1,6 +1,7 @@
 """Antigravity (agy) as the agent, over the Agent Client Protocol: one `agy acp` process per session (JSON-RPC on stdio).
-The session is created (or loaded again) with our MCP server; calls to our own tools are allowed automatically, any other
-permission request (a command, a file outside, another tool) is asked of the person. `updates()` turns one
+The session is created (or loaded again) with our MCP server; calls to our own tools and agy's read-only tools inside
+the working directory are allowed automatically, any other permission request (a command, a file outside, another tool)
+is asked of the person; no answer refuses that one call. `updates()` turns one
 session/update into our session events (tested against recorded output in fixtures/)."""
 import json
 import os
@@ -45,6 +46,32 @@ def is_ours(tool_call):
     return (tool_call or {}).get('name') == 'call_mcp_tool' and isinstance(args, dict) and args.get('ServerName') == 'aicreater'
 
 
+# agy's own read-only tools (its built-in search server is named like "mcp_agy-fast_fast_batch_search").
+READ_ONLY = ('batch_search', 'grep_search', 'find_by_name', 'list_dir', 'read_file', 'view_file')
+PATH_KEYS = ('cwd', 'path', 'Path', 'DirectoryPath', 'SearchPath', 'SearchDirectory', 'AbsolutePath', 'File', 'file')
+
+
+def reads_inside(tool_call, workdir):
+    """True when the call is one of agy's read-only tools and every path it names stays inside the working directory."""
+    tool_call = tool_call or {}
+    name = str(tool_call.get('name') or '')
+    if not any(name == n or name.endswith('_' + n) for n in READ_ONLY): return False
+    root = os.path.realpath(workdir)
+    args = tool_call.get('args') or tool_call.get('rawInput') or {}
+    base = os.path.realpath(os.path.join(root, args['cwd'])) if isinstance(args, dict) and isinstance(args.get('cwd'), str) else root
+    def paths(value):
+        if isinstance(value, dict):
+            for k, v in value.items():
+                if k in PATH_KEYS and isinstance(v, str): yield (root if k == 'cwd' else base, v)
+                else: yield from paths(v)
+        elif isinstance(value, list):
+            for v in value: yield from paths(v)
+    for start, path in paths(args):
+        full = os.path.realpath(os.path.join(start, os.path.expanduser(path)))
+        if full != root and not full.startswith(root + os.sep): return False
+    return True
+
+
 class AcpSession:
     """One agy acp process. emit(kind, payload); ask(permission) -> option id or None (refuse), blocking."""
 
@@ -62,10 +89,12 @@ class AcpSession:
 
     def _call(self, method, params, timeout=None):
         with self._lock:
-            self._next += 1; key = self._next; self._waiting[key] = threading.Event()
+            self._next += 1; key = self._next; done = self._waiting[key] = threading.Event()
+        # Keep the event: a quick reply is popped from _waiting by the reader before this thread waits on it.
         self._write({'jsonrpc': '2.0', 'id': key, 'method': method, 'params': params})
-        if not self._waiting[key].wait(timeout): raise TimeoutError(method)
-        reply = self._results.pop(key)
+        if not done.wait(timeout): raise TimeoutError(method)
+        reply = self._results.pop(key, None)
+        if reply is None: raise RuntimeError(f'{method}: agy 进程已退出')
         if 'error' in reply: raise RuntimeError(f'{method}: {reply["error"].get("message")}')
         return reply.get('result') or {}
 
@@ -87,9 +116,14 @@ class AcpSession:
             params = m['params']; options = params.get('options') or []
             allow = next((o['optionId'] for o in options if str(o.get('kind', '')).startswith('allow_once')), None) or \
                 next((o['optionId'] for o in options if str(o.get('kind', '')).startswith('allow')), None)
-            if is_ours(params.get('toolCall')) and allow: choice = allow
-            else: choice = self.ask({'title': (params.get('toolCall') or {}).get('title') or '权限请求', 'tool': _tool(params.get('toolCall') or {}),
+            call = params.get('toolCall') or {}
+            if (is_ours(call) or reads_inside(call, self.workdir)) and allow: choice = allow
+            else: choice = self.ask({'title': call.get('title') or '权限请求', 'tool': _tool(call),
                                      'options': [{'id': o['optionId'], 'name': o.get('name'), 'kind': o.get('kind')} for o in options]})
+            # No answer is a refusal of this one call: "cancelled" would make agy drop the whole turn (ACP), so the
+            # agent could not go on without it.
+            choice = choice or next((o['optionId'] for o in options if str(o.get('kind', '')).startswith('reject_once')), None) or \
+                next((o['optionId'] for o in options if str(o.get('kind', '')).startswith('reject')), None)
             if choice: result = {'outcome': {'outcome': 'selected', 'optionId': choice}}
             self._write({'jsonrpc': '2.0', 'id': m['id'], 'result': result})
         else:

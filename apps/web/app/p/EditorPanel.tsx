@@ -208,8 +208,11 @@ export function EditorPanel({project,jobs,plan,liveScenes,themes,selected,onSele
     // Start on a settled hero frame (~55% into ch1) instead of frame 0's blank fade-in.
     const hero=ch.from+Math.max(18,Math.min(ch.durationFrames-1,Math.floor(ch.durationFrames*0.55)));
     setFrame(hero);
-    const raf=requestAnimationFrame(()=>playerRef.current?.seekTo(hero));
-    return()=>cancelAnimationFrame(raf);
+    // The Player may mount a few frames later (its sources load first); a seek before that is lost.
+    let raf=0,tries=0,done=false;
+    const seek=()=>{if(playerRef.current){playerRef.current.seekTo(hero);done=true;}else if(++tries<300)raf=requestAnimationFrame(seek);};
+    raf=requestAnimationFrame(seek);
+    return()=>{cancelAnimationFrame(raf);if(!done)initPreviewed.current=false;};
   },[model.chapters]);
 
   useEffect(()=>{

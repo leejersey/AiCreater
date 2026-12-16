@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python 3.11+"/>
   <img src="https://img.shields.io/badge/Next.js-16-000000?logo=next.js" alt="Next.js 16"/>
   <img src="https://img.shields.io/badge/Remotion-4.0-6C47FF" alt="Remotion 4.0"/>
-  <img src="https://img.shields.io/badge/MCP-30%20Tools-18181B" alt="MCP 30 Tools"/>
+  <img src="https://img.shields.io/badge/MCP-35%20Tools-18181B" alt="MCP 35 Tools"/>
   <img src="https://img.shields.io/badge/License-Private-dc2626" alt="License"/>
 </p>
 
@@ -51,7 +51,7 @@
 - **多平台热点墙**：聚合 GitHub、YouTube、X、抖音、B站、Hacker News，跨平台收入灵感篮并一键发散选题卡；支持「我已经有选题」与「从文章开始」直达项目页。
 - **爆款视频拆解**：支持上传视频（本机 `whisper.cpp` 转写 + 关键帧视觉分析）、贴链接或粘贴文案，提炼结构化分镜与可复用爆款公式。
 
-### 5. 开放 MCP Server（30 个工具）
+### 5. 开放 MCP Server（35 个工具）
 - 内置 `python -m services.mcp`（stdio），在个人中心（`/account`）生成访问令牌即可从终端或 IDE 里的 **Codex / Antigravity / Claude Code** 直接操作项目、读写分镜稿、设版式、检查/渲染画面、调整叠加轨与关键帧、导出成片。
 - **安全边界**：令牌严格限定免费白名单接口，付费操作（如配音）只能提交带估价的待确认请求，由用户在网页端确认后执行。
 
@@ -65,7 +65,7 @@
   /p/:id Agent 工作室（左：Codex / Antigravity 对话 · 右：Remotion Player + 6 轨时间轴）
         │ HTTP / SSE
         ▼
-Python API（FastAPI）──────────────────────▶ MCP Server（stdio · 30 Tools）
+Python API（FastAPI）──────────────────────▶ MCP Server（stdio · 35 Tools）
   账号与令牌 · 项目与记忆 · 选题与拆解 · 审核 · 视觉与叠加素材 · 任务事件流
         │
         ├── PostgreSQL（项目 · 章节 · 统一 jobs 租约表 · Agent 会话与事件）
@@ -155,7 +155,7 @@ packages/
 services/
   api/                     FastAPI 路由（项目、Agent 会话/SSE/记忆、视觉/叠加素材、选题、模版、审核）
   agent/                   Codex / Antigravity ACP 适配器、事件流与项目工作目录（MEMORY.md / CONTEXT.md）
-  mcp/                     stdio MCP Server（30 个工具）
+  mcp/                     stdio MCP Server（35 个工具）
   projects/                项目持久化、统一 jobs 租约、火山 TOS 存储同步
   visual/                  版式/定制画面渲染任务、导出与重渲染调度
   studio/                  热点墙、灵感篮、对标拆解与爆款公式

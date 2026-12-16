@@ -69,6 +69,15 @@ class ApiTests(ProjectFixture, unittest.TestCase):
         self.assertEqual((created.status_code,created.json()['theme_id']),(201,'swiss-ikb'))
         self.assertEqual(self.client.post('/api/projects',json={'title':'主题','source_text':'一句话。','theme_id':'nope'}).status_code,422)
 
+    def test_a_project_is_renamed_by_revision(self):
+        path='/api/projects/'+self.project['id']+'/title'
+        response=self.client.patch(path,json={'expected_revision':1,'title':'  为什么工期总被低估  '})
+        self.assertEqual((response.status_code,response.json()['title'],response.json()['revision']),(200,'为什么工期总被低估',2))
+        self.assertEqual(self.client.patch(path,json={'expected_revision':2,'title':'为什么工期总被低估'}).json()['revision'],2)  # unchanged
+        self.assertEqual(self.client.patch(path,json={'expected_revision':1,'title':'别的'}).status_code,409)
+        for fields in [{'title':''},{'title':'字'*81},{'title':'换\n行'},{'title':'x','owner_id':'y'}]:
+            self.assertIn(self.client.patch(path,json={'expected_revision':2,**fields}).status_code,(400,422))
+
     def test_cost_estimates_are_readonly_and_match_real_submission_dedup(self):
         row=self.project['scenes'][0];project_id=self.project['id']
         url='/api/projects/'+project_id+'/estimate'

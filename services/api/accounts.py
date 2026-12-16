@@ -44,7 +44,7 @@ TOKEN_ROUTES=[(m,re.compile('^'+r+'$')) for m,r in [
     ('POST',r'/api/projects/'+_P+r'/visual/chapters/'+_P+r'/(split|merge-next|delete|restore|move)'),
     ('POST',r'/api/projects/'+_P+r'/visual/'+_P+r'/(text|accept|restyle|cancel)'),
     ('POST',r'/api/scenes/'+_P+r'/timing'),('POST',r'/api/confirmations'),('POST',r'/api/confirmations/'+_P+r'/(approve|execute)'),
-    ('PATCH',r'/api/projects/'+_P+r'/visual/chapters/'+_P),('PATCH',r'/api/projects/'+_P+r'/theme'),
+    ('PATCH',r'/api/projects/'+_P+r'/visual/chapters/'+_P),('PATCH',r'/api/projects/'+_P+r'/(theme|title)'),
 ]]
 PAID_QUERY=('load','force')  # /api/studio/hot?load=1 or force=1 runs a paid search
 

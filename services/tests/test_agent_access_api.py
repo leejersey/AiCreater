@@ -83,6 +83,10 @@ class AgentAccessTests(unittest.TestCase):
         h = self.as_agent(Tokens(self.store).create_session(user, self.pid))
         self.assertEqual(self.client.get('/api/projects/' + self.pid, headers=h).status_code, 200)
         self.assertEqual(self.client.get('/api/projects/' + other['id'], headers=h).status_code, 404)
+        rev = self.client.get('/api/projects/' + self.pid, headers=h).json()['revision']
+        renamed = self.client.patch(f'/api/projects/{self.pid}/title', headers=h, json={'expected_revision': rev, 'title': '新名字'})
+        self.assertEqual(renamed.json().get('title'), '新名字', renamed.text)
+        self.assertEqual(self.client.patch(f'/api/projects/{other["id"]}/title', headers=h, json={'expected_revision': 1, 'title': '新名字'}).status_code, 404)
         self.assertEqual(self.client.post(f'/api/scenes/{other["scenes"][0]["id"]}/timing', headers=h, json={'expected_revision': 1}).status_code, 404)
         self.assertEqual(self.client.post('/api/confirmations', headers=h, json={'project_id': other['id'], 'action': 'voice'}).status_code, 404)
         with self.store.connection() as conn: conn.execute("UPDATE api_tokens SET expires_at=now()-interval '1 minute'")

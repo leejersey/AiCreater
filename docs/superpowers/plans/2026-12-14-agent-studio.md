@@ -36,7 +36,7 @@
 ## 第五期：外部连接与验收
 - [x] 22. 个人中心「连接你的 Agent」：生成令牌，给出 Codex（`codex mcp add`）、Antigravity（`agy mcp add`）、Claude Code（`claude mcp add`）的配置命令。
 - [x] 23. README 和文档按新结构重写。（用户在 `315b06d` 完成）
-- [ ] 24. 真实会话验收（等「开始」）：用 Codex 和 Antigravity 各做一支视频，覆盖对话写稿、套模版、改版式、写一章定制画面、配音（付费）和导出；在外部终端里用 Codex 连 MCP 做同样的事，网页右侧实时显示。
+- [x] 24. 真实会话验收（2026-12-15 完成，记录见 CHANGELOG 19:10）：用 Codex 和 Antigravity 各做一支视频，覆盖对话写稿、套模版、改版式、写一章定制画面、配音（付费）和导出；在外部终端里用 Codex 连 MCP 做同样的事，网页右侧实时显示。
 
 ## 每期收尾
 - 全部测试：Python、TS、浏览器检查。

@@ -24,7 +24,8 @@ API_PORT = int(os.environ.get('AICREATER_API_PORT') or 8000)
 WEB_PORT = int(os.environ.get('AICREATER_WEB_PORT') or 3000)
 PORTS = {'api': API_PORT, 'web': WEB_PORT}
 COMMANDS = {
-    'api': [sys.executable, '-m', 'uvicorn', 'services.api.app:app', '--host', '127.0.0.1', '--port', str(API_PORT), '--no-proxy-headers'],
+    'api': [sys.executable, '-m', 'uvicorn', 'services.api.app:app', '--host', '127.0.0.1', '--port', str(API_PORT),
+            '--timeout-graceful-shutdown', '5', '--no-proxy-headers'],  # open event streams never close by themselves
     'web': ['npm', 'run', 'web'] + (['--', '--port', str(WEB_PORT)] if WEB_PORT != 3000 else []),
     'runner': [sys.executable, '-m', 'services.runner'],
 }

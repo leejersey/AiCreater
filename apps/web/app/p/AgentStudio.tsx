@@ -37,7 +37,7 @@ export default function AgentStudio({id}:{id:string}){
   const [review,setReview]=useState<ReviewState|null>(null),[reviewOpen,setReviewOpen]=useState(false),[publishOpen,setPublishOpen]=useState(false),[settingsOpen,setSettingsOpen]=useState(false);
   const [tab,setTab]=useState<Tab>('edit'),[selected,setSelected]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [split,setSplit]=useState(32),[inject,setInject]=useState<{text:string;at:number}|null>(null),[initialAsk,setInitialAsk]=useState<string|null>(null);
-  const [agentFocus,setAgentFocus]=useState<AgentFocusEvent|null>(null);
+  const [agentFocus,setAgentFocus]=useState<AgentFocusEvent|null>(null),[naming,setNaming]=useState<string|null>(null);
   const alive=useRef(true),lock=useRef(false);
   const refresh=useCallback(async()=>{
     const [p,visual,layouts,live,spent,pending]=await Promise.all([request<Project>(base),request<unknown>(base+'/visual'),request<LayoutPlan>(base+'/visual/layouts').catch(()=>null),
@@ -87,7 +87,11 @@ export default function AgentStudio({id}:{id:string}){
         <Link href="/courses" className="dk-studio-back" title="返回我的视频" aria-label="我的视频">
           <ArrowLeft size={14}/>
         </Link>
-        <h1 title={project.title}>{project.title}</h1>
+        {naming===null
+          ?<h1><button type="button" className="dk-studio-title" title="点击改名" onClick={()=>setNaming(project.title)}>{project.title}</button></h1>
+          :<input className="dk-studio-title-input" aria-label="项目名称" autoFocus maxLength={80} value={naming} onChange={e=>setNaming(e.target.value)}
+            onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape')setNaming(null);}}
+            onBlur={()=>{const title=naming.trim();setNaming(null);if(title&&title!==project.title)void act(async()=>{setProject(await request<Project>(base+'/title',{expected_revision:project.revision,title},'PATCH'));});}}/>}
         <span className="dk-studio-meta">{project.scenes.length} 章{tplName?` · ${tplName}`:''}</span>
       </div>
 

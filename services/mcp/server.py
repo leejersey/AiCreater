@@ -135,6 +135,14 @@ def get_project(project_id: str | None = None) -> dict:
 
 
 @server.tool()
+def rename_project(title: str, project_id: str | None = None) -> dict:
+    """Give the project a proper title (1–80 characters; free). New projects are named after the user's first request."""
+    p = _project(project_id)
+    done = _call('PATCH', f'/api/projects/{p["id"]}/title', {'expected_revision': p['revision'], 'title': title})
+    return {'title': done['title'], 'revision': done['revision']}
+
+
+@server.tool()
 def get_script(project_id: str | None = None) -> str:
     """The storyboard script (Markdown) the chapters were built from."""
     p = _project(project_id)
@@ -406,10 +414,11 @@ def _active(pid):
 
 @server.tool()
 def wait_tasks(seconds: int = 60, project_id: str | None = None) -> dict:
-    """Wait until the project's queued and running jobs (voice, pictures, export) finish, up to `seconds` (max 240).
+    """Wait until the project's queued and running jobs (voice, pictures, export) finish, up to `seconds` (max 150; call again
+    to keep waiting).
     Returns what is still active and each chapter's picture state."""
     pid = _project_id(project_id)
-    deadline = time.monotonic() + max(1, min(seconds, 240))
+    deadline = time.monotonic() + max(1, min(seconds, 150))  # under Antigravity's fixed 3-minute limit per tool call
     active = _active(pid)
     while active and time.monotonic() < deadline:
         time.sleep(3); active = _active(pid)

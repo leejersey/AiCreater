@@ -1,5 +1,6 @@
 """The Codex and Antigravity adapters against output recorded from the real CLIs (services/agent/fixtures/)."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -124,6 +125,38 @@ class AcpAdapterTests(unittest.TestCase):
         ours = {**asked[0], 'args': {**asked[0]['args'], 'ServerName': 'aicreater'}}
         self.assertTrue(is_ours(ours))
         self.assertFalse(is_ours({'name': 'run_command', 'args': {'CommandLine': 'rm -rf /'}}))
+
+    def test_reading_inside_the_working_directory_is_allowed_and_an_unanswered_request_refuses_only_that_call(self):
+        import tempfile
+        from services.agent import acp
+        with tempfile.TemporaryDirectory() as w:
+            os.makedirs(os.path.join(w, 'scenes'))
+            search = {'name': 'mcp_agy-fast_fast_batch_search', 'args': {'cwd': w, 'queries': [{'path': 'scenes', 'type': 'glob', 'pattern': '*'}]}}
+            self.assertTrue(acp.reads_inside(search, w))
+            self.assertTrue(acp.reads_inside({'name': 'read_file', 'args': {'Path': os.path.join(w, 'AGENTS.md')}}, w))
+            self.assertFalse(acp.reads_inside({'name': 'read_file', 'args': {'Path': '/etc/passwd'}}, w))
+            self.assertFalse(acp.reads_inside({**search, 'args': {'cwd': w, 'queries': [{'path': '../..', 'pattern': '*'}]}}, w))
+            self.assertFalse(acp.reads_inside({'name': 'mcp_agy-fast_fast_batch_search', 'args': {'cwd': '/'}}, w))
+            self.assertFalse(acp.reads_inside({'name': 'run_command', 'args': {'cwd': w, 'CommandLine': 'rm -rf scenes'}}, w))
+            written, asked = [], []
+            s = acp.AcpSession(w, {}, lambda *_: None, lambda q: (asked.append(q), None)[1])
+            s._write = written.append
+            options = [{'optionId': 'allow', 'kind': 'allow_once'}, {'optionId': 'deny', 'kind': 'reject_once'}]
+            s._request({'id': 1, 'method': 'session/request_permission', 'params': {'toolCall': search, 'options': options}})
+            s._request({'id': 2, 'method': 'session/request_permission', 'params': {'toolCall': {'name': 'run_command', 'args': {}}, 'options': options}})
+            self.assertEqual(len(asked), 1)
+            self.assertEqual([m['result']['outcome'] for m in written], [{'outcome': 'selected', 'optionId': 'allow'}, {'outcome': 'selected', 'optionId': 'deny'}])
+
+    def test_a_reply_that_arrives_before_the_caller_waits_is_not_lost(self):
+        from services.agent import acp
+        s = acp.AcpSession('/w', {}, lambda *_: None, lambda *_: None)
+        def answer_at_once(message):  # the reader thread handles the reply inside write, before _call waits
+            s._results[message['id']] = {'id': message['id'], 'result': {'ok': True}}; s._waiting.pop(message['id']).set()
+        s._write = answer_at_once
+        self.assertEqual(s._call('session/set_mode', {}, 1), {'ok': True})
+        def exit_at_once(message): s._waiting.pop(message['id']).set()  # the process ended: waiters released, no reply
+        s._write = exit_at_once
+        with self.assertRaisesRegex(RuntimeError, '退出'): s._call('session/prompt', {}, 1)
 
     def test_start_isolates_global_customizations_and_enables_auto_mode(self):
         from services.agent import acp

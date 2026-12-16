@@ -77,6 +77,11 @@ export default async function ({page, check, shot}) {
     p = (await api(page, `/api/projects/${pid}/script`, {expected_revision: p.revision, markdown: script})).body;
     await page.reload(); await page.locator('.editor-clip').nth(1).waitFor();
     check(await page.locator('.editor-clip').count() === 2, 'the timeline shows every chapter');
+    await page.locator('.dk-studio-title').click();
+    await page.getByLabel('项目名称').fill('循环讲解'); await page.getByLabel('项目名称').press('Enter');
+    await page.locator('.dk-studio-title', {hasText: '循环讲解'}).waitFor();
+    for (let i = 0; i < 20 && (await api(page, '/api/projects/' + pid)).body.title !== '循环讲解'; i++) await page.waitForTimeout(250);
+    check((await api(page, '/api/projects/' + pid)).body.title === '循环讲解', 'the project is renamed from the header');
     await page.locator('.editor-clip').nth(1).click();
     await page.getByRole('heading', {name: /第 2 章/}).waitFor();
     await page.getByLabel('章末停留秒数').fill('1.5');

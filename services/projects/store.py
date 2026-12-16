@@ -257,6 +257,17 @@ class Store:
             conn.execute('UPDATE projects SET voice=%s,revision=revision+1 WHERE id=%s', [Jsonb(voice), project['id']])
             return self._read(conn, project['id'])
 
+    def set_title(self, project_id, expected_revision, title):
+        title = title.strip() if isinstance(title, str) else title
+        if not isinstance(title, str) or not 1 <= len(title) <= 80 or any(ord(c) < 32 for c in title):
+            raise StoreError('validation', 'Expected a title of 1–80 characters')
+        unicode_valid([title])
+        with self.connection() as conn:
+            project = self._structure_project(conn, project_id, expected_revision)
+            if project['title'] == title: return project
+            conn.execute('UPDATE projects SET title=%s,revision=revision+1 WHERE id=%s', [title, project['id']])
+            return self._read(conn, project['id'])
+
     def set_theme(self, project_id, expected_revision, theme_id, accent=None):
         """One theme per course, optionally with its own accent color. Accepted Agent videos stay accepted (their source is
         theme-agnostic); the next export renders in the new theme, and earlier exports stop being current because the

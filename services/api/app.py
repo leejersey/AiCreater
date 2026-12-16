@@ -79,6 +79,10 @@ class ProjectVoice(Revision):
     speaker: str = Field(min_length=1, max_length=200)
 
 
+class ProjectTitle(Revision):
+    title: str = Field(min_length=1, max_length=80)
+
+
 class ProjectTheme(Revision):
     theme_id: str = Field(min_length=1, max_length=40)
     accent: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
@@ -254,6 +258,10 @@ def create_app(store=None, *, authentication=True):
     @app.patch('/api/projects/{project_id}/voice')
     def project_voice(project_id: str, body: ProjectVoice, request: Request):
         return request.app.state.store.set_voice(project_id, body.expected_revision, body.speaker)
+
+    @app.patch('/api/projects/{project_id}/title')
+    def project_title(project_id: str, body: ProjectTitle, request: Request):
+        return request.app.state.store.set_title(project_id, body.expected_revision, body.title)
 
     @app.patch('/api/projects/{project_id}/theme')
     def project_theme(project_id: str, body: ProjectTheme, request: Request):
