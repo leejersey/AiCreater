@@ -46,6 +46,8 @@ export default async function ({page, check, shot}) {
   try {
     await page.getByText('第 1 章已经设好金句版式。').waitFor({timeout: 15000});
     check(sent[0]?.text === '做一个讲 MCP 的视频', 'the home page sentence is the agent\'s first message');
+    const started = (await api(page, '/api/projects/' + pid)).body;
+    check(started.theme_id === 'chalk-garden' && !started.config.theme_chosen, 'the home page picks a theme from the sentence (自动), as a suggestion');
     check(await page.locator('.chat-tool').getByText('设版式和文字').count() === 1, 'a tool call shows once, as its latest state');
     check(await page.locator('.chat-permission').getByRole('button', {name: '允许一次'}).count() === 1, 'a permission question waits for the person');
     check(await page.getByText(/本轮结束 · 输入 1,200/).count() === 1, 'the end of a turn shows its token use');
@@ -77,6 +79,10 @@ export default async function ({page, check, shot}) {
     p = (await api(page, `/api/projects/${pid}/script`, {expected_revision: p.revision, markdown: script})).body;
     await page.reload(); await page.locator('.editor-clip').nth(1).waitFor();
     check(await page.locator('.editor-clip').count() === 2, 'the timeline shows every chapter');
+    await page.locator('.ed-insp-sec').getByRole('radio', {name: '纸刊'}).click();
+    for (let i = 0; i < 20 && (await api(page, '/api/projects/' + pid)).body.theme_id !== 'paper-press'; i++) await page.waitForTimeout(250);
+    p = (await api(page, '/api/projects/' + pid)).body;
+    check(p.theme_id === 'paper-press' && p.config.theme_chosen === true, 'a theme picked in the properties is kept for good');
     await page.locator('.dk-studio-title').click();
     await page.getByLabel('项目名称').fill('循环讲解'); await page.getByLabel('项目名称').press('Enter');
     await page.locator('.dk-studio-title', {hasText: '循环讲解'}).waitFor();

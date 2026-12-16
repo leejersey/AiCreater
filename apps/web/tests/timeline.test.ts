@@ -146,3 +146,16 @@ test('overlay keyframes interpolate smoothly and splitOverlayAtFrame preserves k
   assert.equal(checked.overlays?.length, 1);
   assert.equal(checked.overlays?.[0].keyframes?.length, 2);
 });
+
+test('a chapter rendered in another theme or accent is previewed live in the current one', async () => {
+  const {parseVisualJobs} = await import('../lib/visual-workbench');
+  const jobs = (theme: string, accent?: string) => parseVisualJobs({jobs: [{id: 'l1', project_id: 'p1', scene_id: 's1', kind: 'agent', state: 'succeeded', current: true,
+    input_summary: {model: 'layout', max_turns: 0, source: 'layout', layout_id: 'steps', theme_id: theme, ...(accent ? {theme_accent: accent} : {})},
+    result: {status: 'passed', turns: 0, requests_dispatched: 0, finish_by: 'harness', usage: {inputTokens: 0, outputTokens: 0, cachedInputTokens: 0},
+      sha256: 'a'.repeat(64), frames: ['stills/frame-30.png'], video: 'video.mp4', srt: 'video.srt'}}]}, 'p1');
+  const url = (project: Project, theme: string, accent?: string) => buildTimeline(project, jobs(theme, accent), null, {}).chapters[0].videoUrl;
+  assert.match(url(sampleProject(), 'blueprint') ?? '', /video\.mp4$/);  // no theme on the project: the default
+  assert.equal(url({...sampleProject(), theme_id: 'paper-press'}, 'blueprint'), null);
+  assert.match(url({...sampleProject(), theme_id: 'paper-press'}, 'paper-press') ?? '', /video\.mp4$/);
+  assert.equal(url({...sampleProject(), theme_id: 'paper-press', theme_accent: '#1f4e9c'}, 'paper-press'), null);
+});

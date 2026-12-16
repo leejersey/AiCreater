@@ -594,6 +594,46 @@ main.dk-home {
   color: var(--text-main);
 }
 
+.dk-theme-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.dk-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px 0 6px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-secondary);
+  font-size: 12px;
+  box-shadow: none;
+}
+
+.dk-theme-chip:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--text-main);
+}
+
+.dk-theme-chip.is-active {
+  border-color: var(--text-main);
+  background: var(--surface-2);
+  color: var(--text-main);
+}
+
+.dk-theme-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
 .dk-composer-submit-wrap {
   display: flex;
   align-items: center;

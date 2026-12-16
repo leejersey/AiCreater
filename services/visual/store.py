@@ -257,7 +257,8 @@ class VisualJobs:
             return project
 
     def set_template(self, project_id, expected_revision, template, theme=True):
-        """The video template a course follows (a snapshot), and its theme unless `theme` is False; None removes it."""
+        """The video template a course follows (a snapshot), and its theme unless `theme` is False or the person already
+        picked a theme (config.theme_chosen); None removes it."""
         revision(expected_revision)
         with self.store.connection() as conn:
             project = self.store._structure_project(conn, project_id, expected_revision)
@@ -265,7 +266,7 @@ class VisualJobs:
             if template is None: config.pop('template', None)
             else:
                 config['template'] = template
-                if theme: config['theme_id'] = themes.require(template['theme'])
+                if theme and not config.get('theme_chosen'): config['theme_id'] = themes.require(template['theme'])
             conn.execute('UPDATE projects SET config=%s,revision=revision+1 WHERE id=%s', [Jsonb(config), project['id']])
             return self.store._read(conn, project['id'])
 

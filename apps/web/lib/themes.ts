@@ -35,8 +35,9 @@ const SIGNALS:[string,RegExp,string][]=[
 export function suggestTheme(themes:ThemeSummary[],style:TeachingStyle,text=''):{id:string;reason:string}{
  const scored=SIGNALS.filter(([id])=>themes.some(t=>t.id===id)).map(([id,pattern,reason])=>({id,reason,hits:(text.match(pattern)??[]).length}))
   .sort((a,b)=>b.hits-a.hits);
- // Clear only: at least three hits and ahead of the runner-up.
- if(scored[0]&&scored[0].hits>=3&&scored[0].hits>(scored[1]?.hits??0))return{id:scored[0].id,reason:scored[0].reason};
+ // Clear only: ahead of the runner-up with at least three hits (one for a one-sentence idea, as on the home page).
+ const enough=text.trim().length<120?1:3;
+ if(scored[0]&&scored[0].hits>=enough&&scored[0].hits>(scored[1]?.hits??0))return{id:scored[0].id,reason:scored[0].reason};
  const id=themes.find(t=>t.id===SUGGESTED[style])?.id??themes.find(t=>t.default)!.id;
  return{id,reason:style==='technical'?'按「知识干货」推荐':'按「通俗科普」推荐'};
 }

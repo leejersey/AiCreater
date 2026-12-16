@@ -53,6 +53,7 @@ class CreateProject(Body):
     mode: Literal['script'] = 'script'
     teaching_style: Literal['popular', 'technical'] = 'popular'
     theme_id: str | None = Field(default=None, max_length=40)
+    theme_chosen: bool = False  # the person picked theme_id (a template or the agent will not replace it)
     origin: dict | None = None  # how the video was conceived (ideation); checked by services.workflow.ideation
     research: dict | None = None  # the research brief: its facts become the course's evidence pack
     evidence: list[dict] | None = Field(default=None, max_length=40)  # further evidence {text, source?}
@@ -192,6 +193,7 @@ def create_app(store=None, *, authentication=True):
         project = request.app.state.store.create_project(body.title, body.source_text,
             owner(request), teaching_style=body.teaching_style, theme_id=body.theme_id if body.theme_id is not None else (template or {}).get('theme'),
             origin=body.origin, evidence=evidence, review_required=body.review, topic_id=body.topic_id, template=template,
+            theme_chosen=body.theme_chosen and body.theme_id is not None,
             **({'manuscript_format': 'markdown'} if body.manuscript_format == 'markdown' else {}))
         # Chapters right away (free, local): the workbench opens ready to voice.
         return request.app.state.visual.prepare(project['id'], project['revision'])
@@ -267,7 +269,9 @@ def create_app(store=None, *, authentication=True):
 
     @app.patch('/api/projects/{project_id}/theme')
     def project_theme(project_id: str, body: ProjectTheme, request: Request):
-        return request.app.state.store.set_theme(project_id, body.expected_revision, body.theme_id, body.accent)
+        # A person on the page picks the theme for good; an agent (a token) only suggests one.
+        chosen = None if getattr(request.state, 'token', None) else True
+        return request.app.state.store.set_theme(project_id, body.expected_revision, body.theme_id, body.accent, chosen=chosen)
 
     @app.get('/api/themes')
     def theme_list():

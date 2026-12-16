@@ -84,6 +84,9 @@ class AgentAccessTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/projects/' + self.pid, headers=h).status_code, 200)
         self.assertEqual(self.client.get('/api/projects/' + other['id'], headers=h).status_code, 404)
         rev = self.client.get('/api/projects/' + self.pid, headers=h).json()['revision']
+        themed = self.client.patch(f'/api/projects/{self.pid}/theme', headers=h, json={'expected_revision': rev, 'theme_id': 'chalk-garden'}).json()
+        self.assertEqual((themed['theme_id'], themed['config'].get('theme_chosen')), ('chalk-garden', None))  # an agent only suggests
+        rev = themed['revision']
         renamed = self.client.patch(f'/api/projects/{self.pid}/title', headers=h, json={'expected_revision': rev, 'title': '新名字'})
         self.assertEqual(renamed.json().get('title'), '新名字', renamed.text)
         self.assertEqual(self.client.patch(f'/api/projects/{other["id"]}/title', headers=h, json={'expected_revision': 1, 'title': '新名字'}).status_code, 404)

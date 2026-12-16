@@ -39,6 +39,7 @@ class AgentSessionTests(unittest.TestCase):
                 choice = self.ask({'title': '运行命令 ls', 'tool': {'name': 'run_command'}, 'options': [{'id': 'allow', 'name': '允许', 'kind': 'allow_once'}, {'id': 'no', 'name': '拒绝', 'kind': 'reject_once'}]})
                 self.emit('message_delta', {'id': 'm', 'text': f'选择了 {choice}'}); self.emit('done', {'usage': {}})
             def cancel(self): pass
+            def close(self): outer.closed = getattr(outer, 'closed', 0) + 1
         self.client.app.state.agents.runners = {'codex': codex, 'agy': Agy}
 
     def events(self, sid, after=0):

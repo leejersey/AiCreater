@@ -29,8 +29,10 @@ AGENTS_MD = """# AI Creater 项目
 
 ## 做一支视频的一般顺序（按用户的要求跳过或调整）
 1. 弄清要讲什么、讲给谁、多长；需要灵感时用 `hot_topics`。
-2. 选结构：`list_templates` / `get_template`，用 `apply_template` 套用（会换成模版的主题）。
+2. 选结构：`list_templates` / `get_template`，用 `apply_template` 套用（用户没选过主题时会换成模版的主题）。
 3. 写分镜稿：`write_script`（Markdown：每段 `## [id] 标题`，下面 `### 口播`、`### 画面素材`、`### 画面意图`）。口播口语化、短句、不编造数字和事实。
+   写完定主题（免费）：`get_project` 的 theme_chosen 为 true 表示用户自己选了主题，保持不变；否则用 `list_themes` 按内容挑最合适的一个
+   （代码 / 命令行→终端，数据→瑞士蓝，人文 / 读书→纸刊，产品→暖色发布会，科普入门→黑板，系统原理→蓝图），`set_theme`，并一句话告诉用户选了什么、为什么。
 4. 画面，二选一或混用：
    - 版式（快、免费、稳定）：`list_layouts` 看字段，`set_chapter_layout` 写画面文字。
    - 定制画面：在工作目录写 `scenes/chapter-N.tsx`（规则见 `skills/scene-craft/`，先读 `scene-contract.md`、`kit.md`），用 `check_scene` 检查，看返回的审计和关键帧图片，改到通过。

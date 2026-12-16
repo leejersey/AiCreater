@@ -50,6 +50,12 @@ test('the manuscript decides the suggestion when its words clearly point one way
  // Too few or tied signals: the teaching style decides.
  assert.deepEqual(suggestTheme(themes,'popular','今天聊聊一个有趣的问题。'),{id:'chalk-garden',reason:'按「通俗科普」推荐'});
  assert.equal(suggestTheme(themes,'technical','').id,'blueprint');
+ // A one-sentence idea (the home page) needs one clear signal.
+ assert.equal(suggestTheme(themes,'popular','做一个 2 分钟视频，讲为什么 AI 写代码会半途而废').id,'terminal-green');
+ assert.equal(suggestTheme(themes,'popular','用分步流程图讲清楚 RAG 检索增强为什么会答非所问').id,'blueprint');
+ assert.equal(suggestTheme(themes,'popular','讲讲《百年孤独》这本小说').id,'paper-press');
+ assert.equal(suggestTheme(themes,'popular','我们的新功能上线了，介绍一下').id,'warm-keynote');
+ assert.equal(suggestTheme(themes,'popular','做一个讲 MCP 的视频').id,'chalk-garden');
 });
 
 test('a version drawn with another accent is not the course look',async()=>{

@@ -1,10 +1,12 @@
 'use client';
 // One sentence starts a video: a project is made and opened, and the sentence becomes the agent's first message.
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import {request} from '../lib/editor';
 import {Sparkles,Spinner} from './Icons';
+import {parseThemes,suggestTheme,type ThemeSummary} from '../lib/themes';
+import {ThemeChips} from './ThemeChips';
 
 const ASK='aicreater.firstAsk:';
 /** Creates the project and returns its page; the request waits there as the agent's first message (kept in this tab). */
@@ -35,8 +37,14 @@ const PROMPTS=[
 export function QuickStart(){
   const router=useRouter();
   const [idea,setIdea]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [themes,setThemes]=useState<ThemeSummary[]>([]),[theme,setTheme]=useState('auto');
+  useEffect(()=>{let live=true;request<unknown>('/api/themes').then(v=>{if(live)setThemes(parseThemes(v));}).catch(()=>{});return()=>{live=false;};},[]);
+  // 自动: a first pick from the sentence (no model call); the agent may still change it to fit the script. A theme the
+  // person picks is kept (templates and the agent leave it).
+  const auto=themes.length?suggestTheme(themes,'popular',idea):undefined;
+  const choice=theme==='auto'?(auto?{theme_id:auto.id}:{}):{theme_id:theme,theme_chosen:true};
   return <form className="quick-start dk-composer" onSubmit={async e=>{e.preventDefault();if(!idea.trim())return;setBusy(true);setError('');
-    try{router.push(await startVideo(idea));}catch(err){setError(err instanceof Error?err.message:'创建失败');setBusy(false);}}}>
+    try{router.push(await startVideo(idea,choice));}catch(err){setError(err instanceof Error?err.message:'创建失败');setBusy(false);}}}>
     <label htmlFor="quick-start-idea" className="dk-sr-only">想做一支什么样的视频？</label>
     <div className="dk-composer-box">
       <div className="quick-start-row dk-composer-input-row">
@@ -69,6 +77,7 @@ export function QuickStart(){
         </div>
       </div>
     </div>
+    {themes.length>0&&<ThemeChips themes={themes} value={theme} auto={auto} disabled={busy} onChange={setTheme}/>}
     {error&&<p role="alert" className="dk-inline-error">{error}{/登录|unauthorized/i.test(error)&&<> · <Link href="/login">去登录</Link></>}</p>}
   </form>;
 }

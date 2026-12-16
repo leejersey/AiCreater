@@ -3,7 +3,7 @@
 import type {Caption, Project, SceneRow} from './editor';
 import type {LayoutPlan} from './layouts';
 import {layoutName} from './layouts';
-import {chapterStatus, estimatedSeconds, latestAgentJob, measuredReady, visualFileUrl, type VisualJob} from './visual-workbench';
+import {chapterStatus, estimatedSeconds, latestAgentJob, measuredReady, sameLook, visualFileUrl, type VisualJob} from './visual-workbench';
 import {
   evaluateOverlay,
   MAX_KEYFRAMES,
@@ -14,6 +14,7 @@ import {
   type OverlayKeyframe,
   type OverlayKind,
 } from '../../../packages/custom-scenes/src/overlays';
+const DEFAULT_THEME = 'blueprint';  // services/themes.py DEFAULT_THEME
 
 export {evaluateOverlay, MAX_KEYFRAMES, MIN_OVERLAY_FRAMES};
 export type {CalloutShape, OverlayEnter, OverlayItem, OverlayKeyframe, OverlayKind};
@@ -172,7 +173,10 @@ export function buildTimeline(project: Project, jobs: VisualJob[], plan: LayoutP
     const label = layoutTitle ?? (job?.agent ? SOURCE_LABEL[job.agent.source] ?? 'Agent' : st.label);
     const audioAssetId = row.scene.narration.audio_asset_id;
     const audioUrl = audioAssetId ? `/api/projects/${encodeURIComponent(project.id)}/assets/${encodeURIComponent(audioAssetId)}` : null;
-    const videoUrl = job?.state === 'succeeded' && job.result?.video ? visualFileUrl(project.id, job.id, job.result.video) : null;
+    // A chapter rendered in another theme or accent is previewed live in the current one (the export re-renders it).
+    const current = project.theme_id ?? DEFAULT_THEME;
+    const videoUrl = job?.state === 'succeeded' && job.result?.video && sameLook(job, DEFAULT_THEME, current, project.theme_accent)
+      ? visualFileUrl(project.id, job.id, job.result.video) : null;
 
     const hasCustomCaptions = Boolean(chEdit?.captions?.length);
     const rawCaptions = hasCustomCaptions

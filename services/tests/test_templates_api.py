@@ -81,6 +81,21 @@ class TemplateApiTests(unittest.TestCase):
         self.assertEqual(plan['template']['id'],'one-number')
         self.assertEqual(plan['template']['steps'][0],'钩子')
 
+    def test_a_theme_the_person_picked_survives_templates_and_a_suggested_one_does_not(self):
+        apply=lambda p,t:self.client.post(f"/api/projects/{p['id']}/template",json={'expected_revision':p['revision'],'template_id':t,'theme':True}).json()
+        # 首页「自动」: a suggestion only, so the template's own theme replaces it.
+        auto=self.client.post('/api/projects',json={'title':'a','source_text':'一句。','theme_id':'paper-press'}).json()
+        self.assertNotIn('theme_chosen',auto['config'])
+        self.assertEqual(apply(auto,'three-myths')['theme_id'],'blueprint')
+        # Picked by the person: the template keeps it.
+        picked=self.client.post('/api/projects',json={'title':'b','source_text':'一句。','theme_id':'paper-press','theme_chosen':True}).json()
+        self.assertTrue(picked['config']['theme_chosen'])
+        kept=apply(picked,'three-myths');self.assertEqual((kept['theme_id'],kept['config']['template']['id']),('paper-press','three-myths'))
+        # Changing it on the page picks it too; the same theme again still locks it.
+        changed=self.client.patch(f"/api/projects/{auto['id']}/theme",json={'expected_revision':auto['revision']+1,'theme_id':'blueprint'}).json()
+        self.assertTrue(changed['config']['theme_chosen'])
+        self.assertEqual(apply(changed,'one-number')['theme_id'],'blueprint')
+
     def test_the_layout_plan_is_filled_by_one_checked_model_call_and_edited_by_hand(self):
         from services.workflow import llm_client
         project=self.client.get('/api/projects/'+self.pid).json()

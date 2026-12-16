@@ -300,7 +300,9 @@ class AgentSessions:
             if process and process.poll() is None:
                 try: os.killpg(process.pid, signal.SIGTERM)
                 except (ProcessLookupError, PermissionError): pass
-            if live.get('acp'): live['acp'].close()
+            try:
+                if live.get('acp'): live['acp'].close()
+            except Exception: pass  # shutting down: one stuck process must not keep the others running
         self.live.clear()
 
     # -- permissions ----------------------------------------------------------------------------------------------

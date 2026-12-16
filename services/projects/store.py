@@ -198,7 +198,7 @@ class Store:
         return file
 
     def create_project(self, title, source_text, owner_id=None, teaching_style=None, manuscript_format='plain', theme_id=None, origin=None,
-                       evidence=None, review_required=False, topic_id=None, template=None):
+                       evidence=None, review_required=False, topic_id=None, template=None, theme_chosen=False):
         document = None
         if manuscript_format == 'markdown':
             from services.workflow.manuscript_document import parse_document, narration_text
@@ -221,6 +221,7 @@ class Store:
         except ValueError as problem: raise StoreError('validation', str(problem)) from None
         project_id = str(uuid.uuid4())
         config = {'assets': [], 'teaching_style': style, 'theme_id': theme}
+        if theme_chosen is True: config['theme_chosen'] = True  # picked by the person: templates keep it
         if origin is not None:
             config['origin'] = origin  # how the video was conceived; a series would set origin.series_id
         from services.workflow.review import check_evidence
@@ -271,7 +272,7 @@ class Store:
             conn.execute('UPDATE projects SET title=%s,revision=revision+1 WHERE id=%s', [title, project['id']])
             return self._read(conn, project['id'])
 
-    def set_theme(self, project_id, expected_revision, theme_id, accent=None):
+    def set_theme(self, project_id, expected_revision, theme_id, accent=None, chosen=None):
         """One theme per course, optionally with its own accent color. Accepted Agent videos stay accepted (their source is
         theme-agnostic); the next export renders in the new theme, and earlier exports stop being current because the
         revision moves."""
@@ -279,9 +280,11 @@ class Store:
         accent = themes.check_accent(theme_id, accent)
         with self.connection() as conn:
             project = self._structure_project(conn, project_id, expected_revision)
-            if project['theme_id'] == theme_id and project['theme_accent'] == accent: return project
-            conn.execute("""UPDATE projects SET config=jsonb_set(jsonb_set(config,'{theme_id}',to_jsonb(%s::text)),'{theme_accent}',%s::jsonb),
-                revision=revision+1 WHERE id=%s""", [theme_id, json.dumps(accent), project['id']])
+            lock = chosen is True and not project['config'].get('theme_chosen')
+            if project['theme_id'] == theme_id and project['theme_accent'] == accent and not lock: return project
+            conn.execute("""UPDATE projects SET config=jsonb_set(jsonb_set(config,'{theme_id}',to_jsonb(%s::text)),'{theme_accent}',%s::jsonb)
+                || CASE WHEN %s THEN '{"theme_chosen":true}'::jsonb ELSE '{}'::jsonb END,
+                revision=revision+1 WHERE id=%s""", [theme_id, json.dumps(accent), chosen is True, project['id']])
             return self._read(conn, project['id'])
 
     @staticmethod

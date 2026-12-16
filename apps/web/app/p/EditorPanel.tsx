@@ -9,6 +9,7 @@ import {confirmEstimate} from '../../lib/cost-estimates';
 import {canAcceptAgent,chapterStatus,estimatedSeconds,latestAgentJob,measuredReady,visualFileUrl,type VisualJob} from '../../lib/visual-workbench';
 import {blankContent,layoutName,type Content,type LayoutPlan} from '../../lib/layouts';
 import type {ThemeSummary} from '../../lib/themes';
+import {ThemeChips} from '../ThemeChips';
 import {
   buildTimeline,
   captionAtFrame,
@@ -435,6 +436,15 @@ export function EditorPanel({project,jobs,plan,liveScenes,themes,selected,onSele
           </select>
         </div>}
       </section>
+
+      {themes&&themes.length>0&&<section className="ed-insp-sec">
+        <div className="ed-insp-sec-title">画面主题</div>
+        <ThemeChips themes={themes} value={project.theme_id??themes.find(t=>t.default)?.id??''} disabled={disabled}
+          onChange={id=>{if(id===project.theme_id)return;void act(async()=>{
+            onProject(await request<Project>(base+'/theme',{expected_revision:project.revision,theme_id:id},'PATCH'));
+            toast(`已换成「${themes.find(t=>t.id===id)?.name_zh??id}」：预览按新主题显示，导出时重新渲染（免费）`,{variant:'info'});})}}/>
+        <p className="ed-insp-tip">换主题免费；你选的主题不会被模版或 Agent 换掉</p>
+      </section>}
 
       <section className="ed-insp-sec">
         <div className="ed-insp-sec-title">全局字幕</div>

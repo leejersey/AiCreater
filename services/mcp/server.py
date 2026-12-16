@@ -125,6 +125,7 @@ def get_project(project_id: str | None = None) -> dict:
     template = (p.get('config') or {}).get('template')
     exports = [j for j in jobs if j['kind'] == 'export']
     return {'project_id': p['id'], 'title': p['title'], 'revision': p['revision'], 'theme': p.get('theme_id'),
+            'theme_chosen': bool((p.get('config') or {}).get('theme_chosen')),
             'template': {'id': template['id'], 'name': template['name'], 'steps': [s['role'] for s in template['formula']['steps']]} if template else None,
             'chapters': [{'chapter': i + 1, 'narration': s['scene']['narration']['text'],
                           'voice': 'ready' if s['state'] == 'ready' else s['state'],
@@ -208,21 +209,26 @@ def get_template(template_id: str) -> dict:
 
 @server.tool()
 def apply_template(template_id: str | None, use_theme: bool = True, project_id: str | None = None) -> dict:
-    """Make the project follow a template (None removes it); by default also switch to the template's theme."""
+    """Make the project follow a template (None removes it); by default also switch to the template's theme, unless the
+    user already picked a theme (then it stays: see `theme_chosen` in get_project)."""
     p = _project(project_id)
     done = _post(f'/api/projects/{p["id"]}/template', {'expected_revision': p['revision'], 'template_id': template_id, 'theme': use_theme})
-    return {'template': (done['config'].get('template') or {}).get('name'), 'theme': done.get('theme_id')}
+    return {'template': (done['config'].get('template') or {}).get('name'), 'theme': done.get('theme_id'),
+            'theme_chosen': bool(done['config'].get('theme_chosen'))}
 
 
 @server.tool()
 def list_themes() -> dict:
-    """Themes (colors and fonts every scene takes from `theme`)."""
-    return {'themes': [{'id': t['id'], 'name': t.get('name_zh') or t.get('name'), 'best_for': t.get('best_for'), 'dark': t.get('dark')} for t in _get('/api/themes')]}
+    """Themes (colors and fonts every scene takes from `theme`): what each suits and its mood. Pick one that fits the
+    topic; keep the user's own choice (`theme_chosen` in get_project)."""
+    return {'themes': [{'id': t['id'], 'name': t.get('name_zh') or t.get('name'), 'best_for': t.get('best_for'), 'mood': t.get('mood'),
+                        'dark': t.get('dark')} for t in _get('/api/themes')]}
 
 
 @server.tool()
 def set_theme(theme_id: str, project_id: str | None = None) -> dict:
-    """Switch the project's theme (free; pictures follow on re-render)."""
+    """Switch the project's theme (free; pictures follow on re-render). Do it when the user asks, or when the theme was
+    not picked by the user (`theme_chosen` false) and another theme fits the topic better (list_themes)."""
     p = _project(project_id)
     done = _call('PATCH', f'/api/projects/{p["id"]}/theme', {'expected_revision': p['revision'], 'theme_id': theme_id})
     return {'theme': done.get('theme_id')}
