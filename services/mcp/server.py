@@ -255,7 +255,11 @@ def set_chapter_layout(chapter: int, layout: str, content: dict, project_id: str
 def check_scene(chapter: int, path: str | None = None, source: str | None = None, project_id: str | None = None) -> dict:
     """Check custom scene source (a Scene.tsx file in your working directory, or the source itself) against all gates
     on this chapter's timing, without publishing: contract, type check, render, geometry audit, blank frames, another
-    voice-over timing. Returns each check, the audit text and paths of the rendered stills (look at them). Free, ~30 s."""
+    voice-over timing. Returns each check, the audit text and paths of the rendered stills (look at them). Free, ~30 s.
+    Also `aesthetics` (never a failure): metrics of the stills (ink = how full, text = share covered by text, elements,
+    colors, still = how often the picture stops moving), the reference's numbers when there is one, and plain hints;
+    and `reference_image`, a picture of the style to judge against (score the stills as skills/agent/video-workflow.md
+    says)."""
     p = _project(project_id); s = _scene(p, chapter)
     return _post(f'/api/projects/{p["id"]}/visual/check', {'scene_id': s['id'], 'source': _read_scene(path, source)})
 

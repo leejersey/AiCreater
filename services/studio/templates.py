@@ -59,6 +59,12 @@ def check_spec(value, builtin=False):
     if guide is not None:
         if not isinstance(guide, str) or len(guide) > 600: raise ValueError('guide: up to 600 characters')
         out['guide'] = guide
+    # The reference's look (ink, colors, stillness), so scenes made with this template are compared with it.
+    look = value.get('look')
+    if look is not None:
+        if not isinstance(look, dict) or any(type(look.get(k)) not in (int, float) or not 0 <= look[k] <= (50 if k == 'colors' else 1) for k in ('ink', 'colors', 'still')):
+            raise ValueError('look: {ink 0–1, colors 0–50, still 0–1}')
+        out['look'] = {k: look[k] for k in ('ink', 'colors', 'still')}
     # Scene examples kept from a recreation: the source of a few drawn chapters, for agents to adapt (not to copy words).
     examples = value.get('examples')
     if examples is not None:
@@ -179,4 +185,4 @@ class Templates:
         """What a project keeps of its template: enough to draw it later even if the template is deleted."""
         t = self.get(owner_id, template_id)
         return {'id': t['id'], 'name': t['name'], 'builtin': t['builtin'], 'formula': t['formula'], 'layouts': t['layouts'],
-                'theme': t['theme'], 'pacing': t['pacing']}
+                'theme': t['theme'], 'pacing': t['pacing'], **({'look': t['look']} if t.get('look') else {})}

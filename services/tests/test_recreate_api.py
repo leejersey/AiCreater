@@ -127,9 +127,18 @@ class RecreateApiTests(unittest.TestCase):
         examples = self.client.get('/api/library/examples', headers=agent).json()['templates']
         self.assertIn(saved['template_id'], [t['id'] for t in examples])
         self.assertEqual(self.client.get(f'/api/projects/{pid}/recreation').json()['recreation']['status'], 'saved')
-        # A new video can use the library theme like a built-in one.
-        made = self.client.post('/api/projects', json={'title': '用库里的主题', 'source_text': '一句话。', 'theme_id': saved['theme_id'], 'theme_chosen': True})
+        # The template keeps the reference's look, so scenes made with it are compared with the reference.
+        look = self.client.get(f"/api/templates/{saved['template_id']}").json()['look']
+        self.assertEqual(set(look), {'ink', 'colors', 'still'}); self.assertTrue(0 <= look['ink'] <= 1)
+        # A new video can use the library theme like a built-in one (and its template).
+        made = self.client.post('/api/projects', json={'title': '用库里的主题', 'source_text': '一句话。', 'theme_id': saved['theme_id'], 'theme_chosen': True,
+                                                         'template_id': saved['template_id']})
         self.assertEqual((made.status_code, made.json()['theme_id']), (201, saved['theme_id']))
+        from services import themes
+        from services.visual.scene_check import reference_image, reference_look
+        new = made.json()
+        self.assertEqual(reference_look(new, themes.course_snapshot(new)), look)
+        self.assertTrue(reference_image(new).endswith(f'{pid}/reference/sheet.jpg'), 'judged against the reference it was recreated from')
         # Everyone sees them; only the creator deletes.
         self.client.cookies.clear()
         self.client.post('/api/auth/register', json={'username': 'other_' + uuid.uuid4().hex[:12], 'password': 'test-password-2026'})

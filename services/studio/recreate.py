@@ -131,6 +131,30 @@ def reference_file(project_id, name):
     return path
 
 
+def reference_look(project_id, background):
+    """The reference's look (ink, colors, stillness over each shot's start / middle / end), measured once and cached in
+    reference/look.json; None when it cannot be measured."""
+    ref = AGENT_ROOT / str(identifier(project_id)) / 'reference'
+    cache = ref / 'look.json'
+    if cache.is_file():
+        try:
+            cached = json.loads(cache.read_text(encoding='utf-8'))
+            if cached.get('background') == background: return cached['look']
+        except ValueError: pass
+    try: shots = reference(project_id)['shots']
+    except StoreError: return None
+    picked = shots if len(shots) <= 12 else [shots[round(i * (len(shots) - 1) / 11)] for i in range(12)]
+    images = [str(ref / s['frames'][k]) for s in picked for k in ('start', 'middle', 'end')]
+    from services.projects.store import ROOT
+    try:
+        done = subprocess.run([str(ROOT / 'node_modules/.bin/tsx'), str(ROOT / 'scripts/look-measure.ts'), background, *images],
+                              cwd=ROOT, capture_output=True, text=True, timeout=120, check=True)
+        look = json.loads(done.stdout.strip().splitlines()[-1])
+    except (subprocess.SubprocessError, ValueError, IndexError): return None
+    cache.write_text(json.dumps({'background': background, 'look': look}), encoding='utf-8')
+    return look
+
+
 def compare(store, project_id, chapter, shot):
     """The reference shot's start / middle / end frames beside the chapter's latest checked stills at about the same
     point of the chapter, one pair per row, as reference/compare/chapter-N-shot-M.png."""
@@ -197,7 +221,10 @@ def save(store, templates, owner_id, project_id):
         path = root / project['id'] / 'scenes' / f'chapter-{chapter}.tsx'
         if path.is_file(): examples.append({'chapter': chapter, 'source': path.read_text(encoding='utf-8')[:120_000]})
     theme_id = library.publish(owner_id, project['id'], proposal['theme_name'], proposal['template'].get('summary'))
-    template = templates.save(owner_id, {**proposal['template'], 'theme': theme_id, 'examples': examples}, source='recreate')
+    from services import themes
+    look = reference_look(project['id'], themes.course_snapshot(project)['colors']['background'])
+    template = templates.save(owner_id, {**proposal['template'], 'theme': theme_id, 'examples': examples, **({'look': look} if look else {})},
+                              source='recreate')
     _set(store, project['id'], {'status': 'saved', 'theme_id': theme_id, 'template_id': template['id']})
     return {'theme_id': theme_id, 'template_id': template['id'], 'examples': len(examples)}
 

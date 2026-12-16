@@ -46,7 +46,9 @@ def check(store, project_id, scene_id, source):
     out = CHECK_ROOT / project['id'] / 'checks' / f'chapter-{index}-{uuid.uuid4().hex[:8]}'
     out.parent.mkdir(parents=True, exist_ok=True)
     request = out.with_suffix('.json')
-    request.write_text(json.dumps({'brief': brief, 'cues': cues, 'theme': themes.course_snapshot(project), 'source': source}, ensure_ascii=False))
+    theme = themes.course_snapshot(project)
+    request.write_text(json.dumps({'brief': brief, 'cues': cues, 'theme': theme, 'source': source,
+                                   'reference': reference_look(project, theme)}, ensure_ascii=False))
     try:
         done = subprocess.run([str(ROOT / 'node_modules/.bin/tsx'), str(ROOT / 'scripts/scene-check.ts'), str(request), str(out)],
                               cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT)
@@ -59,4 +61,34 @@ def check(store, project_id, scene_id, source):
     result = json.loads(report.read_text())
     return {'chapter': index, 'timing': timing, 'passed': result['passed'],
             'checks': [{'gate': c['gate'], 'passed': c['passed'], 'detail': c['detail'][:1500]} for c in result['checks']],
-            'audit': result['audit'][:6000], 'frames': result['frames'][:12]}
+            'audit': result['audit'][:6000], 'frames': result['frames'][:12], 'aesthetics': result.get('aesthetics'),
+            'reference_image': reference_image(project)}
+
+
+def reference_look(project, theme):
+    """What this chapter's look is compared with: a recreation's own reference, or the reference saved with the
+    project's template (from a recreation); None otherwise (only the usual ranges apply)."""
+    config = project.get('config') or {}
+    if config.get('recreation'):
+        from services.studio import recreate
+        return recreate.reference_look(project['id'], theme['colors']['background'])
+    return (config.get('template') or {}).get('look')
+
+
+def reference_image(project):
+    """A picture to judge the stills against: the recreation's shot sheet, the reference sheet of the recreation a
+    library theme came from, or the built-in theme's sample frame."""
+    from services import themes
+    from services.agent.workdir import AGENT_ROOT
+    from services.studio import library
+    config = project.get('config') or {}
+    own = AGENT_ROOT / project['id'] / 'reference' / 'sheet.jpg'
+    if config.get('recreation') and own.is_file(): return str(own)
+    theme_id = project.get('theme_id')
+    if library.is_library_id(theme_id) and library.connected():
+        with library._store.connection() as conn:
+            row = conn.execute('SELECT project_id FROM scene_themes WHERE id=%s', [theme_id]).fetchone()
+        sheet = AGENT_ROOT / str(row['project_id']) / 'reference' / 'sheet.jpg' if row and row['project_id'] else None
+        if sheet and sheet.is_file(): return str(sheet)
+    sample = themes.PREVIEWS / f'{theme_id}.jpg'
+    return str(sample) if sample.is_file() else None
