@@ -19,12 +19,6 @@ from services.visual import layouts
 COMPILE_SCRIPT = ROOT / 'scripts' / 'compile-live-scenes.mjs'
 LAYOUT_DIR = ROOT / 'packages' / 'scene-layouts' / 'layouts'
 
-FONT_STACKS = {
-    'Noto Sans SC': '"Noto Sans SC", sans-serif',
-    'Noto Serif SC': '"Noto Serif SC", "Noto Sans SC", serif',
-    'LXGW WenKai': '"LXGW WenKai", "Noto Sans SC", cursive',
-    'JetBrains Mono': '"JetBrains Mono", "Noto Sans SC", monospace',
-}
 
 _CACHE_LOCK = threading.Lock()
 _COMPILE_CACHE: dict[str, tuple[str | None, str | None]] = {}
@@ -61,24 +55,16 @@ def _clauses(text: str) -> list[str]:
 
 def build_kit_theme(project: dict) -> dict:
     """Flattens the project's frozen theme snapshot (including custom theme_accent) into KitTheme props."""
+    from services.themes import look, scene_props
     snap = course_snapshot(project)
-    fonts = snap['fonts']
-    shape = snap['shape']
-    props = {
-        **snap['colors'],
-        'fontDisplay': FONT_STACKS.get(fonts['display'], FONT_STACKS['Noto Sans SC']),
-        'fontBody': FONT_STACKS.get(fonts['body'], FONT_STACKS['Noto Sans SC']),
-        'fontMono': FONT_STACKS.get(fonts['mono'], FONT_STACKS['JetBrains Mono']),
-        'radius': shape['radius'],
-        'ruleWidth': shape['ruleWidth'],
-        'ruleDash': shape['ruleDash'],
-        'dark': snap['dark'],
-    }
+    the = look(snap)
     return {
         'id': snap['id'],
         'name_zh': snap['nameZh'],
-        'props': props,
-        'decoration': snap['decoration'],
+        'props': scene_props(snap),
+        'decoration': snap.get('decoration', 'none'),
+        'background': the['background'],
+        'transition': the['motion']['transition'],
         'caption': snap['caption'],
     }
 
@@ -318,6 +304,8 @@ def build_live_scenes(project: dict) -> dict:
     return {
         'theme': theme_bundle['props'],
         'decoration': theme_bundle['decoration'],
+        'background': theme_bundle['background'],
+        'transition': theme_bundle['transition'],
         'caption': theme_bundle['caption'],
         'theme_id': theme_bundle['id'],
         'theme_name': theme_bundle['name_zh'],

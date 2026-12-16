@@ -3,15 +3,21 @@
 设计见 `docs/superpowers/specs/2026-12-15-style-library-recreate-design.md`。每一期结束：全部测试、CHANGELOG（带 HH:MM）、README 同步、提交；用户说「推送」再推送。真实调用 Codex 前先说明会用用户的额度。
 
 ## 第一期：主题 v2 与动效部件（免费，不调用模型）
-- [ ] 1. 主题 v2 格式：`background` / `surface` / `type` / `motion` 字段、校验与默认值；v1 文件照常读取；TS 与 Python 两侧的读取与测试。
-- [ ] 2. 字体：核实候选 OFL 中文字体的许可证与 @fontsource 包，装 4–6 种；导出与实时预览共用字体清单，字体测试覆盖。
-- [ ] 3. 组件库：`enter` / `emphasize`，`Background`、`Surface`，以及 `TypeOn`、`MaskReveal`、`KineticTitle`、`Marker`、`RollingNumber`、`CameraMove`、`Stagger`、`Wipe`、`Pop`、`Shake`、`Glow`、`SplitSlide`；固定帧测试，结果确定。
-- [ ] 4. `skills/scene-craft/kit.md` 写每个部件的用法与示例；场景约定说明里加「入场与强调用 `enter` / `emphasize`，读主题」。
-- [ ] 5. 17 个版式改用 `enter` / `Surface` / `Background`，字段不变；现有版式测试与关卡全部通过。
-- [ ] 6. 6 个主题升级到 v2；新增霓虹、杂志、极简白、手账 3–4 个主题；可读性检查通过。
-- [ ] 7. 实时预览沙箱与导出都用新的组件库和主题（沙箱运行时重新打包）。
-- [ ] 8. `/templates` 新增「动效」与主题示例图（本机渲染）；首页、属性栏的主题色块随新主题出现。
-- [ ] 9. 测试：TS、Python、数据库、浏览器检查；用同一个版式在几个主题下渲染，并排截图核对差异。
+- [x] 1. 主题 v2 格式：`background` / `surface` / `type` / `motion` 字段、校验与默认值；v1 文件照常读取；TS 与 Python 两侧的读取与测试。
+- [x] 2. 字体：核实候选 OFL 中文字体的许可证与 @fontsource 包，装 4–6 种；导出与实时预览共用字体清单，字体测试覆盖。
+- [x] 3. 组件库：`enter` / `emphasize`，`Background`、`Surface`，以及 `TypeOn`、`MaskReveal`、`KineticTitle`、`Marker`、`RollingNumber`、`CameraMove`、`Stagger`、`Wipe`、`Pop`、`Shake`、`Glow`、`SplitSlide`；固定帧测试，结果确定。
+- [x] 4. `skills/scene-craft/kit.md` 写每个部件的用法与示例；场景约定说明里加「入场与强调用 `enter` / `emphasize`，读主题」。
+- [x] 5. 17 个版式改用 `enter` / `Surface` / `Background`，字段不变；现有版式测试与关卡全部通过。
+- [x] 6. 6 个主题升级到 v2；新增霓虹、杂志、极简白、手账 3–4 个主题；可读性检查通过。
+- [x] 7. 实时预览沙箱与导出都用新的组件库和主题（沙箱运行时重新打包）。
+- [x] 8. `/templates` 新增「动效」与主题示例图（本机渲染）；首页、属性栏的主题色块随新主题出现。
+- [x] 9. 测试：TS、Python、数据库、浏览器检查；用同一个版式在几个主题下渲染，并排截图核对差异。
+
+### 第一期进度说明（2026-12-15）
+- 字体装了 5 种（得意黑、站酷庆科黄油体、站酷快乐体、马善政楷书、站酷小薇，均 OFL-1.1）加思源黑体 700/900；字体表放在 `packages/scene-themes/fonts.json`，TS 与 Python 共用。
+- 新增 4 个主题：霓虹、杂志、极简白、手账（共 10 个）。v1 主题文件照常读取，并保持原来的样子。
+- 「动效」示例用默认主题渲染成 2 秒循环（`scripts/style-gallery.ts`），主题示例图同样由它生成；`scripts/style-preview.ts` 把多个版式按主题拼成对照图。
+- 编辑器里的转场「交叠」改叫「按主题（X）」：不是硬切时，用主题自己的转场。
 
 ## 第二期：复刻第一版（Codex，用户额度；本项目不计费）
 - [ ] 10. 表 `scene_themes`（共享、记录创建者、只限创建者删除）；`services/themes.py` 先查内置再查库；接口 `/api/themes/library*`；主题色块包含库里的主题。

@@ -1,0 +1,73 @@
+{
+ "schemaVersion": "scene-theme:2",
+ "id": "neon",
+ "version": 1,
+ "name": "Neon",
+ "nameZh": "霓虹",
+ "descriptionZh": "深紫夜色里漂浮的品红与青色光斑，玻璃卡片、模糊入场和光晕强调，适合 AI 与科技话题。",
+ "mood": [
+  "dark",
+  "neon",
+  "futuristic",
+  "energetic"
+ ],
+ "bestFor": [
+  "AI 前沿",
+  "科技趋势",
+  "产品发布"
+ ],
+ "dark": true,
+ "colors": {
+  "background": "#0b0716",
+  "surface": "#171127",
+  "surface2": "#221a38",
+  "foreground": "#f3eeff",
+  "muted": "#a99cc9",
+  "faint": "#5d527a",
+  "rule": "#c4b5fd40",
+  "accent": "#ff5bd8",
+  "accentSoft": "#ff5bd826",
+  "secondary": "#3ee0f0",
+  "positive": "#4ade80",
+  "negative": "#ff6b8b"
+ },
+ "fonts": {
+  "display": "ZCOOL QingKe HuangYou",
+  "body": "Noto Sans SC",
+  "mono": "JetBrains Mono"
+ },
+ "shape": {
+  "radius": 18,
+  "ruleWidth": 1,
+  "ruleDash": "none"
+ },
+ "background": {
+  "kind": "glow",
+  "colors": [
+   "#ff2bd659",
+   "#22d3ee47",
+   "#7c3aed40"
+  ],
+  "intensity": 0.8,
+  "drift": true
+ },
+ "surface": {
+  "kind": "glass"
+ },
+ "type": {
+  "displayWeight": 400,
+  "titleScale": 1.3,
+  "tracking": 0.02
+ },
+ "motion": {
+  "pace": "snappy",
+  "easing": "spring",
+  "entrance": "blur",
+  "emphasis": "glow",
+  "transition": "zoom"
+ },
+ "caption": {
+  "background": "#0b0716eb",
+  "foreground": "#f3eeff"
+ }
+}

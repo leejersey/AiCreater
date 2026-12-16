@@ -74,6 +74,8 @@ export function EditorPanel({project,jobs,plan,liveScenes,themes,selected,onSele
     return {...edit,overlays:list};
   },[edit,liveOverlay]);
   const model=useMemo(()=>buildTimeline(project,jobs,plan,effectiveEdit),[project,jobs,plan,effectiveEdit]);
+  // What 按主题 means for this project: the theme's own chapter handover.
+  const themeTransition=liveScenes?.transition?({crossfade:'交叠',slide:'滑动',wipe:'擦除',zoom:'缩放',cut:'硬切'} as const)[liveScenes.transition]:'';
   const previewTheme=useMemo<PreviewTheme|undefined>(()=>{
     const found=themes?.find(t=>t.id===project.theme_id)??themes?.find(t=>t.default);
     if(!found)return undefined;
@@ -432,7 +434,7 @@ export function EditorPanel({project,jobs,plan,liveScenes,themes,selected,onSele
         {index>0&&<div className="ed-insp-field-row">
           <span className="ed-insp-k">入场转场</span>
           <select className="ed-insp-select" value={transition} disabled={disabled} onChange={e=>void editPost({chapters:{[row.id]:{transition:e.target.value}}})}>
-            <option value="crossfade">交叠</option><option value="cut">硬切</option>
+            <option value="crossfade">按主题{themeTransition?`（${themeTransition}）`:''}</option><option value="cut">硬切</option>
           </select>
         </div>}
       </section>

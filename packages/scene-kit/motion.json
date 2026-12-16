@@ -1,0 +1,18 @@
+{
+ "_note": "The motion parts shown on /templates (动效). Each name is a kit export with a loop in previews/<name>.mp4 (scripts/style-gallery.ts).",
+ "parts": [
+  {"name": "Enter", "zh": "主题入场", "use": "按主题的入场方式出现：上浮、缩放、模糊、遮罩"},
+  {"name": "Surface", "zh": "卡片样式", "use": "按主题画卡片：平面、描边、阴影、玻璃、纸张、无卡片"},
+  {"name": "TypeOn", "zh": "逐字出现", "use": "像正在打字：命令、金句、正在写下的结论"},
+  {"name": "MaskReveal", "zh": "遮罩揭示", "use": "从一侧或中心打开：揭晓答案、展开一组内容"},
+  {"name": "KineticTitle", "zh": "大字冲击", "use": "从大而模糊落到清晰：开场钩子、结论、关键数字"},
+  {"name": "Marker", "zh": "荧光笔 / 下划线", "use": "划出一句话里的重点"},
+  {"name": "RollingNumber", "zh": "数字滚动", "use": "数字滚到目标值再轻轻弹一下（只用文稿给的数字）"},
+  {"name": "CameraMove", "zh": "镜头推拉", "use": "从全景推到细节再拉回"},
+  {"name": "Wipe", "zh": "色块擦除", "use": "一道色块扫过，切换前后两种状态"},
+  {"name": "Pop", "zh": "弹出强调", "use": "正在讲的东西放大一下再回落"},
+  {"name": "Shake", "zh": "抖动", "use": "错误、冲击：短促地抖一下"},
+  {"name": "Glow", "zh": "呼吸光晕", "use": "正在讲的那一项发光"},
+  {"name": "SplitSlide", "zh": "分屏滑入", "use": "左右两半从两边滑进来对比"}
+ ]
+}

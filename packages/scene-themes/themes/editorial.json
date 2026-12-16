@@ -1,0 +1,69 @@
+{
+ "schemaVersion": "scene-theme:2",
+ "id": "editorial",
+ "version": 1,
+ "name": "Editorial",
+ "nameZh": "杂志",
+ "descriptionZh": "米白纸纹配深酒红，衬线大标题与无卡片的版面分区，像一本人文杂志的内页。",
+ "mood": [
+  "light",
+  "editorial",
+  "elegant",
+  "literary"
+ ],
+ "bestFor": [
+  "人文社科",
+  "深度观点",
+  "读书分享"
+ ],
+ "dark": false,
+ "colors": {
+  "background": "#f7f2ea",
+  "surface": "#efe7da",
+  "surface2": "#e4d9c6",
+  "foreground": "#1c1917",
+  "muted": "#6b6157",
+  "faint": "#a39686",
+  "rule": "#cbbfa9",
+  "accent": "#a3212a",
+  "accentSoft": "#a3212a1a",
+  "secondary": "#2c5a7a",
+  "positive": "#2f6b3f",
+  "negative": "#a3212a"
+ },
+ "fonts": {
+  "display": "ZCOOL XiaoWei",
+  "body": "Noto Serif SC",
+  "mono": "JetBrains Mono"
+ },
+ "shape": {
+  "radius": 2,
+  "ruleWidth": 1,
+  "ruleDash": "none"
+ },
+ "background": {
+  "kind": "paper",
+  "colors": [],
+  "intensity": 0.6,
+  "drift": false
+ },
+ "surface": {
+  "kind": "none"
+ },
+ "type": {
+  "displayWeight": 400,
+  "titleScale": 1.35,
+  "tracking": 0
+ },
+ "motion": {
+  "pace": "calm",
+  "easing": "smooth",
+  "entrance": "mask",
+  "emphasis": "underline",
+  "transition": "wipe"
+ },
+ "caption": {
+  "background": "#1c1917eb",
+  "foreground": "#f7f2ea"
+ }
+}

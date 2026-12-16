@@ -685,7 +685,7 @@ export function TimelineEditor({
                         className={`editor-transition editor-transition-${ch.transition} tl-transition-pin`}
                         style={{left: left - 9}}
                         disabled={disabled}
-                        title={ch.transition === 'cut' ? '硬切（点击改为交叠）' : '交叠（点击改为硬切）'}
+                        title={ch.transition === 'cut' ? '硬切（点击改为按主题转场）' : '按主题转场（点击改为硬切）'}
                         onClick={e => {
                           e.stopPropagation();
                           onToggleTransition(ch.id, ch.transition === 'cut' ? 'crossfade' : 'cut');

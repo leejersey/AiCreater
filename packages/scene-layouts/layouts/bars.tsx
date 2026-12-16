@@ -1,5 +1,5 @@
 import React from 'react';
-import {Badge, Bar, beats, fitSize, win, type KitTheme} from './kit';
+import {Badge, Bar, beats, Enter, fitSize, heading, titleSize, win, type KitTheme} from './kit';
 
 type Props = {frame: number; fps: number; width: number; height: number; theme: KitTheme; timing: {durationInFrames: number; cues: {start: number; end: number}[]}};
 type Content = {title: string; unit?: string; bars: {label: string; value: number}[]; note?: string};
@@ -24,7 +24,7 @@ export default function Scene({frame, theme, timing}: Props) {
   const base = 800, room = 470, slot = 1500 / n, w = Math.min(220, slot - 90);
   const note = win(frame, s[n].start, 14, s[n].end);
   return <svg width={1920} height={1080} viewBox="0 0 1920 1080">
-    <text id="title" x={960} y={170} textAnchor="middle" fill={theme.foreground} fontFamily={theme.fontDisplay} fontSize={fitSize(content.title, 1500, 60, 36)} fontWeight={700} opacity={title}>{content.title}</text>
+    <Enter id="title-in" frame={frame} start={s[0].start} end={s[0].end} theme={theme} cx={960} cy={150} box={{x: 210, y: 90, w: 1500, h: 110}}><text id="title" x={960} y={170} textAnchor="middle" fill={theme.foreground} {...heading(theme, 700)} fontSize={fitSize(content.title, 1500, titleSize(theme, 60), 36)}>{content.title}</text></Enter>
     <line x1={170} y1={base} x2={1750} y2={base} stroke={theme.rule} strokeWidth={theme.ruleWidth * 2} opacity={title}/>
     {content.bars.map((bar, i) => {
       const p = win(frame, s[i].start + (i === 0 ? 10 : 0), 24, s[i + 1].end), x = 210 + slot * i + slot / 2;

@@ -1,5 +1,5 @@
 import React from 'react';
-import {beats, fitSize, Timeline, win, wrapLines, type KitTheme} from './kit';
+import {beats, Enter, fitSize, heading, Timeline, titleSize, win, wrapLines, type KitTheme} from './kit';
 
 type Props = {frame: number; fps: number; width: number; height: number; theme: KitTheme; timing: {durationInFrames: number; cues: {start: number; end: number}[]}};
 type Content = {title: string; events: {label: string; note?: string}[]; takeaway?: string};
@@ -33,7 +33,7 @@ export default function Scene({frame, theme, timing}: Props) {
   const takeLines = content.takeaway ? wrapLines(content.takeaway, 1400, 44, 2) : [];
   const current = active >= 0 ? content.events[active] : undefined;
   return <svg width={1920} height={1080} viewBox="0 0 1920 1080">
-    <text id="title" x={960} y={200} textAnchor="middle" fill={theme.foreground} fontFamily={theme.fontDisplay} fontSize={fitSize(content.title, 1500, 60, 36)} fontWeight={700} opacity={title}>{content.title}</text>
+    <Enter id="title-in" frame={frame} start={s[0].start} end={s[0].end} theme={theme} cx={960} cy={180} box={{x: 210, y: 120, w: 1500, h: 110}}><text id="title" x={960} y={200} textAnchor="middle" fill={theme.foreground} {...heading(theme, 700)} fontSize={fitSize(content.title, 1500, titleSize(theme, 60), 36)}>{content.title}</text></Enter>
     <rect x={160} y={360} width={1600} height={260} rx={theme.radius} fill={theme.surface} fillOpacity={0.6} opacity={title}/>
     <Timeline id="timeline" x={260} y={500} length={1400} steps={steps} activeIndex={active} theme={theme} progress={progress}/>
     {current && <text id="current" x={960} y={760} textAnchor="middle" fill={theme.accent} fontFamily={theme.fontDisplay} fontSize={fitSize(current.label + (current.note ? '  ' + current.note : ''), 1500, 56, 32)} fontWeight={700} opacity={1 - out}>{current.label}{current.note ? '  ' + current.note : ''}</text>}

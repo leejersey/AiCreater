@@ -4,10 +4,21 @@
 import React from 'react';
 import * as Remotion from 'remotion';
 import type {KitTheme} from '../../../../packages/scene-kit/kit';
+import type {ThemeBackground, ThemeMotion} from '../../../../packages/scene-themes/src/index';
+import {ThemeBackdrop, backdropOver} from '../../../../packages/scene-themes/src/backdrop';
 
 export type {KitTheme};
 
 export type LiveSceneDecoration = 'none' | 'grid' | 'grain' | 'scanlines';
+/** The stage the host draws around a scene: the theme's background and its chapter handover. */
+export type LiveStage = {background: ThemeBackground; transition: ThemeMotion['transition']};
+const DECORATION: Record<LiveSceneDecoration, ThemeBackground['kind']> = {none: 'solid', grid: 'grid', grain: 'grain', scanlines: 'scanlines'};
+export function liveStage(bundle: LiveScenesBundle | null | undefined): LiveStage {
+  return {
+    background: bundle?.background ?? {kind: DECORATION[bundle?.decoration ?? 'grid'], colors: [], intensity: 1, drift: false},
+    transition: bundle?.transition ?? 'crossfade',
+  };
+}
 
 export type LiveSceneEntry = {
   scene_id: string;
@@ -24,6 +35,8 @@ export type LiveSceneEntry = {
 export type LiveScenesBundle = {
   theme: KitTheme;
   decoration: LiveSceneDecoration;
+  background?: ThemeBackground;
+  transition?: ThemeMotion['transition'];
   caption: {background: string; foreground: string};
   theme_id: string;
   theme_name: string;
@@ -64,45 +77,6 @@ function SandboxedScene({entry, props, onError}: {entry: LiveSceneEntry; props: 
 
 type SceneProps = {frame: number; fps: number; width: number; height: number; theme: KitTheme; timing: SceneTiming};
 
-const CAPTION_TOP = 980;
-
-function ThemeDecoration({decoration, rule}: {decoration: LiveSceneDecoration; rule: string}) {
-  if (decoration === 'none') return null;
-  const area: React.CSSProperties = {position: 'absolute', left: 0, top: 0, width: 1920, height: CAPTION_TOP, pointerEvents: 'none'};
-  if (decoration === 'grid') {
-    return (
-      <div
-        style={{
-          ...area,
-          opacity: 0.5,
-          backgroundImage: `linear-gradient(${rule} 1px, transparent 1px), linear-gradient(90deg, ${rule} 1px, transparent 1px)`,
-          backgroundSize: '64px 64px',
-        }}
-      />
-    );
-  }
-  if (decoration === 'scanlines') {
-    return (
-      <div
-        style={{
-          ...area,
-          height: 1080,
-          opacity: 0.35,
-          backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.55) 0px, rgba(0,0,0,0.55) 1px, transparent 1px, transparent 4px)',
-        }}
-      />
-    );
-  }
-  return (
-    <svg style={area} width={1920} height={CAPTION_TOP}>
-      <filter id="live-theme-grain">
-        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves={2} seed={7} stitchTiles="stitch" />
-        <feColorMatrix type="saturate" values="0" />
-      </filter>
-      <rect width="100%" height="100%" filter="url(#live-theme-grain)" opacity={0.07} />
-    </svg>
-  );
-}
 
 function SceneErrorCard({
   chapterIndex,
@@ -209,7 +183,7 @@ export function LiveSceneRenderer({
   frame,
   fps,
   theme,
-  decoration,
+  stage,
   timing,
   onAskAgent,
 }: {
@@ -218,7 +192,7 @@ export function LiveSceneRenderer({
   frame: number;
   fps: number;
   theme: KitTheme;
-  decoration: LiveSceneDecoration;
+  stage: LiveStage;
   timing: SceneTiming;
   onAskAgent?: (prompt: string) => void;
 }) {
@@ -233,7 +207,7 @@ export function LiveSceneRenderer({
   if (!entry) {
     return (
       <Remotion.AbsoluteFill style={{background: theme.background}}>
-        <ThemeDecoration decoration={decoration} rule={theme.rule} />
+        <ThemeBackdrop background={stage.background} rule={theme.rule} accent={theme.accent} frame={frame} id={`live${chapterIndex}`} />
       </Remotion.AbsoluteFill>
     );
   }
@@ -249,12 +223,13 @@ export function LiveSceneRenderer({
       />
     );
   }
-  const over = decoration === 'scanlines';
+  const over = backdropOver(stage.background);
+  const backdrop = <ThemeBackdrop background={stage.background} rule={theme.rule} accent={theme.accent} frame={frame} id={`live${chapterIndex}`} />;
   return (
     <Remotion.AbsoluteFill style={{background: theme.background, overflow: 'hidden'}}>
-      {!over && <ThemeDecoration decoration={decoration} rule={theme.rule} />}
+      {!over && backdrop}
       <SandboxedScene entry={entry} props={{frame, fps, theme, timing}} onError={onError} />
-      {over && <ThemeDecoration decoration={decoration} rule={theme.rule} />}
+      {over && backdrop}
     </Remotion.AbsoluteFill>
   );
 }

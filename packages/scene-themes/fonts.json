@@ -1,0 +1,83 @@
+{
+ "_note": "Bundled fonts, all OFL-1.1 (@fontsource). Read by packages/scene-themes/src/index.ts and services/themes.py.",
+ "fonts": {
+  "Noto Sans SC": {
+   "css": [
+    "@fontsource/noto-sans-sc/400.css"
+   ],
+   "weight": 400,
+   "stack": "\"Noto Sans SC\", sans-serif",
+   "zh": "思源黑体",
+   "extra": {
+    "700": "@fontsource/noto-sans-sc/700.css",
+    "900": "@fontsource/noto-sans-sc/900.css"
+   }
+  },
+  "Noto Serif SC": {
+   "css": [
+    "@fontsource/noto-serif-sc/400.css",
+    "@fontsource/noto-serif-sc/700.css"
+   ],
+   "weight": 400,
+   "stack": "\"Noto Serif SC\", \"Noto Sans SC\", serif",
+   "zh": "思源宋体"
+  },
+  "LXGW WenKai": {
+   "css": [
+    "@fontsource/lxgw-wenkai/500.css"
+   ],
+   "weight": 500,
+   "stack": "\"LXGW WenKai\", \"Noto Sans SC\", cursive",
+   "zh": "霞鹜文楷"
+  },
+  "JetBrains Mono": {
+   "css": [
+    "@fontsource/jetbrains-mono/400.css"
+   ],
+   "weight": 400,
+   "stack": "\"JetBrains Mono\", \"Noto Sans SC\", monospace",
+   "zh": "JetBrains Mono"
+  },
+  "Smiley Sans": {
+   "css": [
+    "@fontsource/smiley-sans/index.css"
+   ],
+   "weight": 400,
+   "style": "italic",
+   "stack": "\"Smiley Sans\", \"Noto Sans SC\", sans-serif",
+   "zh": "得意黑"
+  },
+  "ZCOOL QingKe HuangYou": {
+   "css": [
+    "@fontsource/zcool-qingke-huangyou/400.css"
+   ],
+   "weight": 400,
+   "stack": "\"ZCOOL QingKe HuangYou\", \"Noto Sans SC\", sans-serif",
+   "zh": "站酷庆科黄油体"
+  },
+  "ZCOOL KuaiLe": {
+   "css": [
+    "@fontsource/zcool-kuaile/400.css"
+   ],
+   "weight": 400,
+   "stack": "\"ZCOOL KuaiLe\", \"Noto Sans SC\", sans-serif",
+   "zh": "站酷快乐体"
+  },
+  "Ma Shan Zheng": {
+   "css": [
+    "@fontsource/ma-shan-zheng/400.css"
+   ],
+   "weight": 400,
+   "stack": "\"Ma Shan Zheng\", \"LXGW WenKai\", \"Noto Sans SC\", cursive",
+   "zh": "马善政楷书"
+  },
+  "ZCOOL XiaoWei": {
+   "css": [
+    "@fontsource/zcool-xiaowei/400.css"
+   ],
+   "weight": 400,
+   "stack": "\"ZCOOL XiaoWei\", \"Noto Serif SC\", serif",
+   "zh": "站酷小薇"
+  }
+ }
+}

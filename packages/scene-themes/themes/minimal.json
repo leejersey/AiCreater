@@ -1,0 +1,69 @@
+{
+ "schemaVersion": "scene-theme:2",
+ "id": "minimal",
+ "version": 1,
+ "name": "Minimal",
+ "nameZh": "极简白",
+ "descriptionZh": "大面积留白，细线描边与克制的蓝色强调，慢节奏淡入，干净得像一份产品说明。",
+ "mood": [
+  "light",
+  "minimal",
+  "calm",
+  "clean"
+ ],
+ "bestFor": [
+  "方法论",
+  "产品说明",
+  "概念入门"
+ ],
+ "dark": false,
+ "colors": {
+  "background": "#fbfbfa",
+  "surface": "#ffffff",
+  "surface2": "#f1f1ef",
+  "foreground": "#18181b",
+  "muted": "#71717a",
+  "faint": "#a1a1aa",
+  "rule": "#d4d4d8",
+  "accent": "#2557d6",
+  "accentSoft": "#2557d614",
+  "secondary": "#b45309",
+  "positive": "#15803d",
+  "negative": "#b91c1c"
+ },
+ "fonts": {
+  "display": "Noto Sans SC",
+  "body": "Noto Sans SC",
+  "mono": "JetBrains Mono"
+ },
+ "shape": {
+  "radius": 12,
+  "ruleWidth": 1,
+  "ruleDash": "none"
+ },
+ "background": {
+  "kind": "solid",
+  "colors": [],
+  "intensity": 1,
+  "drift": false
+ },
+ "surface": {
+  "kind": "outline"
+ },
+ "type": {
+  "displayWeight": 700,
+  "titleScale": 1.1,
+  "tracking": 0.01
+ },
+ "motion": {
+  "pace": "calm",
+  "easing": "smooth",
+  "entrance": "fade",
+  "emphasis": "underline",
+  "transition": "crossfade"
+ },
+ "caption": {
+  "background": "#18181bea",
+  "foreground": "#fbfbfa"
+ }
+}

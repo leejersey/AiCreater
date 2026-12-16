@@ -10,6 +10,15 @@ Each cue gets one visible action that matches its sentence: something appears, c
 fills up, connects. A cue whose only change is new text is a slide. A scene whose elements all arrive in the first cue
 and then sit still is a poster.
 
+## Let the theme move it
+
+The theme decides the character of the motion: its pace (calm / normal / snappy), easing (smooth / spring / sharp),
+entrance (fade, rise, scale, mask, blur), emphasis (glow, underline, pop, marker, shake) and card style. Bring things in
+with `enter` / `<Enter>`, emphasize with `emphasis` / `<Glow>` / `<Pop>` / `<Marker>`, draw cards with `<Surface>` or
+`card(theme)` and headings with `<Title>` or `heading(theme)` (all in `kit`), instead of writing your own fade and fill:
+then the same scene feels calm in one theme and punchy in another, and a recreated style carries over. Write your own
+interpolation only for the action that is specific to this idea (a bar filling, a route drawing, an object moving).
+
 ## Reveal step by step
 
 - When the narration names items one by one ("首先…其次…最后…", "一是…二是…"), show **one item per cue**. Never bring

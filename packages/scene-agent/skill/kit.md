@@ -6,7 +6,10 @@ Tested parts you can import into Scene.tsx, so you spend turns on the idea inste
 import {
   Box, Arrow, Doc, Cross, Check, Strike, Bar, Counter, Spotlight, Camera,
   Badge, MetricCard, Terminal, Timeline, CompareCard, QuoteCard, SpeechBubble,
-  ease, win, at, listOpacity, beats, textWidth, fitSize, wrapLines
+  ease, win, at, listOpacity, beats, textWidth, fitSize, wrapLines,
+  // theme motion: entrances, emphasis, cards, titles and motion parts that follow the theme
+  pace, curve, enter, stagger, emphasis, card, heading, titleSize, Enter, Surface, Title,
+  TypeOn, MaskReveal, KineticTitle, Marker, RollingNumber, CameraMove, Wipe, wipeMid, Pop, Shake, Glow, SplitSlide
 } from './kit';
 ```
 
@@ -85,6 +88,45 @@ Keep a scene's words in one top-level `const content = {…}` (plain strings, nu
 | `CompareCard` | `x, y, w, h, leftTitle, leftItems, rightTitle, rightItems, leftTone?, rightTone?` | side-by-side A vs B comparison with a central VS badge and staggered bullet reveals |
 | `QuoteCard` | `x, y, w, h, lines, author?, fontSize?` (36) | a punchy takeaway, hook, or contrarian quote card with an accent bar |
 | `SpeechBubble` | `x, y, w, h, speaker?, lines, side?` (`'left'\|'right'`), `tone?` | a viewer question, common myth, or hot-comment bubble |
+
+## Theme motion: let the theme decide how things move and look
+
+A theme carries more than colors: its card style (`theme.surfaceKind`: flat, outline, shadow, glass, paper, none), title
+type (`displayWeight`, `titleScale`, `tracking`) and motion (`motionPace`: calm / normal / snappy, `motionEasing`: smooth /
+spring / sharp, `motionEntrance`: fade / rise / scale / mask / blur / type, `motionEmphasis`: glow / underline / pop /
+marker / shake). **Do not hard-code a fade, a card fill or a font weight**: use the helpers below, and the same scene
+gets a different character in every theme. A theme without these fields gets the original look (rise, flat cards, 700).
+
+| Helper | Returns / does |
+| --- | --- |
+| `pace(theme, base?)` | frames a movement of `base` (16) frames lasts at the theme's pace (calm ×1.5, snappy ×0.6) |
+| `curve(theme)` | the theme's easing function |
+| `enter(frame, start, theme, end?)` | `{p, opacity, dx, dy, scale, blur, reveal}` for something entering at `start` in the theme's style |
+| `stagger(start, i, theme, gap?)` | start frame of item i in a group entering one after another |
+| `emphasis(frame, at, theme)` | `{scale, glow, dx, line}` for an emphasis from frame `at` in the theme's style |
+| `card(theme, lit?)` | `{fill, stroke, strokeWidth, style?}` to spread on a card's `<rect>` in the theme's surface style |
+| `heading(theme, weight?)` | `{fontFamily, fontWeight, letterSpacing?}` to spread on a heading `<text>` in the theme's title type |
+| `titleSize(theme, size)` | a heading size scaled by the theme's title scale (use it as the `max` of `fitSize`) |
+
+| Part | Props (besides `id`, `theme`) | Use for |
+| --- | --- | --- |
+| `Enter` | `frame, start, end?, cx?, cy?, box?` (`{x,y,w,h}` for the mask style), children | wrap anything to bring it in with the theme's entrance |
+| `Surface` | `x, y, w, h` (top-left), `lit?, radius?, opacity?` | a card in the theme's surface style (draw content on top); measured like any card |
+| `Title` | `x, y, text, frame, start?, end?, size?` (64), `anchor?, maxWidth?, color?` | a heading in the theme's display font, weight, scale and spacing, entering in its style |
+| `TypeOn` | `x, y, text, frame, start, end?, size?, anchor?, color?, font?, weight?, cursor?` | text typed out character by character (a command, a quote being written) |
+| `MaskReveal` | `x, y, w, h, frame, start, end?, direction?` (`left\|right\|up\|down\|circle`), children | reveal a group through a growing window |
+| `KineticTitle` | `x, y, text, frame, start, size?` (120), `anchor?, color?, maxWidth?` | a big impact word or number landing from large and blurred to sharp (hooks, verdicts) |
+| `Marker` | `x, y` (baseline), `w, size?, frame, start, style?` (`marker\|underline`), `color?` | highlight a span of text; draw it before the text for `marker` |
+| `RollingNumber` | `x, y, value, from?, frame, start, end?, size?, decimals?, prefix?, suffix?, anchor?, color?` | a number rolling to its value, then a small pop; only numbers the brief gives |
+| `CameraMove` | `frame, keys` (`[{at, k, cx?, cy?}]`), children | a camera that eases through framings (wide → detail → wide) |
+| `Wipe` | `frame, start, color?, direction?`; `wipeMid(start, theme)` | a color bar sweeping across the stage; swap what is shown at `wipeMid` |
+| `Pop` / `Shake` | `frame, at, cx, cy` (Pop), children | a pop or a decaying shake from frame `at` |
+| `Glow` | `frame, at, color?`, children | a soft pulsing glow around what is spoken now |
+| `SplitSlide` | `frame, start, left, right, gap?` | two halves sliding in from both sides (A vs B) |
+
+Motion that reads well: one entrance per item, in the order it is spoken (`stagger` or one cue each); one emphasis at a
+time on what is spoken now; a camera move or a wipe at most once or twice a chapter. Everything is a pure function of
+`frame`: never use `Math.random` or the clock.
 
 ## Example
 

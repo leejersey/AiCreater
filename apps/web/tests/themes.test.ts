@@ -42,7 +42,7 @@ test('a course draft keeps a valid theme choice',()=>{
 
 test('the manuscript decides the suggestion when its words clearly point one way',async()=>{
  const {suggestTheme}=await import('../lib/themes');
- const ids=['blueprint','chalk-garden','paper-press','terminal-green','swiss-ikb','warm-keynote'].map(id=>theme(id));
+ const ids=['blueprint','chalk-garden','paper-press','terminal-green','swiss-ikb','warm-keynote','neon','notebook','editorial','minimal'].map(id=>theme(id));
  const themes=parseThemes(ids);
  assert.deepEqual(suggestTheme(themes,'popular','先安装依赖：```bash\npip install uv\n```，然后在终端运行命令，再写一个函数。'),{id:'terminal-green',reason:'文稿里有代码和命令'});
  assert.equal(suggestTheme(themes,'popular','今年数据显示增长率 12%，同比上升 3.5%，各指标分布如下图表。').id,'swiss-ikb');
@@ -56,6 +56,8 @@ test('the manuscript decides the suggestion when its words clearly point one way
  assert.equal(suggestTheme(themes,'popular','讲讲《百年孤独》这本小说').id,'paper-press');
  assert.equal(suggestTheme(themes,'popular','我们的新功能上线了，介绍一下').id,'warm-keynote');
  assert.equal(suggestTheme(themes,'popular','做一个讲 MCP 的视频').id,'chalk-garden');
+ assert.equal(suggestTheme(themes,'popular','聊聊大模型的未来').id,'neon');
+ assert.equal(suggestTheme(themes,'popular','三个整理笔记的小妙招').id,'notebook');
 });
 
 test('a version drawn with another accent is not the course look',async()=>{

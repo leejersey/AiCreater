@@ -8,9 +8,14 @@ export type KitTheme = {
   background: string; surface: string; surface2: string; foreground: string; muted: string; faint: string; rule: string;
   accent: string; accentSoft: string; secondary: string; positive: string; negative: string;
   fontDisplay: string; fontBody: string; fontMono: string; radius: number; ruleWidth: number; ruleDash: string; dark: boolean;
+  // Theme v2 (optional: scenes and themes from before v2 get the v1 look). Read them through enter / emphasis / Surface /
+  // Title instead of hard-coding a fade, a card or a weight, so the same scene changes character with the theme.
+  surfaceKind?: string; displayWeight?: number; titleScale?: number; tracking?: number;
+  motionPace?: string; motionEasing?: string; motionEntrance?: string; motionEmphasis?: string;
 };
 type Point = {x: number; y: number};
 const CLAMP = {extrapolateLeft: 'clamp' as const, extrapolateRight: 'clamp' as const};
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 // ---- timing helpers ------------------------------------------------------------------------------------------------
 
@@ -83,15 +88,33 @@ export function wrapLines(s: string, width: number, size: number, maxLines = 2):
 
 // ---- parts ---------------------------------------------------------------------------------------------------------
 
+/** How a part centred at (x, y) shows its entrance at progress p, in the theme's entrance style: rise by `rise` px
+ * (the v1 look), fade, scale, blur, or a left-to-right reveal of its w × h box (mask). Returns props for its <g> and
+ * the definitions (blur filter, clip) to draw first inside it. */
+function partMotion(id: string, theme: KitTheme, p: number, x: number, y: number, rise: number, w = 0, h = 0, opacity = p) {
+  const kind = theme.motionEntrance ?? 'rise';
+  if (kind === 'scale') return {opacity, transform: `translate(${x} ${y}) scale(${0.84 + 0.16 * p})`, defs: null};
+  if (kind === 'fade' || kind === 'type') return {opacity, transform: `translate(${x} ${y})`, defs: null};
+  if (kind === 'blur') {
+    const blur = 14 * (1 - p);
+    return {opacity, transform: `translate(${x} ${y}) scale(${1.04 - 0.04 * p})`, filter: blur > 0.05 ? `url(#${id}-in)` : undefined,
+      defs: blur > 0.05 ? <filter id={`${id}-in`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation={blur.toFixed(2)}/></filter> : null};
+  }
+  if (kind === 'mask' && w > 0) return {opacity: p > 0 ? 1 : 0, transform: `translate(${x} ${y})`, clipPath: `url(#${id}-reveal)`,
+    defs: <clipPath id={`${id}-reveal`}><rect x={-w / 2 - 8} y={-h / 2 - 8} width={(w + 16) * p} height={h + 40}/></clipPath>};
+  return {opacity, transform: `translate(${x} ${y + rise * (1 - p)})`, defs: null};
+}
+
 /** A card or node: surface, outline (accent when lit), title and optional subtitle, centred at (x, y). */
 export function Box({id, x, y, w, h, theme, title, subtitle, lit = false, progress = 1, titleSize = 40}: {
   id: string; x: number; y: number; w: number; h: number; theme: KitTheme; title?: string; subtitle?: string;
   lit?: boolean; progress?: number; titleSize?: number;
 }) {
   const p = Math.max(0, Math.min(1, progress));
-  return <g data-object id={id} opacity={p} transform={`translate(${x} ${y + 24 * (1 - p)})`}>
+  const {defs, ...motion} = partMotion(id, theme, p, x, y, 24, w, h);
+  return <g data-object id={id} {...motion}>{defs}
     <rect data-obstacle id={`${id}-shape`} x={-w / 2} y={-h / 2} width={w} height={h} rx={theme.radius}
-      fill={lit ? theme.accentSoft : theme.surface} stroke={lit ? theme.accent : theme.rule} strokeWidth={theme.ruleWidth * (lit ? 2 : 1)}/>
+      {...card(theme, lit)}/>
     {title && <text id={`${id}-title`} x={0} y={subtitle ? -6 : titleSize * 0.35} textAnchor="middle" fill={theme.foreground}
       fontFamily={theme.fontDisplay} fontSize={titleSize}>{title}</text>}
     {subtitle && <text id={`${id}-subtitle`} x={0} y={titleSize * 0.35 + 30} textAnchor="middle" fill={theme.muted}
@@ -186,7 +209,6 @@ export function Camera({k = 1, cx = 960, cy = 490, children}: {k?: number; cx?: 
   return <g transform={`translate(${cx * (1 - k)} ${cy * (1 - k)}) scale(${k})`}>{children}</g>;
 }
 
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const badgeWidth = (s: string, size: number) => Array.from(s).reduce((n, ch) => n + (ch.charCodeAt(0) > 127 ? size : size * 0.6), 0);
 
 /** A compact pill badge centred at (x, y) for tags like "旧方案", "实测", "推荐". */
@@ -198,7 +220,8 @@ export function Badge({id, x, y, text, theme, tone = 'accent', progress = 1, fon
   const h = Math.round(fontSize * 1.75);
   const color = tone === 'positive' ? theme.positive : tone === 'negative' ? theme.negative : tone === 'muted' ? theme.muted : theme.accent;
   const fill = tone === 'accent' ? theme.accentSoft : theme.surface2;
-  return <g data-object id={id} opacity={p} transform={`translate(${x} ${y + 10 * (1 - p)})`}>
+  const {defs, ...motion} = partMotion(id, theme, p, x, y, 10, w, h);
+  return <g data-object id={id} {...motion}>{defs}
     <rect data-obstacle id={`${id}-pill`} x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={fill} stroke={color} strokeWidth={theme.ruleWidth * 1.5}/>
     <text id={`${id}-text`} x={0} y={fontSize * 0.36} textAnchor="middle" fill={color} fontFamily={theme.fontDisplay} fontSize={fontSize} fontWeight={600}>{text}</text>
   </g>;
@@ -213,9 +236,10 @@ export function MetricCard({id, x, y, w, h, label, value, suffix = '', delta, de
   const decimals = Number.isInteger(value) ? 0 : 1;
   const valSize = Math.min(82, Math.max(44, Math.round(h * 0.34)));
   const deltaColor = deltaTone === 'negative' ? theme.negative : deltaTone === 'accent' ? theme.accent : theme.positive;
-  return <g data-object id={id} opacity={p} transform={`translate(${x} ${y + 22 * (1 - p)})`}>
+  const {defs, ...motion} = partMotion(id, theme, p, x, y, 22, w, h);
+  return <g data-object id={id} {...motion}>{defs}
     <rect data-obstacle id={`${id}-shape`} x={-w / 2} y={-h / 2} width={w} height={h} rx={theme.radius}
-      fill={lit ? theme.accentSoft : theme.surface} stroke={lit ? theme.accent : theme.rule} strokeWidth={theme.ruleWidth * (lit ? 2 : 1)}/>
+      {...card(theme, lit)}/>
     <text id={`${id}-label`} x={0} y={-h / 2 + 44} textAnchor="middle" fill={theme.muted} fontFamily={theme.fontBody} fontSize={26}>{label}</text>
     <text id={`${id}-value`} x={0} y={delta ? 16 : 26} textAnchor="middle" fill={lit ? theme.accent : theme.foreground}
       fontFamily={theme.fontMono} fontSize={valSize} fontWeight={700}>{(value * p).toFixed(decimals)}{suffix}</text>
@@ -320,7 +344,8 @@ export function CompareCard({id, x, y, w, h, leftTitle, leftItems, rightTitle, r
     const stepY = Math.min(64, Math.max(42, Math.floor((h - 130) / Math.max(1, items.length))));
     return <g key={side} id={`${id}-${side}`}>
       <rect data-obstacle id={`${id}-${side}-box`} x={cx - colW / 2} y={-h / 2} width={colW} height={h} rx={theme.radius}
-        fill={lit ? theme.accentSoft : theme.surface} stroke={color} strokeWidth={theme.ruleWidth * (lit ? 2 : 1.3)}/>
+        fill={theme.surfaceKind ? card(theme, lit).fill : lit ? theme.accentSoft : theme.surface} style={theme.surfaceKind ? card(theme, lit).style : undefined}
+        stroke={color} strokeWidth={theme.ruleWidth * (lit ? 2 : 1.3)}/>
       <text id={`${id}-${side}-title`} x={cx} y={-h / 2 + 52} textAnchor="middle" fill={color}
         fontFamily={theme.fontDisplay} fontSize={34} fontWeight={700}>{title}</text>
       <line x1={cx - colW / 2 + 28} y1={-h / 2 + 74} x2={cx + colW / 2 - 28} y2={-h / 2 + 74} stroke={theme.rule} strokeWidth={theme.ruleWidth}/>
@@ -331,7 +356,8 @@ export function CompareCard({id, x, y, w, h, leftTitle, leftItems, rightTitle, r
       })}
     </g>;
   };
-  return <g data-object id={id} opacity={Math.min(1, p * 3)} transform={`translate(${x} ${y + 20 * (1 - p)})`}>
+  const {defs, ...motion} = partMotion(id, theme, p, x, y, 20, w, h, Math.min(1, p * 3));
+  return <g data-object id={id} {...motion}>{defs}
     {drawCol('left', -(colW + gap) / 2, leftTitle, leftItems, leftColor, false)}
     {drawCol('right', (colW + gap) / 2, rightTitle, rightItems, rightColor, true)}
     <circle cx={0} cy={0} r={30} fill={theme.background} stroke={theme.accent} strokeWidth={theme.ruleWidth * 2}/>
@@ -347,9 +373,10 @@ export function QuoteCard({id, x, y, w, h, lines, author, theme, progress = 1, f
   const lineH = Math.round(fontSize * 1.45);
   const totalH = lines.length * lineH;
   const startY = -totalH / 2 + fontSize * 0.75 - (author ? 14 : 0);
-  return <g data-object id={id} opacity={p} transform={`translate(${x} ${y + 20 * (1 - p)})`}>
+  const {defs, ...motion} = partMotion(id, theme, p, x, y, 20, w, h);
+  return <g data-object id={id} {...motion}>{defs}
     <rect data-obstacle id={`${id}-box`} x={-w / 2} y={-h / 2} width={w} height={h} rx={theme.radius}
-      fill={theme.surface} stroke={theme.rule} strokeWidth={theme.ruleWidth * 1.5}/>
+      {...(theme.surfaceKind ? card(theme) : {fill: theme.surface, stroke: theme.rule, strokeWidth: theme.ruleWidth * 1.5})}/>
     <rect x={-w / 2} y={-h / 2 + 16} width={8} height={h - 32} rx={4} fill={theme.accent}/>
     {/* The opening quote is drawn, not typed: as text the audit would measure it as a label overlapping the first line. */}
     <g opacity={0.35} fill={theme.accent} transform={`translate(${-w / 2 + 30} ${-h / 2 + 22})`}>
@@ -375,7 +402,8 @@ export function SpeechBubble({id, x, y, w, h, speaker, lines, side = 'left', ton
   const fontSize = 28;
   const lineH = 40;
   const startY = speaker ? -h / 2 + 78 : -((lines.length - 1) * lineH) / 2 + 10;
-  return <g data-object id={id} opacity={p} transform={`translate(${x} ${y + 16 * (1 - p)})`}>
+  const {defs, ...motion} = partMotion(id, theme, p, x, y, 16, w, h);
+  return <g data-object id={id} {...motion}>{defs}
     <rect data-obstacle id={`${id}-box`} x={-w / 2} y={-h / 2} width={w} height={h} rx={Math.max(14, theme.radius)}
       fill={fill} stroke={stroke} strokeWidth={theme.ruleWidth * 1.6}/>
     <path d={tail} fill={fill} stroke={stroke} strokeWidth={theme.ruleWidth * 1.4} strokeLinejoin="round"/>
@@ -384,4 +412,258 @@ export function SpeechBubble({id, x, y, w, h, speaker, lines, side = 'left', ton
     {lines.map((line, i) => <text key={i} id={`${id}-line-${i}`} x={-w / 2 + 28} y={startY + i * lineH} textAnchor="start"
       fill={theme.foreground} fontFamily={theme.fontBody} fontSize={fontSize}>{line}</text>)}
   </g>;
+}
+
+// ---- theme motion (v2): entrances, emphasis, cards and motion parts --------------------------------------------------------------------------------------------------
+
+/** Frames a movement of `base` frames lasts at the theme's pace (calm ×1.5, normal ×1, snappy ×0.6). */
+export function pace(theme: KitTheme, base = 16): number {
+  return Math.max(4, Math.round(base * (theme.motionPace === 'calm' ? 1.5 : theme.motionPace === 'snappy' ? 0.6 : 1)));
+}
+/** The theme's easing: smooth (settle), spring (overshoot and back), sharp (fast start, hard stop). */
+export function curve(theme: KitTheme): (t: number) => number {
+  if (theme.motionEasing === 'spring') return Easing.out(Easing.back(1.7));
+  if (theme.motionEasing === 'sharp') return Easing.out(Easing.exp);
+  return Easing.out(Easing.cubic);
+}
+export type Entrance = {p: number; opacity: number; dx: number; dy: number; scale: number; blur: number; reveal: number};
+/** How something enters at `start` (until `end`, default the theme's pace), in the theme's entrance style:
+ * fade, rise (default; the v1 look), scale, mask (reveal 0→1 for a clip), blur, or type (fade; text parts type it).
+ * Apply it with <Enter> or read the numbers yourself. */
+export function enter(frame: number, start: number, theme: KitTheme, end?: number): Entrance {
+  const length = pace(theme);
+  const raw = ease(frame, start, end !== undefined ? Math.min(start + length, end - 2) : start + length, curve(theme));
+  const p = clamp01(raw), kind = theme.motionEntrance ?? 'rise';
+  const base = {p, opacity: p, dx: 0, dy: 0, scale: 1, blur: 0, reveal: 1};
+  if (kind === 'rise') return {...base, dy: 30 * (1 - raw)};
+  if (kind === 'scale') return {...base, scale: 0.84 + 0.16 * raw};
+  if (kind === 'blur') return {...base, blur: 14 * (1 - p), scale: 1.04 - 0.04 * p};
+  if (kind === 'mask') return {...base, opacity: p > 0 ? 1 : 0, reveal: p};
+  return base;
+}
+/** Start frame of item i of a group entering one after another (gap in frames at the theme's pace). */
+export function stagger(start: number, i: number, theme: KitTheme, gap = 6): number {
+  return start + i * pace(theme, gap);
+}
+export type Emphasis = {scale: number; glow: number; dx: number; line: number};
+/** An emphasis from frame `at` in the theme's style: pop (scale up and settle), glow (light pulse), shake (a short
+ * decaying shake), underline / marker (line 0→1 drawn under or behind). */
+export function emphasis(frame: number, at: number, theme: KitTheme): Emphasis {
+  const kind = theme.motionEmphasis ?? 'glow', t = frame - at, d = pace(theme, 18);
+  const none = {scale: 1, glow: 0, dx: 0, line: 0};
+  if (t < 0) return none;
+  if (kind === 'pop') return {...none, scale: 1 + 0.12 * Math.sin(Math.PI * clamp01(t / d)) * (t < d ? 1 : 0)};
+  if (kind === 'shake') return {...none, dx: t < d ? 10 * Math.sin(t * 1.9) * (1 - t / d) : 0};
+  if (kind === 'underline' || kind === 'marker') return {...none, line: ease(frame, at, at + d, curve(theme))};
+  return {...none, glow: 0.35 + 0.65 * Math.abs(Math.sin((t / (d * 2)) * Math.PI))};
+}
+
+/** Applies an entrance to its children around (cx, cy): fade, move, scale, blur, or a left-to-right reveal of the box
+ * {x, y, w, h} for the mask style (without a box, mask falls back to a fade). */
+export function Enter({id, frame, start, end, theme, cx = 960, cy = 540, box, children}: {
+  id: string; frame: number; start: number; end?: number; theme: KitTheme; cx?: number; cy?: number;
+  box?: {x: number; y: number; w: number; h: number}; children?: React.ReactNode;
+}) {
+  const e = enter(frame, start, theme, end);
+  const transform = `translate(${e.dx} ${e.dy}) translate(${cx} ${cy}) scale(${e.scale}) translate(${-cx} ${-cy})`;
+  const masked = theme.motionEntrance === 'mask' && box;
+  return <g id={id} opacity={masked ? (e.p > 0 ? 1 : 0) : e.opacity} transform={transform}
+    filter={e.blur > 0.05 ? `url(#${id}-blur)` : undefined} clipPath={masked ? `url(#${id}-clip)` : undefined}>
+    {e.blur > 0.05 && <filter id={`${id}-blur`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation={e.blur.toFixed(2)}/></filter>}
+    {masked && <clipPath id={`${id}-clip`}><rect x={box.x - 4} y={box.y - 4} width={(box.w + 8) * e.reveal} height={box.h + 8}/></clipPath>}
+    {children}
+  </g>;
+}
+
+/** The fill, outline and shadow of a card in the theme's surface style (flat is the v1 look). Spread it on a card's
+ * <rect>: `<rect … {...card(theme, lit)}/>`. */
+export function card(theme: KitTheme, lit = false): {fill: string; stroke: string; strokeWidth: number; style?: React.CSSProperties} {
+  const kind = theme.surfaceKind ?? 'flat';
+  const stroke = lit ? theme.accent : theme.rule, strokeWidth = theme.ruleWidth * (lit ? 2 : 1);
+  const fill = lit ? theme.accentSoft : theme.surface;
+  if (kind === 'outline') return {fill: lit ? theme.accentSoft : 'transparent', stroke, strokeWidth: strokeWidth * 1.5};
+  if (kind === 'shadow') return {fill, stroke: lit ? theme.accent : 'none', strokeWidth, style: {filter: `drop-shadow(0 14px 22px ${theme.dark ? 'rgba(0,0,0,0.55)' : 'rgba(15,23,42,0.16)'})`}};
+  if (kind === 'glass') return {fill: lit ? theme.accentSoft : theme.surface + 'b8', stroke: lit ? theme.accent : theme.foreground + '2e', strokeWidth};
+  if (kind === 'none') return {fill: lit ? theme.accentSoft : 'transparent', stroke: lit ? theme.accent : 'none', strokeWidth};
+  return {fill, stroke, strokeWidth};
+}
+/** A card rectangle at (x, y) (top-left), w × h, in the theme's surface style: flat, outline, shadow, glass, paper or
+ * none (no visible card; content stands on the stage). Measured by the audit like any card. */
+export function Surface({id, x, y, w, h, theme, lit = false, radius, opacity = 1}: {
+  id: string; x: number; y: number; w: number; h: number; theme: KitTheme; lit?: boolean; radius?: number; opacity?: number;
+}) {
+  const kind = theme.surfaceKind ?? 'flat', rx = radius ?? theme.radius;
+  return <g id={id} opacity={opacity}>
+    {kind === 'paper' && <rect x={x + 8} y={y + 10} width={w} height={h} rx={rx} fill={theme.rule} opacity={0.6}/>}
+    <rect data-obstacle id={`${id}-shape`} x={x} y={y} width={w} height={h} rx={rx} {...card(theme, lit)}/>
+    {kind === 'glass' && <line x1={x + rx} y1={y + 1.5} x2={x + w - rx} y2={y + 1.5} stroke={theme.foreground} strokeOpacity={0.35} strokeWidth={1.5}/>}
+  </g>;
+}
+
+/** A title in the theme's display font, weight, scale and letter spacing, entering in the theme's style. `size` is the
+ * size before the theme's title scale; it shrinks to fit `maxWidth`. */
+export function Title({id, x, y, text, theme, frame, start = 0, end, size = 64, anchor = 'middle', maxWidth = 1600, color}: {
+  id: string; x: number; y: number; text: string; theme: KitTheme; frame: number; start?: number; end?: number; size?: number;
+  anchor?: 'start' | 'middle' | 'end'; maxWidth?: number; color?: string;
+}) {
+  const fontSize = fitSize(text, maxWidth, Math.round(size * (theme.titleScale ?? 1)), 28);
+  const cx = anchor === 'start' ? x + textWidth(text, fontSize) / 2 : anchor === 'end' ? x - textWidth(text, fontSize) / 2 : x;
+  const box = {x: cx - textWidth(text, fontSize) / 2, y: y - fontSize, w: textWidth(text, fontSize), h: fontSize * 1.3};
+  return <Enter id={`${id}-enter`} frame={frame} start={start} end={end} theme={theme} cx={cx} cy={y - fontSize * 0.35} box={box}>
+    <text id={id} x={x} y={y} textAnchor={anchor} fill={color ?? theme.foreground} fontFamily={theme.fontDisplay} fontSize={fontSize}
+      fontWeight={theme.displayWeight ?? 700} letterSpacing={theme.tracking ? `${theme.tracking}em` : undefined}>{text}</text>
+  </Enter>;
+}
+
+/** Text typed out character by character from `start` (about 18 characters a second at normal pace, always done by
+ * `end`), with an optional blinking cursor. */
+export function TypeOn({id, x, y, text, theme, frame, start, end, size = 40, anchor = 'start', color, font, weight, cursor = false}: {
+  id: string; x: number; y: number; text: string; theme: KitTheme; frame: number; start: number; end?: number; size?: number;
+  anchor?: 'start' | 'middle' | 'end'; color?: string; font?: string; weight?: number; cursor?: boolean;
+}) {
+  const chars = Array.from(text), perChar = 30 / 18 * (theme.motionPace === 'calm' ? 1.4 : theme.motionPace === 'snappy' ? 0.7 : 1);
+  const stop = end !== undefined ? Math.min(start + chars.length * perChar, end - 2) : start + chars.length * perChar;
+  const shown = Math.round(chars.length * clamp01((frame - start) / Math.max(1, stop - start)));
+  const visible = chars.slice(0, shown).join(''), typing = shown < chars.length;
+  const blink = cursor && (typing || Math.floor((frame - stop) / 15) % 2 === 0) && frame >= start;
+  return <text id={id} x={x} y={y} textAnchor={anchor} fill={color ?? theme.foreground} fontFamily={font ?? theme.fontBody} fontSize={size}
+    fontWeight={weight} opacity={frame >= start ? 1 : 0}>{visible}{blink ? <tspan fill={theme.accent}>▍</tspan> : null}</text>;
+}
+
+/** Reveals its children through a growing window over {x, y, w, h}: from the left, right, top, bottom, or a circle
+ * opening from the centre. */
+export function MaskReveal({id, x, y, w, h, frame, start, end, theme, direction = 'left', children}: {
+  id: string; x: number; y: number; w: number; h: number; frame: number; start: number; end?: number; theme: KitTheme;
+  direction?: 'left' | 'right' | 'up' | 'down' | 'circle'; children?: React.ReactNode;
+}) {
+  const p = ease(frame, start, end !== undefined ? Math.min(start + pace(theme, 20), end - 2) : start + pace(theme, 20), Easing.inOut(Easing.cubic));
+  const shape = direction === 'circle'
+    ? <circle cx={x + w / 2} cy={y + h / 2} r={Math.hypot(w, h) / 2 * p}/>
+    : direction === 'right' ? <rect x={x + w * (1 - p)} y={y} width={w * p} height={h}/>
+    : direction === 'up' ? <rect x={x} y={y + h * (1 - p)} width={w} height={h * p}/>
+    : direction === 'down' ? <rect x={x} y={y} width={w} height={h * p}/>
+    : <rect x={x} y={y} width={w * p} height={h}/>;
+  return <g id={id} opacity={p > 0 ? 1 : 0} clipPath={`url(#${id}-clip)`}><clipPath id={`${id}-clip`}>{shape}</clipPath>{children}</g>;
+}
+
+/** A big impact title: lands from larger and blurred to sharp, with the theme's easing (spring overshoots). */
+export function KineticTitle({id, x, y, text, theme, frame, start, size = 120, anchor = 'middle', color, maxWidth = 1700}: {
+  id: string; x: number; y: number; text: string; theme: KitTheme; frame: number; start: number; size?: number;
+  anchor?: 'start' | 'middle' | 'end'; color?: string; maxWidth?: number;
+}) {
+  const fontSize = fitSize(text, maxWidth, Math.round(size * (theme.titleScale ?? 1)), 40);
+  const raw = ease(frame, start, start + pace(theme, 14), curve(theme)), p = clamp01(raw);
+  const k = 1.35 - 0.35 * raw, blur = 10 * (1 - p), cy = y - fontSize * 0.35;
+  return <g id={`${id}-impact`} opacity={clamp01(p * 2)} transform={`translate(${x} ${cy}) scale(${k}) translate(${-x} ${-cy})`}
+    filter={blur > 0.05 ? `url(#${id}-blur)` : undefined}>
+    {blur > 0.05 && <filter id={`${id}-blur`} x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation={blur.toFixed(2)}/></filter>}
+    <text id={id} x={x} y={y} textAnchor={anchor} fill={color ?? theme.foreground} fontFamily={theme.fontDisplay} fontSize={fontSize}
+      fontWeight={theme.displayWeight ?? 900} letterSpacing={theme.tracking ? `${theme.tracking}em` : undefined}>{text}</text>
+  </g>;
+}
+
+/** A highlighter stroke behind (marker) or a line under (underline) the span {x, y, w} of some text at baseline y,
+ * swept left to right from `start`. Draw it before the text for the marker style. */
+export function Marker({id, x, y, w, size = 40, theme, frame, start, style = 'marker', color}: {
+  id: string; x: number; y: number; w: number; size?: number; theme: KitTheme; frame: number; start: number;
+  style?: 'marker' | 'underline'; color?: string;
+}) {
+  const p = ease(frame, start, start + pace(theme, 14), Easing.inOut(Easing.cubic));
+  if (style === 'underline') return <line id={id} x1={x} y1={y + size * 0.22} x2={x + w * p} y2={y + size * 0.22} stroke={color ?? theme.accent}
+    strokeWidth={Math.max(4, size / 10)} strokeLinecap="round" opacity={p > 0 ? 1 : 0}/>;
+  return <rect id={id} x={x - 6} y={y - size * 0.62} width={(w + 12) * p} height={size * 0.78} rx={6} fill={color ?? theme.accent} fillOpacity={color ? 1 : 0.3}
+    transform={`translate(${x} ${y}) skewX(-8) translate(${-x} ${-y})`} opacity={p > 0 ? 1 : 0}/>;
+}
+
+/** A number rolling from `from` to `value` (only values the brief gives) with the theme's easing, then a small pop. */
+export function RollingNumber({id, x, y, value, from = 0, theme, frame, start, end, size = 96, decimals, prefix = '', suffix = '', anchor = 'middle', color}: {
+  id: string; x: number; y: number; value: number; from?: number; theme: KitTheme; frame: number; start: number; end?: number;
+  size?: number; decimals?: number; prefix?: string; suffix?: string; anchor?: 'start' | 'middle' | 'end'; color?: string;
+}) {
+  const length = pace(theme, 36), stop = end !== undefined ? Math.min(start + length, end - 2) : start + length;
+  const p = ease(frame, start, stop, Easing.out(Easing.cubic));
+  const places = decimals ?? (Number.isInteger(value) && Number.isInteger(from) ? 0 : 1);
+  const settle = frame >= stop ? 1 + 0.08 * Math.sin(Math.PI * clamp01((frame - stop) / pace(theme, 10))) : 1;
+  return <text id={id} x={x} y={y} textAnchor={anchor} fill={color ?? theme.foreground} fontFamily={theme.fontMono} fontSize={size * settle}
+    fontWeight={700} opacity={frame >= start ? 1 : 0} style={{fontVariantNumeric: 'tabular-nums'}}>{prefix}{(from + (value - from) * p).toFixed(places)}{suffix}</text>;
+}
+
+/** A camera move through keyframes [{at: frame, k: zoom, cx, cy}]: eases from one framing to the next. */
+export function CameraMove({frame, keys, children}: {
+  frame: number; keys: {at: number; k: number; cx?: number; cy?: number}[]; children?: React.ReactNode;
+}) {
+  const sorted = [...keys].sort((a, b) => a.at - b.at);
+  if (!sorted.length) return <>{children}</>;
+  let k = sorted[0].k, cx = sorted[0].cx ?? 960, cy = sorted[0].cy ?? 490;
+  for (let i = 1; i < sorted.length; i++) {
+    const a = sorted[i - 1], b = sorted[i];
+    if (frame < a.at) break;
+    const t = interpolate(frame, [a.at, Math.max(a.at + 1, b.at)], [0, 1], {...CLAMP, easing: Easing.inOut(Easing.cubic)});
+    k = a.k + (b.k - a.k) * t; cx = (a.cx ?? 960) + ((b.cx ?? 960) - (a.cx ?? 960)) * t; cy = (a.cy ?? 490) + ((b.cy ?? 490) - (a.cy ?? 490)) * t;
+  }
+  return <Camera k={k} cx={cx} cy={cy}>{children}</Camera>;
+}
+
+/** A bar of color sweeping across the stage from `start` (a cut between two states inside a scene): it covers the
+ * stage at its midpoint, so swap what is shown at `wipeMid(start, theme)`. */
+export function Wipe({id, frame, start, theme, color, direction = 'right'}: {
+  id: string; frame: number; start: number; theme: KitTheme; color?: string; direction?: 'right' | 'left';
+}) {
+  const d = pace(theme, 20), t = clamp01((frame - start) / d);
+  if (t <= 0 || t >= 1) return null;
+  const lead = Easing.inOut(Easing.cubic)(clamp01(t * 2)), trail = Easing.inOut(Easing.cubic)(clamp01(t * 2 - 1));
+  const x1 = 1920 * trail, x2 = 1920 * lead;
+  return <rect id={id} x={direction === 'right' ? x1 : 1920 - x2} y={0} width={Math.max(0, x2 - x1)} height={1080} fill={color ?? theme.accent}/>;
+}
+/** The frame a Wipe from `start` covers the whole stage. */
+export function wipeMid(start: number, theme: KitTheme): number {
+  return start + Math.round(pace(theme, 20) / 2);
+}
+
+/** Scales its children up and back around (cx, cy) from frame `at` (pop), or shakes them (shake). */
+export function Pop({frame, at, theme, cx, cy, shake = false, children}: {
+  frame: number; at: number; theme: KitTheme; cx: number; cy: number; shake?: boolean; children?: React.ReactNode;
+}) {
+  const e = emphasis(frame, at, {...theme, motionEmphasis: shake ? 'shake' : 'pop'});
+  return <g transform={`translate(${e.dx} 0) translate(${cx} ${cy}) scale(${e.scale}) translate(${-cx} ${-cy})`}>{children}</g>;
+}
+/** A short decaying shake of its children from frame `at` (something wrong, a jolt). */
+export function Shake({frame, at, theme, children}: {frame: number; at: number; theme: KitTheme; children?: React.ReactNode}) {
+  return <Pop frame={frame} at={at} theme={theme} cx={0} cy={0} shake>{children}</Pop>;
+}
+
+/** A soft pulsing glow around its children from frame `at` (in the accent, or `color`). */
+export function Glow({id, frame, at, theme, color, children}: {
+  id: string; frame: number; at: number; theme: KitTheme; color?: string; children?: React.ReactNode;
+}) {
+  const g = frame < at ? 0 : emphasis(frame, at, {...theme, motionEmphasis: 'glow'}).glow;
+  return <g id={id} filter={g > 0.01 ? `url(#${id}-glow)` : undefined}>
+    {g > 0.01 && <filter id={`${id}-glow`} x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation={6 + 8 * g} result="b"/>
+      <feFlood floodColor={color ?? theme.accent} floodOpacity={0.55 * g}/><feComposite in2="b" operator="in" result="c"/>
+      <feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter>}
+    {children}
+  </g>;
+}
+
+/** Two halves sliding in from opposite sides to meet at the centre line (a split-screen comparison). */
+export function SplitSlide({id, frame, start, theme, left, right, gap = 40}: {
+  id: string; frame: number; start: number; theme: KitTheme; left: React.ReactNode; right: React.ReactNode; gap?: number;
+}) {
+  const p = ease(frame, start, start + pace(theme, 22), curve(theme));
+  const off = (960 + gap) * (1 - p);
+  return <g id={id} opacity={frame >= start ? 1 : 0}>
+    <g transform={`translate(${-off} 0)`}>{left}</g>
+    <g transform={`translate(${off} 0)`}>{right}</g>
+  </g>;
+}
+
+/** Font props for a heading in the theme's title type: `<text {...heading(theme)} fontSize={titleSize(theme, 64)}>`.
+ * `weight` is the weight when the theme names none. */
+export function heading(theme: KitTheme, weight = 700): {fontFamily: string; fontWeight: number; letterSpacing?: string} {
+  return {fontFamily: theme.fontDisplay, fontWeight: theme.displayWeight ?? weight, ...(theme.tracking ? {letterSpacing: `${theme.tracking}em`} : {})};
+}
+/** A heading size scaled by the theme's title scale. */
+export function titleSize(theme: KitTheme, size: number): number {
+  return Math.round(size * (theme.titleScale ?? 1));
 }

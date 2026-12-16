@@ -7,11 +7,19 @@ import {createRoot} from 'react-dom/client';
 import * as Remotion from 'remotion';
 import * as SceneKit from '../../../packages/scene-kit/kit';
 // The same font files the export renders with (packages/scene-themes FONTS), so the preview matches the video.
+// Every bundled theme font (packages/scene-themes/fonts.json, extras included), as the export loads them.
 import '@fontsource/noto-sans-sc/400.css';
+import '@fontsource/noto-sans-sc/700.css';
+import '@fontsource/noto-sans-sc/900.css';
 import '@fontsource/noto-serif-sc/400.css';
 import '@fontsource/noto-serif-sc/700.css';
 import '@fontsource/lxgw-wenkai/500.css';
 import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/smiley-sans/index.css';
+import '@fontsource/zcool-qingke-huangyou/400.css';
+import '@fontsource/zcool-kuaile/400.css';
+import '@fontsource/ma-shan-zheng/400.css';
+import '@fontsource/zcool-xiaowei/400.css';
 
 type SceneProps = {frame: number; fps: number; width: number; height: number; theme: SceneKit.KitTheme; timing: {durationInFrames: number; cues: {start: number; end: number}[]}};
 type SceneComponent = React.ComponentType<SceneProps>;

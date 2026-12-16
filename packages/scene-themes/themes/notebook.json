@@ -1,0 +1,71 @@
+{
+ "schemaVersion": "scene-theme:2",
+ "id": "notebook",
+ "version": 1,
+ "name": "Notebook",
+ "nameZh": "手账",
+ "descriptionZh": "米黄点阵纸配番茄红，快乐体标题与手写正文，纸片卡片、荧光笔和弹跳动画，轻松可爱。",
+ "mood": [
+  "light",
+  "playful",
+  "hand-drawn",
+  "warm"
+ ],
+ "bestFor": [
+  "轻松科普",
+  "生活技巧",
+  "学习笔记"
+ ],
+ "dark": false,
+ "colors": {
+  "background": "#fbf5e6",
+  "surface": "#fffdf6",
+  "surface2": "#f3e9d2",
+  "foreground": "#2b2420",
+  "muted": "#7a6c5d",
+  "faint": "#b3a48f",
+  "rule": "#d8c8a8",
+  "accent": "#d9480f",
+  "accentSoft": "#d9480f24",
+  "secondary": "#2b7a78",
+  "positive": "#2f8a4c",
+  "negative": "#c92a2a"
+ },
+ "fonts": {
+  "display": "ZCOOL KuaiLe",
+  "body": "LXGW WenKai",
+  "mono": "JetBrains Mono"
+ },
+ "shape": {
+  "radius": 14,
+  "ruleWidth": 2,
+  "ruleDash": "6 6"
+ },
+ "background": {
+  "kind": "dots",
+  "colors": [
+   "#d8c8a8"
+  ],
+  "intensity": 0.8,
+  "drift": false
+ },
+ "surface": {
+  "kind": "paper"
+ },
+ "type": {
+  "displayWeight": 400,
+  "titleScale": 1.15,
+  "tracking": 0
+ },
+ "motion": {
+  "pace": "normal",
+  "easing": "spring",
+  "entrance": "scale",
+  "emphasis": "marker",
+  "transition": "slide"
+ },
+ "caption": {
+  "background": "#2b2420eb",
+  "foreground": "#fbf5e6"
+ }
+}

@@ -27,6 +27,24 @@ def template(template_id: str, request: Request):
     return Templates(request.app.state.store).get(owner(request), template_id)
 
 
+@router.get('/api/themes/{theme_id}/preview')
+def theme_preview(theme_id: str):
+    from services import themes
+    return FileResponse(themes.preview_file(theme_id), media_type='image/jpeg', headers={'Cache-Control': 'public, max-age=3600'})
+
+
+@router.get('/api/motion')
+def motion_parts():
+    from services import themes
+    return {'parts': themes.motion_parts()}
+
+
+@router.get('/api/motion/{name}.mp4')
+def motion_preview(name: str):
+    from services import themes
+    return FileResponse(themes.motion_file(name), media_type='video/mp4', headers={'Cache-Control': 'public, max-age=3600'})
+
+
 @router.get('/api/templates/{template_id}/preview/{name}')
 def template_preview(template_id: str, name: str):
     return FileResponse(preview_file(template_id, name), media_type='image/jpeg', headers={'Cache-Control': 'public, max-age=3600'})

@@ -1,5 +1,5 @@
 import React from 'react';
-import {beats, Check, fitSize, win, type KitTheme} from './kit';
+import {beats, Check, Enter, fitSize, heading, titleSize, win, type KitTheme} from './kit';
 
 type Props = {frame: number; fps: number; width: number; height: number; theme: KitTheme; timing: {durationInFrames: number; cues: {start: number; end: number}[]}};
 type Content = {title: string; items: string[]};
@@ -22,7 +22,7 @@ export default function Scene({frame, theme, timing}: Props) {
   const step = Math.min(118, 620 / n), top = 300 + (620 - step * n) / 2;
   const current = s.reduce((k, b, i) => (i > 0 && frame >= b.start ? i - 1 : k), -1);
   return <svg width={1920} height={1080} viewBox="0 0 1920 1080">
-    <text id="title" x={960} y={190} textAnchor="middle" fill={theme.foreground} fontFamily={theme.fontDisplay} fontSize={fitSize(content.title, 1500, 60, 36)} fontWeight={700} opacity={title}>{content.title}</text>
+    <Enter id="title-in" frame={frame} start={s[0].start} end={s[0].end} theme={theme} cx={960} cy={170} box={{x: 210, y: 110, w: 1500, h: 110}}><text id="title" x={960} y={190} textAnchor="middle" fill={theme.foreground} {...heading(theme, 700)} fontSize={fitSize(content.title, 1500, titleSize(theme, 60), 36)}>{content.title}</text></Enter>
     <rect x={300} y={top - 30} width={1320} height={step * n + 40} rx={theme.radius} fill={theme.surface} fillOpacity={0.55} opacity={title}/>
     {content.items.map((item, i) => {
       const b = s[i + 1], shown = win(frame, b.start, 12, b.end), tick = win(frame, b.start + 8, 16, b.end);

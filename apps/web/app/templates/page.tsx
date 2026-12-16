@@ -8,11 +8,15 @@ import {readPendingTemplate,writePendingTemplate,type Template,type TemplateLibr
 import {useConfirm} from '../ConfirmContext';
 import {useToast} from '../ToastContext';
 import {TemplateCard} from './TemplateCard';
+import {MotionGallery,ThemeGallery} from './StyleGallery';
+
+const VIEWS=[{id:'templates',label:'模版'},{id:'themes',label:'主题'},{id:'motion',label:'动效'}] as const;
 
 export default function Templates(){
   const router=useRouter(),toast=useToast(),confirm=useConfirm();
   const [library,setLibrary]=useState<TemplateLibrary|null>(null),[error,setError]=useState('');
   const [category,setCategory]=useState(''),[pending,setPending]=useState<string|null>(null);
+  const [view,setView]=useState<typeof VIEWS[number]['id']>('templates');
   const load=()=>request<TemplateLibrary>('/api/templates').then(setLibrary).catch(e=>setError(e instanceof Error?e.message:'读取模版失败'));
   useEffect(()=>{void load();setPending(readPendingTemplate()?.id??null);},[]);
   function use(t:Template){
@@ -36,10 +40,15 @@ export default function Templates(){
         <p className="dk-tpl-sub">每个模版是一支视频的完整结构与版式组合：选定后文稿按结构生成，画面按版式免费渲染且文字随时可改。</p>
       </div>
     </header>
-    {error&&<p role="alert" className="dk-alert-bar">{error}</p>}
-    {pending&&library&&<div className="tpl-pending dk-carry-banner" role="status">已选模版「{[...library.templates,...library.own].find(t=>t.id===pending)?.name??pending}」，下一个选题会套用它。
+    <div className="dk-segmented style-views" role="tablist" aria-label="模版库视图">
+      {VIEWS.map(v=><button key={v.id} type="button" role="tab" aria-selected={view===v.id} className={`dk-seg-btn${view===v.id?' is-active':''}`} onClick={()=>setView(v.id)}>{v.label}</button>)}
+    </div>
+    {view==='themes'&&<ThemeGallery/>}
+    {view==='motion'&&<MotionGallery/>}
+    {view==='templates'&&error&&<p role="alert" className="dk-alert-bar">{error}</p>}
+    {view==='templates'&&pending&&library&&<div className="tpl-pending dk-carry-banner" role="status">已选模版「{[...library.templates,...library.own].find(t=>t.id===pending)?.name??pending}」，下一个选题会套用它。
       <button type="button" className="link-button" onClick={()=>{writePendingTemplate(null);setPending(null);}}>取消选择</button></div>}
-    {library&&<>
+    {view==='templates'&&library&&<>
       <div className="tpl-filters dk-segmented" role="group" aria-label="按类型筛选">
         <button type="button" className={`dk-seg-btn${!category?' is-active':''}`} aria-pressed={!category} onClick={()=>setCategory('')}>全部</button>
         {library.categories.map(c=><button key={c} type="button" className={`dk-seg-btn${category===c?' is-active':''}`} aria-pressed={category===c} onClick={()=>setCategory(c)}>{c}</button>)}
@@ -63,7 +72,7 @@ export default function Templates(){
         </TemplateCard>)}</div>}
       </section>
     </>}
-    {!library&&!error&&<div className="dk-grid dk-grid-3" role="status" aria-label="正在读取模版">
+    {view==='templates'&&!library&&!error&&<div className="dk-grid dk-grid-3" role="status" aria-label="正在读取模版">
       {[0,1,2].map(i=><article key={i} className="dk-card-skeleton" aria-hidden="true">
         <div className="skeleton-box skeleton-thumb"/>
         <div className="dk-card-skeleton-body">

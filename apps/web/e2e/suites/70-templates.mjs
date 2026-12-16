@@ -13,6 +13,14 @@ export default async function ({page, check, shot}) {
   check(await page.locator('.tpl-card').count() < cards, 'filtering by type narrows the list');
   await page.getByRole('group', {name: '按类型筛选'}).getByRole('button', {name: '全部'}).click();
   await shot('70-templates');
+  await page.getByRole('tab', {name: '主题'}).click();
+  await page.locator('.style-card img').first().waitFor({timeout: 10000});
+  check(await page.locator('.style-card').count() >= 10 && await page.locator('.style-card').getByText('霓虹').count() > 0, 'the themes view shows every theme with a sample frame');
+  await page.getByRole('tab', {name: '动效'}).click();
+  await page.locator('.style-card video').first().waitFor({timeout: 10000});
+  check(await page.locator('.style-card video').count() >= 13, 'the motion view shows a loop for every motion part');
+  await page.getByRole('tab', {name: '模版'}).click();
+  await page.locator('.tpl-card').first().waitFor();
   await page.getByRole('article', {name: '模版「三个误区」'}).getByRole('button', {name: '用这个模版'}).click();
   await page.waitForURL(/\/studio/);
   check(await page.getByText(/已选模版「三个误区」/).count() > 0, 'a picked template waits on the topic page');

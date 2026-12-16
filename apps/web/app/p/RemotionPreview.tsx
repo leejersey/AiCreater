@@ -19,10 +19,12 @@ import {
 import {
   LiveSceneRenderer,
   type KitTheme,
-  type LiveSceneDecoration,
+  type LiveStage,
+  liveStage,
   type LiveSceneEntry,
   type LiveScenesBundle,
 } from './LiveSceneRenderer';
+import {handoverStyle} from '../../../../packages/scene-themes/src/backdrop';
 
 export type PreviewTheme = {
   background: string;
@@ -140,7 +142,7 @@ function ChapterVisual({
   chapter,
   theme,
   kitTheme,
-  decoration,
+  stage,
   captionColors,
   liveEntry,
   captionStyle,
@@ -151,7 +153,7 @@ function ChapterVisual({
   chapter: TimelineChapter;
   theme: PreviewTheme;
   kitTheme: KitTheme;
-  decoration: LiveSceneDecoration;
+  stage: LiveStage;
   captionColors?: {background: string; foreground: string};
   liveEntry?: LiveSceneEntry;
   captionStyle: {position: 'bottom' | 'raised'; size: number};
@@ -192,7 +194,7 @@ function ChapterVisual({
           frame={clamped}
           fps={FPS}
           theme={kitTheme}
-          decoration={decoration}
+          stage={stage}
           timing={timing}
           onAskAgent={onAskAgent}
         />
@@ -241,17 +243,17 @@ function HandoverFade({
   chapter,
   theme,
   kitTheme,
-  decoration,
+  stage,
   liveEntry,
 }: {
   chapter: TimelineChapter;
   theme: PreviewTheme;
   kitTheme: KitTheme;
-  decoration: LiveSceneDecoration;
+  stage: LiveStage;
   liveEntry?: LiveSceneEntry;
 }) {
   const frame = useCurrentFrame();
-  const opacity = interpolate(frame, [0, HANDOVER_FRAMES], [1, 0], {
+  const p = interpolate(frame, [0, HANDOVER_FRAMES], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
     easing: Easing.inOut(Easing.sin),
@@ -265,7 +267,7 @@ function HandoverFade({
     [chapter.durationFrames, chapter.captions],
   );
   return (
-    <AbsoluteFill style={{opacity, pointerEvents: 'none'}}>
+    <AbsoluteFill style={{...handoverStyle(stage.transition, p), pointerEvents: 'none'}}>
       {!useLive && chapter.videoUrl ? (
         <Html5Video
           src={chapter.videoUrl}
@@ -280,7 +282,7 @@ function HandoverFade({
           frame={Math.max(0, chapter.durationFrames - 1)}
           fps={FPS}
           theme={kitTheme}
-          decoration={decoration}
+          stage={stage}
           timing={timing}
         />
       )}
@@ -448,20 +450,20 @@ export const CoursePreviewComposition: React.FC<CompositionProps> = ({
   onAskAgent,
 }) => {
   const kitTheme = useMemo(() => liveScenes?.theme ?? fallbackKitTheme(theme), [liveScenes, theme]);
-  const decoration: LiveSceneDecoration = liveScenes?.decoration ?? 'grid';
+  const stage = useMemo(() => liveStage(liveScenes), [liveScenes]);
   const captionColors = liveScenes?.caption;
 
   return (
     <AbsoluteFill style={{background: kitTheme.background, overflow: 'hidden'}}>
       {model.chapters.map((chapter, i) => (
         <React.Fragment key={chapter.id}>
-          {i > 0 && chapter.transition !== 'cut' && (
+          {i > 0 && chapter.transition !== 'cut' && stage.transition !== 'cut' && (
             <Sequence from={chapter.from} durationInFrames={Math.min(HANDOVER_FRAMES, chapter.durationFrames)} layout="none">
               <HandoverFade
                 chapter={model.chapters[i - 1]}
                 theme={theme}
                 kitTheme={kitTheme}
-                decoration={decoration}
+                stage={stage}
                 liveEntry={liveScenes?.chapters?.[model.chapters[i - 1].id]}
               />
             </Sequence>
@@ -471,7 +473,7 @@ export const CoursePreviewComposition: React.FC<CompositionProps> = ({
               chapter={chapter}
               theme={theme}
               kitTheme={kitTheme}
-              decoration={decoration}
+              stage={stage}
               captionColors={captionColors}
               liveEntry={liveScenes?.chapters?.[chapter.id]}
               captionStyle={model.captionStyle}
