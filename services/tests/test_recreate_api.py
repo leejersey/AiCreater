@@ -16,10 +16,10 @@ from services.tests import test_visual_api as base
 
 
 def reference_video(path):
-    """Six seconds in three flat colors: two clear shot changes."""
+    """Six seconds in three colors with noise (so the file is larger than an ordinary request body): two shot changes."""
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-filter_complex',
-                    'color=c=red:s=640x360:d=2[a];color=c=blue:s=640x360:d=2[b];color=c=green:s=640x360:d=2[c];[a][b][c]concat=n=3:v=1:a=0',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(path)], check=True, capture_output=True)
+                    'color=c=red:s=640x360:d=2[a];color=c=blue:s=640x360:d=2[b];color=c=green:s=640x360:d=2[c];[a][b][c]concat=n=3:v=1:a=0,noise=alls=40:allf=t',
+                    '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', str(path)], check=True, capture_output=True)
 
 
 def png(path, color='white'):
@@ -54,6 +54,8 @@ class RecreateApiTests(unittest.TestCase):
         return theme
 
     def test_a_reference_video_becomes_a_recreation_with_shots_frames_and_an_index(self):
+        from services.api.local import MAX_BODY
+        self.assertGreater(self.video.stat().st_size, MAX_BODY, 'the upload streams past the ordinary body limit')
         project = self.upload()
         self.assertEqual(project['title'], '复刻：viral')
         state = self.client.get(f"/api/projects/{project['id']}/recreation").json()
