@@ -9,6 +9,9 @@ import {useToast} from '../ToastContext';
 import {BREAKDOWN_STATE,breakdownError,formulaSeconds,pending,segmentBars,unseen,uploadVideo,type Breakdown,type Formula,type SavedFormula} from '../../lib/studio';
 import {Spinner,Sparkles,RefreshCw,AlertCircle,Trash2} from '../Icons';
 import {costHint} from '../../lib/tasks';
+import {useRouter} from 'next/navigation';
+import {openRecreation} from '../../lib/recreate';
+import {queueFirstAsk} from '../QuickStart';
 
 type Listing={breakdowns:Breakdown[];formulas:SavedFormula[]};
 const COST='生成拆解卡会调用一次模型（计费）；上传的视频在本机转写口播、抽关键帧并交给看图模型描述画面（计费），原视频保留 7 天。';
@@ -17,7 +20,7 @@ const MAX_PICK=5,UNDO_MS=6000;
 type Draft=SavedFormula&{edited?:boolean};
 
 export function Breakdowns({onUseFormula}:{onUseFormula:(formula:Formula)=>void}){
-  const confirm=useConfirm(),toast=useToast();
+  const confirm=useConfirm(),toast=useToast(),router=useRouter();
   // The list; while something is being broken down it is read again every few seconds.
   const listing=useApi<Listing>('/api/studio/breakdowns',{poll:d=>pending(d.breakdowns)?4000:null}),data=listing.data;
   const load=async()=>{await listing.reload();};
@@ -142,6 +145,8 @@ export function Breakdowns({onUseFormula}:{onUseFormula:(formula:Formula)=>void}
           </button>
           <span className={`review-tag review-${b.state==='succeeded'?'pass':b.state==='failed'?'block':'warn'}`}>{(b.state==='queued'||b.state==='running')&&<Spinner size={10} className="icon-spin"/>} {BREAKDOWN_STATE[b.state]}</span>
           {b.state==='failed'&&<button type="button" className="bd-row-action" disabled={!!busy} onClick={()=>void retry(b)}>重试</button>}
+          {b.video_kept_until&&b.source.kind==='upload'&&<button type="button" className="bd-row-action" title="用 Codex 复刻这支视频的风格和结构" disabled={!!busy}
+            onClick={()=>void run('recreate',async()=>{const p=await request<{id:string}>('/api/recreations',{breakdown_id:b.id});router.push(openRecreation(p.id,queueFirstAsk));})}>复刻这支视频</button>}
           {b.state!=='running'&&<button type="button" className="bd-row-action" title="删除" aria-label="删除" disabled={!!busy} onClick={()=>void remove(b)}><Trash2 size={13}/></button>}
         </div>
         {b.error&&<p className="hint review-stale">{breakdownError(b.error)}</p>}

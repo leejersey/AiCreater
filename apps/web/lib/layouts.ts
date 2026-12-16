@@ -19,8 +19,10 @@ export type Formula={name:string;fits:string;hook_pattern:string;steps:{role:str
   rhythm:string;visual_rules:string[];ending:string;variations:string;avoid:string[]};
 export type Template={id:string;name:string;summary:string;categories:string[];angle:string;duration:[number,number];theme:string;
   formula:Formula;layouts:string[][];pacing:{transition:string;hold_seconds:number};guide?:string;builtin:boolean;
-  previews:string[];example_title?:string;source?:string;created_at?:string};
-export type TemplateLibrary={templates:Template[];own:Template[];layouts:Layout[];categories:string[]};
+  previews:string[];example_title?:string;source?:string;created_at?:string;
+  /** Saved templates are shared: who made it, whether it is the viewer's, and how many scene examples it keeps. */
+  creator?:string|null;mine?:boolean;examples?:number};
+export type TemplateLibrary={templates:Template[];own:Template[];shared?:Template[];layouts:Layout[];categories:string[]};
 
 export const ANGLE_LABELS:Record<string,string>={myth:'误区',compare:'对比',howto:'教程',explain:'讲原理',journey:'经历',news:'新闻',list:'清单',
   case:'案例',trend:'趋势',contrarian:'反常识',qa:'问答',custom:'自定义'};

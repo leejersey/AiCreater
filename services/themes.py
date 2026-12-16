@@ -54,17 +54,25 @@ def _themes():
     return themes
 
 
+def _lookup(theme_id):
+    """A built-in theme, or one from the shared library (and recreation drafts), or None."""
+    if not isinstance(theme_id, str): return None
+    if theme_id in _themes(): return _themes()[theme_id]
+    from services.studio import library  # the store imports this module
+    return library.theme(theme_id)
+
+
 def require(theme_id):
-    if not isinstance(theme_id, str) or theme_id not in _themes():
+    if _lookup(theme_id) is None:
         from services.projects.store import StoreError  # the store imports this module
-        raise StoreError('validation', 'Unknown theme; expected one of ' + ', '.join(_themes()))
+        raise StoreError('validation', 'Unknown theme; expected one of ' + ', '.join(_themes()) + ' or a library theme')
     return theme_id
 
 
 def effective(config):
-    """A project's theme: the one it chose, or the default for courses made before themes."""
+    """A project's theme: the one it chose, or the default for courses made before themes (or whose library theme is gone)."""
     value = (config or {}).get('theme_id')
-    return value if value in _themes() else DEFAULT_THEME
+    return value if _lookup(value) is not None else DEFAULT_THEME
 
 
 def _luminance(hex_color):
@@ -87,7 +95,7 @@ def check_accent(theme_id, accent):
     if not isinstance(accent, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', accent):
         raise StoreError('validation', '强调色需为 #rrggbb 格式')
     accent = accent.lower()
-    background = _themes()[require(theme_id)]['colors']['background']
+    background = _lookup(require(theme_id))['colors']['background']
     if contrast(accent, background) < 3:
         raise StoreError('validation', f'强调色在这个主题的背景上对比度不足（{contrast(accent, background):.1f}:1，至少 3:1），换一个更深或更亮的颜色')
     return accent
@@ -95,7 +103,7 @@ def check_accent(theme_id, accent):
 
 def snapshot(theme_id, accent=None):
     """The theme a job freezes; with a course accent, its accent and translucent accent replaced."""
-    theme = copy.deepcopy(_themes()[require(theme_id)])
+    theme = copy.deepcopy(_lookup(require(theme_id)))
     if accent:
         alpha = theme['colors']['accentSoft'][7:]
         theme['colors'].update(accent=accent, accentSoft=accent + alpha)
@@ -140,11 +148,17 @@ def motion_file(name):
     return path
 
 
+def summary(t, library=False):
+    """What the picker shows of a theme: names, fit, four preview colors, fonts and look; not the full token set."""
+    return {'id': t['id'], 'name': t['name'], 'name_zh': t['nameZh'], 'description_zh': t['descriptionZh'],
+            'mood': t['mood'], 'best_for': t['bestFor'], 'dark': t['dark'], 'default': t['id'] == DEFAULT_THEME,
+            'preview': {k: t['colors'][k] for k in ('background', 'surface', 'foreground', 'accent')},
+            'fonts': {role: fonts().get(name, {}).get('zh', name) for role, name in t['fonts'].items() if role != 'mono'},
+            'look': {k: v for k, v in look(t).items()}, 'image': not library and (PREVIEWS / f"{t['id']}.jpg").is_file(),
+            **({'library': True, 'creator': t.get('_creator'), 'owner': t.get('_owner')} if library else {})}
+
+
 def summaries():
-    """What the picker shows: names, fit and four preview colors; not the full token set."""
-    return [{'id': t['id'], 'name': t['name'], 'name_zh': t['nameZh'], 'description_zh': t['descriptionZh'],
-             'mood': t['mood'], 'best_for': t['bestFor'], 'dark': t['dark'], 'default': t['id'] == DEFAULT_THEME,
-             'preview': {k: t['colors'][k] for k in ('background', 'surface', 'foreground', 'accent')},
-             'fonts': {role: fonts().get(name, {}).get('zh', name) for role, name in t['fonts'].items() if role != 'mono'},
-             'look': {k: v for k, v in look(t).items()}, 'image': (PREVIEWS / f"{t['id']}.jpg").is_file()}
-            for t in _themes().values()]
+    """The built-in themes, then the shared library's (recreated) themes."""
+    from services.studio import library
+    return [summary(t) for t in _themes().values()] + [summary(t, library=True) for t in library.themes()]

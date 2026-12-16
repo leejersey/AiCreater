@@ -54,7 +54,8 @@ AGENTS_MD = """# AI Creater 项目
 ## skill
 先读 `skills/agent/video-workflow.md`（做视频的顺序和判断）和 `skills/agent/script-writing.md`（分镜稿写法）；
 模版看 `skills/agent/templates.md`，版式看 `skills/agent/layouts.md`，写定制画面前读 `skills/scene-craft/`。
-
+`skills/library/` 是大家复刻爆款后存下的风格与镜头样例（`list_scene_examples` 也能读到）：写定制画面时可以照着它们的手法改，不要照抄文字。
+{recreation}
 {skills}
 """
 
@@ -77,9 +78,44 @@ def sync(project_id):
                 from services.agent.skills import write
                 write(target)  # templates.md and layouts.md, generated from the repository's data
             listed += [f'- `skills/{name}/{p.relative_to(target)}`' for p in sorted(target.rglob('*.md'))]
+        write_library(skills / 'library')
+        listed += [f'- `skills/library/{p.relative_to(skills / "library")}`' for p in sorted((skills / 'library').rglob('*.md'))]
         listed += [f'- `skills/mine/{p.relative_to(skills / "mine")}`（用户自己的）' for p in sorted((skills / 'mine').rglob('*.md'))]
-        (root / 'AGENTS.md').write_text(AGENTS_MD.format(project_id=project_id, skills='\n'.join(listed) or '（暂无）'), encoding='utf-8')
+        recreation = RECREATION_MD if (root / 'reference' / 'shots.json').is_file() else ''
+        (root / 'AGENTS.md').write_text(AGENTS_MD.format(project_id=project_id, skills='\n'.join(listed) or '（暂无）', recreation=recreation), encoding='utf-8')
         return root
+
+
+RECREATION_MD = """
+## 这是一个复刻项目
+`reference/` 里是参考视频切好的镜头（`get_reference` 列出每个镜头的时间和帧）。按 `skills/agent/recreate.md` 做：
+看帧 → 写 `recreation/style.md`（视觉 / 动效）→ 写 `recreation/theme.json` 并 `check_theme` → 挑 2–3 个代表镜头写成章节并 `check_scene`
+→ `compare_reference` 对照修改 → `propose_recreation`。只复刻风格和结构，不搬运原片的文字、人物和素材；存进风格库由用户在网页上确认。
+"""
+
+
+def write_library(directory):
+    """skills/library/: the shared library's templates with scene examples (from recreations), one Markdown file each."""
+    import shutil as _shutil
+    from services.studio import library
+    if directory.exists(): _shutil.rmtree(directory, ignore_errors=True)
+    if not library.connected(): return
+    from services.studio.templates import Templates
+    try: templates = Templates(library._store).examples()
+    except Exception: return  # the library is a help, never a reason for a session not to start
+    if not templates: return
+    directory.mkdir(parents=True, exist_ok=True)
+    index = ['# 风格库里的镜头样例', '', '复刻爆款后存下的模版：主题、风格说明和几个画好的镜头。照它们的手法（构图、入场、强调、节奏）改成你的内容，不要照抄文字。', '']
+    for t in templates:
+        slug = _re.sub(r'[^\w\u4e00-\u9fff-]+', '-', t['name']).strip('-')[:30] or t['id'][:8]
+        lines = [f"# {t['name']}", '', f"- 主题：`{t['theme']}`（`set_theme` 可直接用）", f"- 模版 id：`{t['id']}`（`apply_template` 可套用）"]
+        if t.get('summary'): lines.append(f"- 适合：{t['summary']}")
+        if t.get('guide'): lines += ['', '## 风格说明', '', t['guide']]
+        for e in t['examples']:
+            lines += ['', f"## 样例：第 {e['chapter']} 章", '', '```tsx', e['source'], '```']
+        (directory / f'{slug}.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        index.append(f"- `{slug}.md`：{t['name']}（主题 `{t['theme']}`，{len(t['examples'])} 个样例）")
+    (directory / 'index.md').write_text('\n'.join(index) + '\n', encoding='utf-8')
 
 
 SKILL_NAME = _re.compile(r'[\w\u4e00-\u9fff-]{1,40}')

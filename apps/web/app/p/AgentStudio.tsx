@@ -23,9 +23,11 @@ import {takeFirstAsk} from '../QuickStart';
 import {EditorPanel} from './EditorPanel';
 import type {LiveScenesBundle} from './LiveSceneRenderer';
 import {IdeasTab,ScriptTab,TasksTab} from './SideTabs';
+import {RecreationTab} from './RecreationTab';
 
 const TABS=[{id:'edit',label:'编辑'},{id:'script',label:'文稿'},{id:'ideas',label:'灵感'},{id:'tasks',label:'任务与费用'}] as const;
-type Tab=typeof TABS[number]['id'];
+const RECREATION_TAB={id:'recreation',label:'参考对比'} as const;
+type Tab=typeof TABS[number]['id']|'recreation';
 const SPLIT='aicreater.studioSplit';
 
 export default function AgentStudio({id}:{id:string}){
@@ -66,6 +68,9 @@ export default function AgentStudio({id}:{id:string}){
     const slow=setInterval(()=>void refresh().catch(()=>{}),20000);
     return()=>{alive.current=false;events?.close();clearInterval(poll);clearInterval(slow);};
   },[refresh,base]);
+  // A recreation opens on its comparison (the agent is working there); once, so a person's tab choice sticks.
+  const recreationShown=useRef(false);
+  useEffect(()=>{if(!recreationShown.current&&(project?.config as {recreation?:unknown}|undefined)?.recreation){recreationShown.current=true;setTab('recreation');}},[project]);
   const narrationKey=project?project.revision+':'+project.scenes.map(s=>s.scene.narration.text).join('|'):'';
   useEffect(()=>{if(!narrationKey)return;request<ReviewState>(base+'/review').then(setReview).catch(()=>{});},[narrationKey,base]);
   async function act(fn:()=>Promise<unknown>){
@@ -81,6 +86,8 @@ export default function AgentStudio({id}:{id:string}){
   }
   if(!project)return <main className="studio-shell dk-studio"><p className="dk-studio-loading" role="status">{error||'正在读取项目…'}</p></main>;
   const tplName=(project.config as {template?:{name:string}})?.template?.name;
+  const isRecreation=!!(project.config as {recreation?:unknown})?.recreation;
+  const tabs=isRecreation?[RECREATION_TAB,...TABS]:TABS;
   return <main className="studio-shell dk-studio">
     <header className="studio-head dk-studio-head">
       <div className="dk-studio-head-left">
@@ -96,7 +103,7 @@ export default function AgentStudio({id}:{id:string}){
       </div>
 
       <div className="studio-tabs dk-studio-tabs" role="tablist" aria-label="工作区视图">
-        {TABS.map(t=><button key={t.id} type="button" role="tab" aria-selected={tab===t.id} className={`studio-tab dk-studio-tab${tab===t.id?' active':''}`} onClick={()=>setTab(t.id)}>{t.label}</button>)}
+        {tabs.map(t=><button key={t.id} type="button" role="tab" aria-selected={tab===t.id} className={`studio-tab dk-studio-tab${tab===t.id?' active':''}`} onClick={()=>setTab(t.id)}>{t.label}</button>)}
       </div>
 
       <nav className="dk-studio-head-right" aria-label="项目操作">
@@ -116,6 +123,7 @@ export default function AgentStudio({id}:{id:string}){
             disabled={busy} act={act} confirm={confirm} onProject={setProject} toast={toast} onAskAgent={askAgent} agentFocus={agentFocus}/>}
           {tab==='script'&&<ScriptTab project={project} disabled={busy||active} act={act} confirm={confirm} onProject={setProject}/>}
           {tab==='ideas'&&<IdeasTab onSend={text=>setInject({text,at:Date.now()})}/>}
+          {tab==='recreation'&&<RecreationTab projectId={project.id} revision={project.revision} onSaved={()=>{toast('已存进风格库：主题和模版所有人都能用了',{variant:'success'});void refresh().catch(()=>{});}}/>}
           {tab==='tasks'&&<TasksTab project={project} jobs={jobs} costs={costs} disabled={busy} act={act} onReview={()=>setReviewOpen(true)} onPublish={()=>setPublishOpen(true)}/>}
         </div>
       </section>

@@ -9,6 +9,7 @@ import {useConfirm} from '../ConfirmContext';
 import {useToast} from '../ToastContext';
 import {TemplateCard} from './TemplateCard';
 import {MotionGallery,ThemeGallery} from './StyleGallery';
+import {RecreateModal} from './RecreateModal';
 
 const VIEWS=[{id:'templates',label:'模版'},{id:'themes',label:'主题'},{id:'motion',label:'动效'}] as const;
 
@@ -16,7 +17,7 @@ export default function Templates(){
   const router=useRouter(),toast=useToast(),confirm=useConfirm();
   const [library,setLibrary]=useState<TemplateLibrary|null>(null),[error,setError]=useState('');
   const [category,setCategory]=useState(''),[pending,setPending]=useState<string|null>(null);
-  const [view,setView]=useState<typeof VIEWS[number]['id']>('templates');
+  const [view,setView]=useState<typeof VIEWS[number]['id']>('templates'),[recreating,setRecreating]=useState(false);
   const load=()=>request<TemplateLibrary>('/api/templates').then(setLibrary).catch(e=>setError(e instanceof Error?e.message:'读取模版失败'));
   useEffect(()=>{void load();setPending(readPendingTemplate()?.id??null);},[]);
   function use(t:Template){
@@ -39,7 +40,11 @@ export default function Templates(){
         </div>
         <p className="dk-tpl-sub">每个模版是一支视频的完整结构与版式组合：选定后文稿按结构生成，画面按版式免费渲染且文字随时可改。</p>
       </div>
+      <div className="dk-lib-head-actions">
+        <button type="button" className="dk-btn-primary" onClick={()=>setRecreating(true)}>复刻爆款</button>
+      </div>
     </header>
+    <RecreateModal open={recreating} onClose={()=>setRecreating(false)}/>
     <div className="dk-segmented style-views" role="tablist" aria-label="模版库视图">
       {VIEWS.map(v=><button key={v.id} type="button" role="tab" aria-selected={view===v.id} className={`dk-seg-btn${view===v.id?' is-active':''}`} onClick={()=>setView(v.id)}>{v.label}</button>)}
     </div>
@@ -64,13 +69,19 @@ export default function Templates(){
           </div>
         </div>
         {!library.own.length?<div className="dk-empty-filter">
-          <p>在「灵感 → 对标拆解」确认一条爆款公式后可「存为模版」，之后在这里反复套用。</p>
+          <p>点右上角「复刻爆款」把一支参考视频的风格存进库，或在「灵感 → 对标拆解」确认一条爆款公式后「存为模版」。</p>
         </div>
         :<div className="tpl-grid">{shown(library.own).map(t=><TemplateCard key={t.id} template={t} layouts={library.layouts} selected={pending===t.id}>
           <button type="button" className="dk-btn-primary tpl-use-btn" onClick={()=>use(t)}>用这个模版</button>
           <button type="button" className="dk-btn-ghost" onClick={()=>void remove(t)}>删除</button>
         </TemplateCard>)}</div>}
       </section>
+      {!!library.shared?.length&&<section className="tpl-own" aria-label="大家的模版">
+        <div className="dk-section-head"><div className="dk-section-title-row"><h2>大家的模版</h2><span className="dk-count-tag">{library.shared.length}</span></div></div>
+        <div className="tpl-grid">{shown(library.shared).map(t=><TemplateCard key={t.id} template={t} layouts={library.layouts} selected={pending===t.id}>
+          <button type="button" className="dk-btn-primary tpl-use-btn" onClick={()=>use(t)}>用这个模版</button>
+        </TemplateCard>)}</div>
+      </section>}
     </>}
     {view==='templates'&&!library&&!error&&<div className="dk-grid dk-grid-3" role="status" aria-label="正在读取模版">
       {[0,1,2].map(i=><article key={i} className="dk-card-skeleton" aria-hidden="true">

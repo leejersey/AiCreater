@@ -143,3 +143,17 @@ CREATE TABLE IF NOT EXISTS video_templates (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS video_templates_owner_idx ON video_templates(owner_id, created_at DESC);
+
+-- Themes in the shared library (recreated from reference videos). A recreation's theme is a draft (one per project,
+-- id draft-<project>) until the person saves it to the library (id lib-<random>). Jobs freeze a copy, so deleting a
+-- theme never changes a finished video. The renderer (packages/scene-themes) validates the JSON before it is stored.
+CREATE TABLE IF NOT EXISTS scene_themes (
+    id text PRIMARY KEY CHECK (id ~ '^(draft|lib)-[a-z0-9]{8}$'),
+    owner_id uuid REFERENCES users(id) ON DELETE SET NULL,
+    project_id uuid,
+    draft boolean NOT NULL DEFAULT true,
+    theme jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS scene_themes_library_idx ON scene_themes(draft, created_at DESC);

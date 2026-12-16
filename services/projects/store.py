@@ -111,6 +111,8 @@ class Store:
             conn.execute((Path(__file__).parents[1] / 'studio/schema.sql').read_text())
             conn.execute((Path(__file__).parents[1] / 'agent/schema.sql').read_text())
             migrate_chapters(conn)
+        from services.studio import library
+        library.use(self)  # themes from the shared library resolve like built-in ones
 
     def _asset_path(self, key):
         file = self.public / key
@@ -272,7 +274,7 @@ class Store:
             conn.execute('UPDATE projects SET title=%s,revision=revision+1 WHERE id=%s', [title, project['id']])
             return self._read(conn, project['id'])
 
-    def set_theme(self, project_id, expected_revision, theme_id, accent=None, chosen=None):
+    def set_theme(self, project_id, expected_revision, theme_id, accent=None, chosen=None, touch=False):
         """One theme per course, optionally with its own accent color. Accepted Agent videos stay accepted (their source is
         theme-agnostic); the next export renders in the new theme, and earlier exports stop being current because the
         revision moves."""
@@ -281,7 +283,8 @@ class Store:
         with self.connection() as conn:
             project = self._structure_project(conn, project_id, expected_revision)
             lock = chosen is True and not project['config'].get('theme_chosen')
-            if project['theme_id'] == theme_id and project['theme_accent'] == accent and not lock: return project
+            # touch: the theme's content changed under the same id (a recreation's draft): move the revision anyway.
+            if project['theme_id'] == theme_id and project['theme_accent'] == accent and not lock and not touch: return project
             conn.execute("""UPDATE projects SET config=jsonb_set(jsonb_set(config,'{theme_id}',to_jsonb(%s::text)),'{theme_accent}',%s::jsonb)
                 || CASE WHEN %s THEN '{"theme_chosen":true}'::jsonb ELSE '{}'::jsonb END,
                 revision=revision+1 WHERE id=%s""", [theme_id, json.dumps(accent), chosen is True, project['id']])

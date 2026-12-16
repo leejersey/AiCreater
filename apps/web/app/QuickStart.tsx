@@ -16,6 +16,8 @@ export async function startVideo(idea:string,extra:Record<string,unknown>={},tit
   sessionStorage.setItem(ASK+project.id,text);
   return '/p/'+project.id;
 }
+/** Queues the agent's first message for a project the page is about to open (kept in this tab). */
+export function queueFirstAsk(projectId:string,text:string){sessionStorage.setItem(ASK+projectId,text);}
 export function takeFirstAsk(projectId:string):string|null{
   const key=ASK+projectId,value=sessionStorage.getItem(key);
   if(value)sessionStorage.removeItem(key);

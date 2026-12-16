@@ -20,13 +20,19 @@
 - 编辑器里的转场「交叠」改叫「按主题（X）」：不是硬切时，用主题自己的转场。
 
 ## 第二期：复刻第一版（Codex，用户额度；本项目不计费）
-- [ ] 10. 表 `scene_themes`（共享、记录创建者、只限创建者删除）；`services/themes.py` 先查内置再查库；接口 `/api/themes/library*`；主题色块包含库里的主题。
-- [ ] 11. `POST /api/recreations`：上传或选拆解 → 建带 `config.recreation` 的项目，切镜头、抽帧（每镜头 3 张 + 入场密取）、拼缩略图总表，放进工作目录 `reference/`。
-- [ ] 12. skill `recreate.md`（参照 openmotion 的复刻和视频转模版流程重写）与 `style.md` 写法（视觉 / 动效两部分）。
-- [ ] 13. MCP：`check_theme`、`compare_reference`（同相对时刻左右拼图）、`save_theme`、`save_recreation`（主题 + 模版 + 镜头样例，文字换占位）、`list_scene_examples`。
-- [ ] 14. `video_templates.examples` 存镜头样例；Agent 工作目录 `skills/library/` 同步镜头样例。
-- [ ] 15. 页面：`/templates`「复刻爆款」入口与拆解卡「复刻这支视频」；项目页右侧「参考对比」标签；「存进库」确认。没装或没登录 Codex 时给出提示。
-- [ ] 16. 测试（模拟 Codex 事件流），然后真实验收（等「开始」）：用一支参考视频复刻，存进库，再用新主题和模版做一支新视频。
+- [x] 10. 表 `scene_themes`（共享、记录创建者、只限创建者删除）；`services/themes.py` 先查内置再查库；接口 `/api/themes/library*`；主题色块包含库里的主题。
+- [x] 11. `POST /api/recreations`：上传或选拆解 → 建带 `config.recreation` 的项目，切镜头、抽帧（每镜头 3 张 + 入场密取）、拼缩略图总表，放进工作目录 `reference/`。
+- [x] 12. skill `recreate.md`（参照 openmotion 的复刻和视频转模版流程重写）与 `style.md` 写法（视觉 / 动效两部分）。
+- [x] 13. MCP：`check_theme`、`compare_reference`（同相对时刻左右拼图）、`save_theme`、`save_recreation`（主题 + 模版 + 镜头样例，文字换占位）、`list_scene_examples`。
+- [x] 14. `video_templates.examples` 存镜头样例；Agent 工作目录 `skills/library/` 同步镜头样例。
+- [x] 15. 页面：`/templates`「复刻爆款」入口与拆解卡「复刻这支视频」；项目页右侧「参考对比」标签；「存进库」确认。没装或没登录 Codex 时给出提示。
+- [ ] 16. 测试（模拟 Codex 事件流，已完成：数据库 3 项、浏览器 11 项），然后真实验收（等「开始」）：用一支参考视频复刻，存进库，再用新主题和模版做一支新视频。
+
+### 第二期进度说明（2026-12-16）
+- 模版也改成全员共享（与视频一致）：模版页分「我的模版」「大家的模版」，只有创建者能删除；主题库同样只限创建者删除。
+- 复刻项目的主题草稿 id 为 `draft-<项目>`，只在本项目里用；存进库后变成 `lib-<随机>`，所有视频的主题色块里都能选。
+- MCP 新增 `get_reference`、`check_theme`、`compare_reference`、`propose_recreation`、`list_scene_examples`（共 40 个）；Agent 不能自己存进库。
+- 真实验收（第 16 项后半）要用你的 Codex 额度，等你说「开始」。
 
 ## 第三期：审美检查
 - [ ] 17. 自动指标：留白比例、元素数量、文字密度、颜色数、动画量、入场节奏，写进检查结果；和模版参考值比较后给出提示。

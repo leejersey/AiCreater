@@ -6,8 +6,13 @@ import {request} from '../../lib/editor';
 import {LOOK_WORDS,parseThemes,type ThemeSummary} from '../../lib/themes';
 
 export function ThemeGallery(){
-  const [themes,setThemes]=useState<ThemeSummary[]|null>(null),[error,setError]=useState('');
-  useEffect(()=>{request<unknown>('/api/themes').then(v=>setThemes(parseThemes(v))).catch(e=>setError(e instanceof Error?e.message:'读取主题失败'));},[]);
+  const [themes,setThemes]=useState<ThemeSummary[]|null>(null),[error,setError]=useState(''),[me,setMe]=useState<string|null>(null);
+  const load=()=>request<unknown>('/api/themes').then(v=>setThemes(parseThemes(v))).catch(e=>setError(e instanceof Error?e.message:'读取主题失败'));
+  useEffect(()=>{void load();request<{id:string}>('/api/auth/me').then(u=>setMe(u.id)).catch(()=>{});},[]);
+  async function remove(t:ThemeSummary){
+    if(!window.confirm(`从风格库删除主题「${t.name_zh}」？已经用它做的视频不受影响。`))return;
+    try{await request(`/api/themes/${t.id}/delete`,{});void load();}catch(e){setError(e instanceof Error?e.message:'删除失败');}
+  }
   if(error)return <p role="alert" className="dk-alert-bar">{error}</p>;
   if(!themes)return <p role="status" className="dk-empty-filter">正在读取主题…</p>;
   return <div className="tpl-grid style-grid" aria-label="主题">
@@ -17,7 +22,7 @@ export function ThemeGallery(){
         {t.image?<img className="style-thumb" src={`/api/themes/${t.id}/preview`} alt={`${t.name_zh}主题示例画面`} loading="lazy"/>
           :<div className="style-thumb" style={{background:t.preview.background}} aria-hidden="true"/>}
         <div className="style-body">
-          <h3>{t.name_zh}{t.default&&<em>默认</em>}</h3>
+          <h3>{t.name_zh}{t.default&&<em>默认</em>}{t.library&&<em>风格库{t.creator?` · ${t.creator}`:''}</em>}</h3>
           <p>{t.description_zh}</p>
           {look&&<ul className="style-tags">
             {t.fonts&&<li>标题 {t.fonts.display}</li>}
@@ -29,6 +34,7 @@ export function ThemeGallery(){
             <li>{w.transition[look.motion.transition]??look.motion.transition}转场</li>
           </ul>}
           <p className="style-fit">适合：{t.best_for.join(' · ')}</p>
+          {t.library&&t.owner===me&&<button type="button" className="dk-btn-ghost" onClick={()=>void remove(t)}>删除</button>}
         </div>
       </article>;
     })}

@@ -433,6 +433,76 @@ def wait_tasks(seconds: int = 60, project_id: str | None = None) -> dict:
                                            for i, s in enumerate(p['scenes'])]}
 
 
+# ---- recreation (复刻) and the style library --------------------------------------------------------------------------
+
+def _workdir_file(path, suffix, limit):
+    workdir = os.environ.get('AICREATER_WORKDIR')
+    file = (Path(path) if Path(path).is_absolute() or not workdir else Path(workdir) / path).resolve()
+    if workdir and not file.is_relative_to(Path(workdir).resolve()): raise ApiError('path must be inside the working directory')
+    if file.suffix != suffix or not file.is_file() or file.stat().st_size > limit: raise ApiError(f'path must be a {suffix} file up to {limit // 1024} KB')
+    return file
+
+
+@server.tool()
+def get_reference(project_id: str | None = None) -> dict:
+    """A recreation project's reference video, cut into shots: for each shot its time, length and frames (start, middle,
+    end, and a dense run over its first second showing how things enter), as paths under reference/ in your working
+    directory; also reference/sheet.jpg (every shot's middle frame) and reference/video.mp4. Look at the images."""
+    pid = _project_id(project_id)
+    data = _get(f'/api/projects/{pid}/recreation')
+    ref = data.get('reference') or {}
+    shots = [{'shot': s['shot'], 'start': s['start'], 'end': s['end'], 'seconds': s['seconds'],
+              'frames': {k: f'reference/{v}' for k, v in s['frames'].items()}, 'entrance': [f"reference/{e['file']}" for e in s['entrance']]}
+             for s in ref.get('shots', [])]
+    return {'status': data['recreation'].get('status'), 'duration': ref.get('duration'), 'size': [ref.get('width'), ref.get('height')],
+            'sheet': 'reference/sheet.jpg', 'video': 'reference/video.mp4', 'shots': shots,
+            'draft_theme': (data.get('draft_theme') or {}).get('id'), 'proposal': data['recreation'].get('proposal')}
+
+
+@server.tool()
+def check_theme(path: str = 'recreation/theme.json', project_id: str | None = None) -> dict:
+    """Check the theme you wrote for a recreation (a scene-theme:2 JSON file in your working directory) by the renderer's
+    rules (fields, bundled fonts, readability) and make it this project's draft theme: every check_scene and picture
+    afterwards uses it. Returns the problem to fix, or the contrast ratios."""
+    pid = _project_id(project_id)
+    file = _workdir_file(path, '.json', 64 * 1024)
+    try: theme = json.loads(file.read_text(encoding='utf-8'))
+    except ValueError as problem: raise ApiError(f'not valid JSON: {problem}')
+    return _post(f'/api/projects/{pid}/recreation/theme', {'theme': theme})
+
+
+@server.tool()
+def compare_reference(chapter: int, shot: int, project_id: str | None = None) -> dict:
+    """Put a reference shot's start / middle / end frames beside your chapter's latest check_scene stills at the same
+    points (reference left, yours right) in one image. Look at it and fix what differs: layout, colors, type, motion."""
+    pid = _project_id(project_id)
+    done = _post(f'/api/projects/{pid}/recreation/compare', {'chapter': chapter, 'shot': shot})
+    return {**done, 'image': f"reference/{done['name']}"}
+
+
+@server.tool()
+def propose_recreation(name: str, theme_name: str, formula: dict, layouts: list, sample_chapters: list[int], summary: str = '',
+                       style_summary: str = '', pacing: dict | None = None, categories: list[str] | None = None,
+                       project_id: str | None = None) -> dict:
+    """Propose what this recreation keeps for the shared library: the theme (your draft, under theme_name), a template
+    (name, summary, formula, layouts = one list of 1–3 layout ids per step, pacing). formula has: name (≤20), fits (≤60),
+    hook_pattern (≤60), rhythm (≤60), ending (≤40), variations (≤80), visual_rules (2–5 short rules), avoid (1–4), and
+    steps (3–8): [{role: 钩子/痛点/冲突/证据/机制/转折/总结/行动引导, seconds: 3–60, does (≤50), technique (≤40)}] and the chapters whose scenes become examples (sample_chapters). style_summary (≤600
+    characters) tells later agents how this style looks and moves. The person saves it on the page; you cannot."""
+    pid = _project_id(project_id)
+    return _post(f'/api/projects/{pid}/recreation/propose', {'name': name, 'theme_name': theme_name, 'formula': formula, 'layouts': layouts,
+                 'sample_chapters': sample_chapters, 'summary': summary, 'style_summary': style_summary, 'pacing': pacing or {},
+                 'categories': categories or []})
+
+
+@server.tool()
+def list_scene_examples() -> dict:
+    """Scene examples saved from earlier recreations (shared library): each template's name, theme, style guide and its
+    example scene sources (also under skills/library/ in your working directory). Adapt their technique; never copy words."""
+    done = _get('/api/library/examples')
+    return {'templates': [{**t, 'examples': [{'chapter': e['chapter'], 'source': e['source'][:6000]} for e in t['examples']]} for t in done['templates']]}
+
+
 # ---- inspiration ---------------------------------------------------------------------------------------------------
 
 @server.tool()

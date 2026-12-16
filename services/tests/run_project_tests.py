@@ -36,7 +36,7 @@ def main():
         else: raise RuntimeError('Temporary PostgreSQL did not become ready')
         modules=sys.argv[1:] or ['services.tests.test_projects','services.tests.test_api','services.tests.test_jobs',
             'services.tests.test_visual_store','services.tests.test_visual_api','services.tests.test_studio_api',
-            'services.tests.test_review_api','services.tests.test_activity_api','services.tests.test_templates_api','services.tests.test_agent_access_api','services.tests.test_agent_sessions_api','services.tests.test_video_edit_api']
+            'services.tests.test_review_api','services.tests.test_activity_api','services.tests.test_templates_api','services.tests.test_agent_access_api','services.tests.test_agent_sessions_api','services.tests.test_video_edit_api','services.tests.test_recreate_api']
         return subprocess.run([sys.executable, '-m', 'unittest', *modules, '-v'],
                               cwd=ROOT, env=env, timeout=600).returncode
     except (subprocess.SubprocessError, OSError, RuntimeError):

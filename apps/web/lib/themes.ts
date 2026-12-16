@@ -5,7 +5,9 @@ export type ThemeLook={background:{kind:string};surface:{kind:string};type:{disp
 export type ThemeSummary={id:string;name:string;name_zh:string;description_zh:string;mood:string[];best_for:string[];dark:boolean;default:boolean;
  preview:{background:string;surface:string;foreground:string;accent:string};
  /** Theme v2 (optional in older responses): title / body font names, the look, and whether a sample frame exists. */
- fonts?:{display:string;body:string};look?:ThemeLook;image?:boolean};
+ fonts?:{display:string;body:string};look?:ThemeLook;image?:boolean;
+ /** A theme from the shared library (recreated), with its creator. */
+ library?:boolean;creator?:string|null;owner?:string|null};
 /** Plain words for a theme's look, as the gallery shows them. */
 export const LOOK_WORDS={
  background:{solid:'纯色',gradient:'渐变',grid:'网格',dots:'点阵',grain:'颗粒',scanlines:'扫描线',glow:'光斑',paper:'纸纹'} as Record<string,string>,
@@ -33,7 +35,8 @@ export function parseThemes(value:unknown):ThemeSummary[]{
   const l=v.look as ThemeLook|undefined;
   const look=object(l)&&object(l.background)&&object(l.surface)&&object(l.type)&&object(l.motion)&&typeof l.background.kind==='string'&&typeof l.surface.kind==='string'?l:undefined;
   return{id:v.id,name:v.name,name_zh:v.name_zh,description_zh:v.description_zh,mood:v.mood,best_for:v.best_for,dark:v.dark,default:v.default,
-   preview:{background:p.background,surface:p.surface,foreground:p.foreground,accent:p.accent},...(f?{fonts:f}:{}),...(look?{look}:{}),image:v.image===true};
+   preview:{background:p.background,surface:p.surface,foreground:p.foreground,accent:p.accent},...(f?{fonts:f}:{}),...(look?{look}:{}),image:v.image===true,
+   ...(v.library===true?{library:true,creator:typeof v.creator==='string'?v.creator:null,owner:typeof v.owner==='string'?v.owner:null}:{})};
  });
  if(themes.filter(t=>t.default).length!==1)throw invalid();
  return themes;

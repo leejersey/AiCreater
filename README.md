@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python 3.11+"/>
   <img src="https://img.shields.io/badge/Next.js-16-000000?logo=next.js" alt="Next.js 16"/>
   <img src="https://img.shields.io/badge/Remotion-4.0-6C47FF" alt="Remotion 4.0"/>
-  <img src="https://img.shields.io/badge/MCP-35%20Tools-18181B" alt="MCP 35 Tools"/>
+  <img src="https://img.shields.io/badge/MCP-40%20Tools-18181B" alt="MCP 40 Tools"/>
   <img src="https://img.shields.io/badge/License-Private-dc2626" alt="License"/>
 </p>
 
@@ -45,6 +45,7 @@
 - **12 套视频模版（`/templates`）**：覆盖三个误区、原理拆解、对比、复盘等完整结构与分镜预览；支持将拆解提炼的爆款公式存为个人模版。
 - **10 套画面主题，每支视频可以不同**：蓝图、黑板、纸刊、瑞士蓝、终端、暖色发布会、霓虹、杂志、极简白、手账。主题不只是配色：还决定背景（渐变、光斑、网格、点阵、纸纹、扫描线，可缓慢流动）、卡片样式（平面、描边、阴影、玻璃、纸片、无卡片）、标题字体与字重（含得意黑、站酷庆科黄油体、站酷快乐体、站酷小薇、马善政等 OFL 字体）、入场 / 强调 / 转场方式和节奏，同一个版式换主题气质就变。首页输入框下可选主题，默认「自动」按这句话推荐（讲代码→终端、讲数据→瑞士蓝、讲读书→纸刊、讲产品→暖色发布会……）；Agent 写完文稿会按内容再挑一次；你手动选的主题不会被模版或 Agent 换掉。项目页属性栏点一下就换主题，预览立即按新主题显示，导出时免费重渲染。
 - **17 套免费参数化版式（`packages/scene-layouts`）**：标题卡、流程图、对比两栏、时间线、指标卡、终端等，按配音时间戳自动分拍，入场、卡片和标题跟随主题，改字与换主题免费重新渲染。
+- **复刻爆款，风格库越用越丰富**：在「模版」页点「复刻爆款」上传一支参考视频（或从拆解库里选），本机先把它切成镜头并抽帧（免费），再由本机 **Codex** 看帧，写出风格说明（视觉 / 动效）、主题和两三个代表镜头，并与原片同一时刻左右对照修改（用你自己的 Codex 额度）。项目页右侧「参考对比」里看过后点「存进风格库」：主题、模版和镜头样例全员共享，之后任何视频都能用，Agent 写画面时也会参考这些镜头样例。只复刻风格和结构，不搬运原片的文字、人物和素材。
 - **动效部件（`packages/scene-kit`）**：逐字出现、遮罩揭示、大字冲击、荧光笔、数字滚动、镜头推拉、色块擦除、弹出 / 抖动 / 光晕强调、分屏滑入，以及按主题入场的 `Enter`、按主题画卡片的 `Surface`；Agent 写定制画面时直接用，`/templates` 的「主题」「动效」页可预览。
 - **Scene Agent 定制画面（`packages/scene-agent`）**：针对复杂概念章，Agent 在独立工作区编写 `Scene.tsx`，经类型检查、关键帧渲染、几何防重叠审计、空白帧检测与多时间轴鲁棒性关卡后出片。
 - **火山引擎 TTS 2.0 字级对齐**：原生字级时间戳驱动字幕与画面节奏，支持项目独立音色与免费实测重对齐。
@@ -53,7 +54,7 @@
 - **多平台热点墙**：聚合 GitHub、YouTube、X、抖音、B站、Hacker News，跨平台收入灵感篮并一键发散选题卡；支持「我已经有选题」与「从文章开始」直达项目页。
 - **爆款视频拆解**：支持上传视频（本机 `whisper.cpp` 转写 + 关键帧视觉分析）、贴链接或粘贴文案，提炼结构化分镜与可复用爆款公式。
 
-### 5. 开放 MCP Server（35 个工具）
+### 5. 开放 MCP Server（40 个工具）
 - 内置 `python -m services.mcp`（stdio），在个人中心（`/account`）生成访问令牌即可从终端或 IDE 里的 **Codex / Antigravity / Claude Code** 直接操作项目、读写分镜稿、设版式、检查/渲染画面、调整叠加轨与关键帧、导出成片。
 - **安全边界**：令牌严格限定免费白名单接口，付费操作（如配音）只能提交带估价的待确认请求，由用户在网页端确认后执行。
 
@@ -63,11 +64,11 @@
 
 ```
 浏览器（Next.js 16 · 纯暗房工作台）
-  / 启动台 · /courses 全部视频 · /studio 灵感 · /templates 模版 · 主题 · 动效 · /account 个人中心
+  / 启动台 · /courses 全部视频 · /studio 灵感 · /templates 模版 · 主题 · 动效 · 复刻爆款 · /account 个人中心
   /p/:id Agent 工作室（左：Codex / Antigravity 对话 · 右：Remotion Player + 6 轨时间轴）
         │ HTTP / SSE
         ▼
-Python API（FastAPI）──────────────────────▶ MCP Server（stdio · 35 Tools）
+Python API（FastAPI）──────────────────────▶ MCP Server（stdio · 40 Tools）
   账号与令牌 · 项目与记忆 · 选题与拆解 · 审核 · 视觉与叠加素材 · 任务事件流
         │
         ├── PostgreSQL（项目 · 章节 · 统一 jobs 租约表 · Agent 会话与事件）
@@ -157,7 +158,7 @@ packages/
 services/
   api/                     FastAPI 路由（项目、Agent 会话/SSE/记忆、视觉/叠加素材、选题、模版、审核）
   agent/                   Codex / Antigravity ACP 适配器、事件流与项目工作目录（MEMORY.md / CONTEXT.md）
-  mcp/                     stdio MCP Server（35 个工具）
+  mcp/                     stdio MCP Server（40 个工具）
   projects/                项目持久化、统一 jobs 租约、火山 TOS 存储同步
   visual/                  版式/定制画面渲染任务、导出与重渲染调度
   studio/                  热点墙、灵感篮、对标拆解与爆款公式

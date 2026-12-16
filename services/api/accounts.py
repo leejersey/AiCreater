@@ -44,6 +44,7 @@ TOKEN_ROUTES=[(m,re.compile('^'+r+'$')) for m,r in [
     ('POST',r'/api/projects/'+_P+r'/visual/chapters/'+_P+r'/(split|merge-next|delete|restore|move)'),
     ('POST',r'/api/projects/'+_P+r'/visual/'+_P+r'/(text|accept|restyle|cancel)'),
     ('POST',r'/api/scenes/'+_P+r'/timing'),('POST',r'/api/confirmations'),('POST',r'/api/confirmations/'+_P+r'/(approve|execute)'),
+    ('POST',r'/api/projects/'+_P+r'/recreation/(theme|compare|propose)'),('GET',r'/api/library/examples'),
     ('PATCH',r'/api/projects/'+_P+r'/visual/chapters/'+_P),('PATCH',r'/api/projects/'+_P+r'/(theme|title)'),
 ]]
 PAID_QUERY=('load','force')  # /api/studio/hot?load=1 or force=1 runs a paid search
@@ -58,7 +59,7 @@ def access(request:Request):
     if not request.app.state.authentication: return
     if request.url.path=='/health': return
     kind=request.headers.get('content-type','').split(';')[0]
-    upload=request.method=='POST' and ((request.url.path=='/api/studio/breakdowns/upload' and (kind.startswith('video/') or kind=='application/octet-stream'))
+    upload=request.method=='POST' and ((request.url.path in ('/api/studio/breakdowns/upload','/api/recreations/upload') and (kind.startswith('video/') or kind=='application/octet-stream'))
         or (re.fullmatch(r'/api/projects/[^/]+/visual/music',request.url.path) is not None and kind.startswith('audio/'))
         or (re.fullmatch(r'/api/projects/[^/]+/visual/overlay-media',request.url.path) is not None and (kind.startswith('image/') or kind.startswith('audio/'))))
     if request.method not in ('GET','HEAD','OPTIONS') and kind!='application/json' and not upload:

@@ -14,7 +14,8 @@ export function TemplateCard({template,layouts,selected=false,compact=false,chil
       <button key={src} type="button" aria-pressed={i===shown} aria-label={`看第 ${i+1} 章：${steps[i]?.role??''}`} onMouseEnter={()=>setShown(i)} onFocus={()=>setShown(i)} onClick={()=>setShown(i)}>
         <img src={src} alt="" loading="lazy"/></button>)}</div>}
     <div className="tpl-body">
-      <h3>{template.name}{!template.builtin&&<span className="review-kind">我的</span>}</h3>
+      <h3>{template.name}{!template.builtin&&<span className="review-kind">{template.mine===false?(template.creator??'大家的'):'我的'}</span>}
+        {template.source==='recreate'&&<span className="review-kind">复刻{template.examples?` · ${template.examples} 个镜头样例`:''}</span>}</h3>
       <p>{template.summary}</p>
       <div className="tpl-tags">
         <span className="review-kind">{ANGLE_LABELS[template.angle]??template.angle}</span>

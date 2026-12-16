@@ -56,7 +56,7 @@ class TemplateApiTests(unittest.TestCase):
         self.assertEqual(len(full['example']['chapters']),len(full['layouts']))
         self.assertEqual(self.client.get('/api/templates/'+str(uuid.uuid4())).status_code,404)
 
-    def test_a_formula_is_saved_as_an_own_template_and_only_its_owner_sees_it(self):
+    def test_a_formula_is_saved_as_an_own_template_that_everyone_sees_and_only_its_owner_deletes(self):
         from services.tests.test_breakdowns import formula
         saved=self.client.post('/api/templates',json={'formula':formula(),'name':'我的结构','categories':['AI','乱写']})
         self.assertEqual(saved.status_code,201,saved.text);saved=saved.json()
@@ -65,9 +65,12 @@ class TemplateApiTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/templates',json={'formula':{'name':'x','steps':[]}}).status_code,422)
         self.assertEqual([t['id'] for t in self.client.get('/api/templates').json()['own']],[saved['id']])
         self.client.post('/api/auth/register',json={'username':'other_'+uuid.uuid4().hex[:16],'password':'test-password-2026'})
-        self.assertEqual(self.client.get('/api/templates').json()['own'],[])
-        self.assertEqual(self.client.get('/api/templates/'+saved['id']).status_code,404)
-        self.assertEqual(self.client.post('/api/templates/'+saved['id']+'/delete',json={}).status_code,404)
+        # The library is shared: another account sees it (with its creator) and can use it, but cannot delete it.
+        listed=self.client.get('/api/templates').json()
+        self.assertEqual(listed['own'],[])
+        self.assertIn(saved['id'],[t['id'] for t in listed['shared'] if t['creator'] and not t['mine']])
+        self.assertEqual(self.client.get('/api/templates/'+saved['id']).status_code,200)
+        self.assertEqual(self.client.post('/api/templates/'+saved['id']+'/delete',json={}).status_code,403)
 
     def test_a_video_made_from_a_template_keeps_a_snapshot_and_its_theme(self):
         made=self.client.post('/api/projects',json={'title':'模版视频','source_text':'第一句。第二句。','template_id':'one-number'})

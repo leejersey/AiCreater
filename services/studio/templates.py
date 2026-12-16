@@ -59,6 +59,13 @@ def check_spec(value, builtin=False):
     if guide is not None:
         if not isinstance(guide, str) or len(guide) > 600: raise ValueError('guide: up to 600 characters')
         out['guide'] = guide
+    # Scene examples kept from a recreation: the source of a few drawn chapters, for agents to adapt (not to copy words).
+    examples = value.get('examples')
+    if examples is not None:
+        if (not isinstance(examples, list) or len(examples) > 5 or any(not isinstance(e, dict) or type(e.get('chapter')) is not int
+                or not isinstance(e.get('source'), str) or not 1 <= len(e['source']) <= 120_000 for e in examples)):
+            raise ValueError('examples: up to 5 {chapter, source}')
+        out['examples'] = [{'chapter': e['chapter'], 'source': e['source']} for e in examples]
     if builtin:
         example = value.get('example') or {}
         chapters = example.get('chapters')
@@ -108,17 +115,20 @@ class Templates:
         self.store = store
 
     @staticmethod
-    def _public_own(row):
-        return {'id': str(row['id']), **row['spec'], 'builtin': False, 'source': row['source'], 'previews': [],
-                'created_at': row['created_at'].isoformat()}
+    def _public_own(row, viewer=None):
+        spec = {k: v for k, v in row['spec'].items() if k != 'examples'}
+        return {'id': str(row['id']), **spec, 'builtin': False, 'source': row['source'], 'previews': [],
+                'examples': len(row['spec'].get('examples') or []), 'creator': row.get('username'),
+                'mine': viewer is not None and str(row['owner_id']) == str(viewer), 'created_at': row['created_at'].isoformat()}
 
     def list(self, owner_id):
-        own = []
-        if owner_id:
-            with self.store.connection() as conn:
-                own = [self._public_own(r) for r in conn.execute(
-                    'SELECT * FROM video_templates WHERE owner_id=%s ORDER BY created_at DESC', [owner_id]).fetchall()]
-        return {'templates': [_public_builtin(t) for t in builtin().values()], 'own': own,
+        """Built-in templates, the viewer's own, and everyone else's (the library is shared; only the creator deletes)."""
+        with self.store.connection() as conn:
+            rows = conn.execute('''SELECT t.*, u.username FROM video_templates t LEFT JOIN users u ON u.id=t.owner_id
+                ORDER BY t.created_at DESC LIMIT 300''').fetchall()
+        mine = [self._public_own(r, owner_id) for r in rows if owner_id and str(r['owner_id']) == str(owner_id)]
+        shared = [self._public_own(r, owner_id) for r in rows if not (owner_id and str(r['owner_id']) == str(owner_id))]
+        return {'templates': [_public_builtin(t) for t in builtin().values()], 'own': mine, 'shared': shared,
                 'layouts': layouts.catalog(), 'categories': list(CATEGORIES)}
 
     def get(self, owner_id, template_id):
@@ -129,9 +139,16 @@ class Templates:
         try: key = identifier(template_id)
         except StoreError: raise StoreError('not_found', '模版不存在') from None
         with self.store.connection() as conn:
-            row = conn.execute('SELECT * FROM video_templates WHERE id=%s AND owner_id=%s', [key, owner_id]).fetchone()
+            row = conn.execute('SELECT t.*, u.username FROM video_templates t LEFT JOIN users u ON u.id=t.owner_id WHERE t.id=%s', [key]).fetchone()
         if row is None: raise StoreError('not_found', '模版不存在')
-        return self._public_own(row)
+        return {**self._public_own(row, owner_id), 'examples': row['spec'].get('examples') or []}
+
+    def examples(self):
+        """Every shared template that carries scene examples, with them (for agents' skills/library/)."""
+        with self.store.connection() as conn:
+            rows = conn.execute('''SELECT t.*, u.username FROM video_templates t LEFT JOIN users u ON u.id=t.owner_id
+                WHERE jsonb_array_length(COALESCE(t.spec->'examples','[]'::jsonb)) > 0 ORDER BY t.created_at DESC LIMIT 50''').fetchall()
+        return [{**self._public_own(r), 'examples': r['spec']['examples']} for r in rows]
 
     def save(self, owner_id, spec, source='formula'):
         """Saves a template of the owner's own. From a formula alone, each step gets its role's usual layouts."""
@@ -146,14 +163,16 @@ class Templates:
             if count >= MAX_OWN: raise StoreError('validation', f'最多保存 {MAX_OWN} 个模版，请先删除不用的')
             row = conn.execute('INSERT INTO video_templates (id, owner_id, source, spec) VALUES (%s,%s,%s,%s) RETURNING *',
                                [str(uuid.uuid4()), owner_id, source, Jsonb(spec)]).fetchone()
-        return self._public_own(row)
+        return self._public_own(row, owner_id)
 
     def delete(self, owner_id, template_id):
         try: key = identifier(template_id)
         except StoreError: raise StoreError('not_found', '模版不存在') from None
         with self.store.connection() as conn:
-            if conn.execute('DELETE FROM video_templates WHERE id=%s AND owner_id=%s', [key, owner_id]).rowcount == 0:
-                raise StoreError('not_found', '模版不存在')
+            row = conn.execute('SELECT owner_id FROM video_templates WHERE id=%s', [key]).fetchone()
+            if row is None: raise StoreError('not_found', '模版不存在')
+            if str(row['owner_id']) != str(owner_id): raise StoreError('forbidden', '只有创建者可以删除这个模版')
+            conn.execute('DELETE FROM video_templates WHERE id=%s', [key])
         return {'deleted': template_id}
 
     def snapshot(self, owner_id, template_id):

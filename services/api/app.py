@@ -18,6 +18,7 @@ from services.api.manuscripts import router as manuscript_routes
 from services.api.review import router as review_routes
 from services.api.studio import router as studio_routes
 from services.api.templates import router as template_routes
+from services.api.recreate import router as recreate_routes
 from services.api.agent_access import router as agent_access_routes
 from services.api.agent import router as agent_routes
 from services.api.visual import router as visual_routes
@@ -135,7 +136,7 @@ def create_app(store=None, *, authentication=True):
     app = FastAPI(title='Teaching Projects', lifespan=lifespan, docs_url=None, redoc_url=None,
                   dependencies=[Depends(access)])
     app.state.authentication = authentication
-    for routes in (account_routes, visual_routes, manuscript_routes, studio_routes, template_routes, agent_access_routes, agent_routes, review_routes, activity_routes):
+    for routes in (account_routes, visual_routes, manuscript_routes, studio_routes, template_routes, recreate_routes, agent_access_routes, agent_routes, review_routes, activity_routes):
         app.include_router(routes)
     app.add_middleware(CORSMiddleware, allow_origins=sorted(ORIGINS),
                        allow_methods=['GET', 'POST', 'PATCH'], allow_headers=['Content-Type'])
